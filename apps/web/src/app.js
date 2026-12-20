@@ -13,6 +13,7 @@ import { loadVoxelModel } from './model/voxelLoader.js';
 import { muOverBins, eulerMatrix } from './core/voxelPhantom.js';
 import { segmentFemur, poseFemurs, raiseLeg } from './core/limbPose.js';
 import { PATHOLOGY, makeCtx, stampPathology, undoPathology } from './core/pathology.js';
+import { detectorFrame } from './core/detTilt.js';
 import { axisToward, forwardChain, forwardCompiled, forwardSkin, forwardBone, boneSide, compileChain, poseVolume, anyBent, motionAngle, motionDefault, mergeSample, foldSpan, foldRange } from './core/jointPose.js';
 import jointData from './data/joints.json';
 import { sizeCorrection, voiPercentile, nearestStation, caliperOf } from './core/technique.js';
@@ -84,9 +85,12 @@ function initScene(){
   // and hand shadow read cleanly; the exposure area is marked by corner brackets.
   const det=new THREE.Mesh(new THREE.BoxGeometry(24,1.2,30),
     new THREE.MeshStandardMaterial({color:0x11161b,metalness:0,roughness:1}));
-  det.position.y=-0.6; det.receiveShadow=true; rig.add(det);
+  // the receptor can be turned (Detector · Angle): the plate, its marks, the AEC chambers, the hang
+  // arrow and the lead marker ride this group, turned about the receptor's centre (syncDetTilt)
+  const detTilt=new THREE.Group(); rig.add(detTilt);
+  det.position.y=-0.6; det.receiveShadow=true; detTilt.add(det);
   // white L-shaped corner markers outlining the 24x30 receptor area (x-ray only)
-  const detMarks=new THREE.Group(); rig.add(detMarks);
+  const detMarks=new THREE.Group(); detTilt.add(detMarks);
   (function cornerMarkers(){
     const markMat=new THREE.MeshBasicMaterial({color:0xffffff});
     const hx=12, hz=15, arm=3.2, th=0.35, yy=0.07;
@@ -103,7 +107,7 @@ function initScene(){
   // AEC ionisation chambers: three outlined cells on the receptor (bucky pattern —
   // outer pair toward the head end, centre cell lower). Shown only when AEC is on;
   // selected cells fill translucent cyan. Fixed to the bucky (never scale with the plate).
-  const aecGroup=new THREE.Group(); rig.add(aecGroup);
+  const aecGroup=new THREE.Group(); detTilt.add(aecGroup);
   const aecCellMeshes={};
   for(const [k,p] of Object.entries(AEC_CELLS)){
     const fill=new THREE.Mesh(new THREE.PlaneGeometry(AEC_W,AEC_L),
@@ -138,7 +142,7 @@ function initScene(){
     const head=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.1,12),m);
     head.rotation.x=Math.PI/2; head.position.set(0,0.07,0.55); detArrow.add(head);
   })();
-  rig.add(detArrow);
+  detTilt.add(detArrow);
 
   // ---- COLLIMATOR LAMP -------------------------------------------------
   // A shadow-casting spotlight at the focal spot projects a "cookie" texture
@@ -177,7 +181,7 @@ function initScene(){
   const beam=new THREE.Group(); scene.add(beam);         // retired (unused)
   const handGroup=new THREE.Group(); rig.add(handGroup);
 
-  three={renderer,scene,cam,tube,cr,lf,lfFill,lfCross,beam,handGroup,det,detMarks,detArrow,
+  three={renderer,scene,cam,tube,cr,lf,lfFill,lfCross,beam,handGroup,det,detMarks,detArrow,detTilt,
          amb,key,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
   // Observability: a same-stack render + readback for headless verification (the
   // Browser pane cannot screenshot when hidden; WebGL backbuffers do not persist).
@@ -250,6 +254,8 @@ function initScene(){
     if(S.mode==='iv'){ ivPointer(e,'down',cam,canvas); try{ canvas.setPointerCapture(e.pointerId); }catch(_){ /* a synthetic pointer */ } return; }
     // x-ray: the lead side marker on the receptor can be picked up and moved
     if(S.mode==='xray' && sideMarkerPointer(e,'down',cam,canvas)){ canvas.setPointerCapture(e.pointerId); return; }
+    // x-ray: a drag that moves the field or the anatomy (one finger; two still pinch the view)
+    if(!touches.size && bayDragPointer(e,'down',cam,canvas)){ canvas.setPointerCapture(e.pointerId); return; }
     if(S.mode==='ct'){ if(S.ct.pov!=='orbit') return; }   // CT: only the Orbit view drags (AP/Lat are fixed)
     else if(S.viewMode!=='orbit') setCameraView('orbit');
     drag=true;lx=e.clientX;ly=e.clientY;canvas.setPointerCapture(e.pointerId);
@@ -264,6 +270,7 @@ function initScene(){
     if(S.mode==='iv'){ ivPointer(e,'move',cam,canvas); return; }
     if(S.mode==='us' && usPointer(e,'move',cam,canvas)) return;
     if(S.mode==='xray' && sideMarkerPointer(e,'move',cam,canvas)) return;
+    if(bayDragPointer(e,'move',cam,canvas)) return;
     if(touches.has(e.pointerId)) touches.set(e.pointerId,[e.clientX,e.clientY]);
     if(pinch && touches.size===2){
       const now=pinchState();
@@ -282,9 +289,9 @@ function initScene(){
     if(touches.size===1){ const [p]=[...touches.values()]; lx=p[0]; ly=p[1]; } };
   canvas.addEventListener('pointerup',e=>{ if(S.mode==='us') usPointer(e,'up',cam,canvas);
     if(S.mode==='iv') ivPointer(e,'up',cam,canvas);
-    if(S.mode==='xray') sideMarkerPointer(e,'up',cam,canvas); endTouch(e); if(!touches.size) drag=false;});
+    if(S.mode==='xray') sideMarkerPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas); endTouch(e); if(!touches.size) drag=false;});
   // a touch the browser took back (a system gesture, a call coming in) ends the drag too
-  canvas.addEventListener('pointercancel',e=>{ if(S.mode==='iv') ivPointer(e,'up',cam,canvas);
+  canvas.addEventListener('pointercancel',e=>{ if(S.mode==='iv') ivPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas);
     endTouch(e); if(!touches.size) drag=false;});
   three.resetOrbitTarget=()=>{ tx=0; ty=6; tz=0; };
   // observability: set the orbit from the console (headless checks of the room)
@@ -1156,10 +1163,12 @@ const S = {
   resolution:'quick', gridOn:false, gridRatio:12, gridFocus:115, handView:'soft',   // grids: 8:1 or 12:1, focused at 115 or 180 cm
   collRot:0,                   // the collimator turned about the central ray, deg (+ clockwise, seen from the tube)
   bucky:{x:0,z:0},             // where the bucky (the receptor) is, in the table / wall set-ups: it follows the tube
+  dragMode:'orbit',            // what a drag in the x-ray room does: 'orbit' | 'field' | 'anatomy' (bayDragPointer)
   scatter:1,                   // scatter dial, 1 = the calibrated physical model
 
   detBaseW:43, detBaseH:43,    // detector size (cm, short × long): 25x30 small (free detector only) / 43x43 large
   detOrient:'portrait',        // portrait (long axis vertical) / landscape
+  detCC:0, detLM:0,            // the detector turned, deg, in the central ray's senses (detFrame): ceph/caud, lat/med
   detW:43, detH:43,            // effective receptor W×H (derived from size + orientation)
   detNx:320, detNy:400,        // detector native pixel matrix (true ray-cast resolution; quick default)
   // ---- subject / phantom: the analytic hand, or a voxel model (e.g. the chest) ----
@@ -2370,8 +2379,10 @@ function horizontalBeam(){ return S.mode==='xray' && S.room==='detector' && Math
 function roomFrame(){
   const wall=S.mode==='xray' && S.room==='wall';
   three.rig.quaternion.copy(wall ? WALL_Q : horizontalBeam() ? hbQ.setFromAxisAngle(HB_AXIS, -S.objRot.x*Math.PI/180) : new THREE.Quaternion());
-  const B=BK();
-  three.rig.position.set(B.x,0,B.z).applyQuaternion(three.rig.quaternion);
+  // (at the wall stand a turned receptor stays where the bucky turns it, and the patient and the
+  // tube step away from it by its drop instead: syncDetTilt)
+  const B=BK(), stepBack=wall ? detFrame().drop : 0;
+  three.rig.position.set(B.x,stepBack,B.z).applyQuaternion(three.rig.quaternion);
   three.rig.updateMatrixWorld(true);
   // the lamp's cookie is laid out by its shadow camera's up: the long axis, carried with the frame
   three.lamp.shadow.camera.up.set(0,0,-1).applyQuaternion(three.rig.quaternion);
@@ -2403,7 +2414,7 @@ function roomSync(){
   // patient is (it floats: moving the patient moves the top over the tube and bucky)
   const B=BK();
   if(r.tray) r.tray.position.set(0,0,B.z);
-  if(r.wallBucky) r.wallBucky.position.set(0,B.z,0);
+  syncDetTilt();                        // (the bucky's place and its turn)
   if(r.deck) r.deck.position.set(room==='table' ? S.objOff.x : 0, 0, room==='table' ? S.objOff.z : 0);
   const top=receptorGap();
   three.detMarks.position.y=top; three.aecGroup.position.y=top; three.detArrow.position.y=top;
@@ -2431,7 +2442,7 @@ function setRoom(room){
   // tube; standing at the wall, the tube (and the bucky) go to the anatomy.
   const wasStanding=standing(), under=S.tubeZ-S.objOff.z;
   S.room=room;
-  syncDetSizeUI();
+  syncDetSizeUI(); syncDetAngleUI();
   if(wasStanding && !standing()){ S.objOff.z=Math.max(-OFF_LIMIT_Z, Math.min(OFF_LIMIT_Z, -under)); S.tubeZ=0; S.bucky.z=0; }
   else if(standing()){ standKey=''; S.objOff.z=wallStandZ(); S.tubeZ=clampWallTube(under+S.objOff.z); S.bucky.z=S.tubeZ; }
   syncCentringUI();
@@ -2446,6 +2457,49 @@ function setRoom(room){
   pastingRoomChanged();                 // a pasting study is planned for one room's distance
   syncScene();
 }
+/* DRAGGING IN THE ROOM. A drag orbits the view, or, chosen beside the room set-up, moves the x-ray
+   field (the Centre · long / cross sliders) or the anatomy (the Offset long / cross sliders). The
+   pointer is followed on a plane through the patient parallel to the receptor (upright at the wall
+   stand), and the sliders are set as if they had been dragged, so their own handlers do the rest:
+   their ranges, the bucky following the tube, a patient standing on the floor at the wall stand
+   (whose long-axis offset is off). The plane is taken in the frame's axes without the bucky's
+   travel: the receptor moves under a field that is dragged, and a point measured on the moving
+   frame would run away from the pointer. */
+let bayDrag=null;
+function setDragMode(m){
+  S.dragMode=m;
+  document.querySelectorAll('#dragSel button').forEach(b=>b.classList.toggle('on', b.dataset.drag===m));
+  document.body.classList.toggle('xdrag-field', m==='field');
+  document.body.classList.toggle('xdrag-anatomy', m==='anatomy');
+}
+function bayDragHit(e, cam, canvas){
+  const r=canvas.getBoundingClientRect();
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1), cam);
+  const inv=new THREE.Matrix4().makeRotationFromQuaternion(three.rig.quaternion).invert();
+  const hit=new THREE.Vector3();
+  return ray.ray.applyMatrix4(inv).intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0), -(restHeight()+S.objOff.y)), hit) ? hit : null;
+}
+function bayDragPointer(e, phase, cam, canvas){
+  if(phase==='down'){
+    if(S.mode!=='xray' || S.dragMode==='orbit') return false;
+    const p=bayDragHit(e,cam,canvas); if(!p) return false;
+    const ids=S.dragMode==='field' ? ['tubeX','tubeZ'] : ['objOffX','objOffZ'];
+    bayDrag={ p0:p, ids, v0:ids.map(id=>parseFloat($(id)?.value)||0), id:e.pointerId };
+    return true;
+  }
+  if(!bayDrag || e.pointerId!==bayDrag.id) return false;
+  if(phase==='up'){ bayDrag=null; return true; }
+  const p=bayDragHit(e,cam,canvas); if(!p) return true;
+  const d=[p.x-bayDrag.p0.x, p.z-bayDrag.p0.z];
+  bayDrag.ids.forEach((id,i)=>{
+    const el=$(id); if(!el || el.disabled) return;
+    const v=Math.max(+el.min, Math.min(+el.max, bayDrag.v0[i]+d[i]));
+    const before=el.value; el.value=v;
+    if(el.value!==before) el.dispatchEvent(new Event('input'));
+  });
+  return true;
+}
 /* A PASTING PROTOCOL HOLDS THE ROOM to what the study needs (src/pasting.js): the field length at
    43 cm (each image is one whole receptor long), the 43x43 receptor, and a tracking bucky — the
    wall stand or the table, so the free detector is off while the protocol is in. */
@@ -2458,7 +2512,7 @@ function pasteLock(on){
     if(S.room==='detector' || S.room==='seated') setRoom('wall');
   }
   if(cz) cz.disabled=on;
-  syncDetSizeUI();
+  syncDetSizeUI(); syncDetAngleUI();
   const db=document.querySelector('#roomSel button[data-room="detector"]');
   if(db){ db.disabled=on; db.title=on ? 'Free detector: not for a pasting study (it needs the tracking bucky)' : 'Free detector: the patient lying on the plate'; }
   const sb=document.querySelector('#roomSel button[data-room="seated"]');
@@ -2504,6 +2558,48 @@ function tubeFrame(){
   return {source, iso, d, wAxis, lAxis};
 }
 function sourcePos(){ return tubeFrame().source; }
+
+/* THE DETECTOR TURNED (Detector · Angle, up to 45 degrees either way). The plane itself is
+   core/detTilt.js: a detector angle equal to the CR angle keeps the plate square to the beam, and
+   it drops so its highest edge stays at the receptor's plane, the patient where they were and more
+   OID at the far edge, as an angled cassette gives. Which way it turns is the set-up's: the
+   table's bucky cannot turn; the wall stand's turns head to foot on its carriage; the same bucky
+   laid flat for the seated set-up turns on that same axis, which is side to side there; a free
+   detector goes either way. A pasting study keeps the plate flat (its images are joined edge to
+   edge). */
+const DET_ANG_MAX=45;
+const DET_AXES={ table:[], wall:['cc'], seated:['lm'], detector:['cc','lm'] };
+function detAxes(){ return S.mode==='xray' && !pasteLocked ? DET_AXES[S.room]||[] : []; }
+function detFrame(){
+  const ax=detAxes();
+  return detectorFrame(ax.includes('cc') ? S.detCC : 0, ax.includes('lm') ? S.detLM : 0, S.detW, S.detH);
+}
+// the angle sliders: the set-up's axes on, the others off at 0
+function syncDetAngleUI(){
+  const ax=detAxes();
+  for(const [id,k] of [['detCC','cc'],['detLM','lm']]){
+    const key=id, on=ax.includes(k), el=$(id);
+    if(!on && S.mode==='xray') S[key]=0;
+    if(el){ el.disabled=!on; el.value=S[key]; }
+    const v=$(id+'v'); if(v) v.textContent=fmtAng(S[key], k==='cc' ? 'CC' : 'LM');
+  }
+}
+/* The turned plate in the room: the free detector and whatever rides on the receptor (detTilt), and
+   the bucky that holds it, at the wall stand and seated. */
+const _detM=new THREE.Matrix4(), _detQ=new THREE.Quaternion();
+function syncDetTilt(){
+  const F=detFrame(), r=three.room;
+  _detM.makeBasis(new THREE.Vector3(...F.U), new THREE.Vector3(...F.N), new THREE.Vector3(...F.V));
+  _detQ.setFromRotationMatrix(_detM);
+  three.detTilt.quaternion.copy(_detQ); three.detTilt.position.set(0,-F.drop,0);
+  if(!r) return;
+  // at the wall the bucky is modelled upright in the room: the same turn, carried into its frame,
+  // about the receptor's centre (the rig has stepped forward by the drop: roomFrame)
+  const B=BK();
+  if(r.wallBucky) r.wallBucky.position.set(0,B.z,0);
+  if(r.wallTilt) r.wallTilt.quaternion.copy(WALL_Q).multiply(_detQ).multiply(WALL_Q.clone().invert());
+  if(r.seatedBucky){ r.seatedBucky.quaternion.copy(_detQ); r.seatedBucky.position.set(0,-F.drop,0); }
+}
 
 /* Light field / beam footprint on the detector: intersect the 4 collimator
    edge rays with the detector plane -> a trapezoid (keystone) when angulated. */
@@ -2776,6 +2872,12 @@ function bind(){
   // camera: free orbit  <->  tube POV bird's-eye (x-ray)
   $('camSeg').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; setCameraView(b.dataset.cam);});
   document.querySelectorAll('#roomSel button').forEach(b=>b.addEventListener('click',()=>setRoom(b.dataset.room)));
+  document.querySelectorAll('#dragSel button').forEach(b=>b.addEventListener('click',()=>setDragMode(b.dataset.drag)));
+  for(const [id,k] of [['detCC','CC'],['detLM','LM']]){
+    $(id)?.addEventListener('input',e=>{ S[id]=Math.max(-DET_ANG_MAX,Math.min(DET_ANG_MAX,parseInt(e.target.value)||0));
+      $(id+'v').textContent=fmtAng(S[id],k); resetPrep(); syncScene(); });
+  }
+  syncDetAngleUI();
   // CT camera: AP-PoV  <->  Lat-PoV
   $('camSegCt')?.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; setCTPov(b.dataset.cam);});
   // subject: analytic hand  <->  any voxel model
@@ -2978,8 +3080,10 @@ async function computeRadiograph(opts={}){
   const detW=S.detW, detH=S.detH;  // cm (effective, size + orientation)
   const nx=S.detNx, ny=S.detNy;    // full native detector matrix — ray-cast at the true resolution
   const pxU=detW/nx, pxV=detH/ny;
-  const detCenter=[0,0,0];
-  const detU=[1,0,0], detV=[0,0,1];
+  // the receptor's plane: flat at y = 0, or turned (detFrame); a cell (u, v) is at C + u U + v V
+  const DF=detFrame();
+  const detCenter=DF.C, detU=DF.U, detV=DF.V;
+  const cellAt=(u,v)=>[DF.C[0]+u*DF.U[0]+v*DF.V[0], DF.C[1]+u*DF.U[1]+v*DF.V[1], DF.C[2]+u*DF.U[2]+v*DF.V[2]];
 
   const I0 = S.mas * Math.pow(S.kv/70,2);   // dose ∝ mAs·kVp^2
   // quanta per pixel scale with pixel AREA: finer matrices collect fewer photons
@@ -3016,8 +3120,8 @@ async function computeRadiograph(opts={}){
   const mask=new Uint8Array(nx*ny);
   const halfU=(nx-1)/2, halfV=(ny-1)/2;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-    const u=(i-halfU)*pxU, v=(j-halfV)*pxV;
-    let rx=u-fsrc[0], ry=-fsrc[1], rz=v-fsrc[2];      // source -> cell
+    const p=cellAt((i-halfU)*pxU, (j-halfV)*pxV);
+    let rx=p[0]-fsrc[0], ry=p[1]-fsrc[1], rz=p[2]-fsrc[2];      // source -> cell
     const dv=rx*fd[0]+ry*fd[1]+rz*fd[2];              // forward component
     const wv=rx*wAxis[0]+ry*wAxis[1]+rz*wAxis[2];
     const lv=rx*lAxis[0]+ry*lAxis[1]+rz*lAxis[2];
@@ -3067,8 +3171,17 @@ async function computeRadiograph(opts={}){
     // and only the part of the volume those rays can reach
     let a0=nx, a1=-1, b0=ny, b1=-1;
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++) if(need[j*nx+i]){ if(i<a0)a0=i; if(i>a1)a1=i; if(j<b0)b0=j; if(j>b1)b1=j; }
-    const traced = phantom.voxel && a1>=0 ? phantom.cropTo(source,
-      [(a0-1-halfU)*pxU, (a1+1-halfU)*pxU, (b0-1-halfV)*pxV, (b1+1-halfV)*pxV]) : phantom;
+    // (a turned receptor: the rays' rectangle where they cross y = 0, on their way to its cells)
+    let rect=[(a0-1-halfU)*pxU, (a1+1-halfU)*pxU, (b0-1-halfV)*pxV, (b1+1-halfV)*pxV];
+    if(DF.tilted){
+      const xs=[], zs=[];
+      for(const u of [rect[0],rect[1]]) for(const v of [rect[2],rect[3]]){
+        const p=cellAt(u,v), t=source[1]/(source[1]-p[1]);
+        xs.push(source[0]+t*(p[0]-source[0])); zs.push(source[2]+t*(p[2]-source[2]));
+      }
+      rect=[Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    }
+    const traced = phantom.voxel && a1>=0 ? phantom.cropTo(source, rect) : phantom;
     tm.traced=traced.voxel ? [traced.nx, traced.ny, traced.nz, a1-a0+1, b1-b0+1] : null;
     dose=await AttenuationEngine.project({
       phantom:traced, source, detCenter, detU, detV, nx, ny, pxU, pxV, need,
@@ -3088,11 +3201,21 @@ async function computeRadiograph(opts={}){
      for that alone. The open-beam level is known exactly from the geometry, so it is used
      instead; the scatter reference below needs it too. The grid and the AEC scale it exactly
      as they scale the image. */
+  /* A TURNED RECEPTOR takes the beam obliquely: a cell catches the fluence through its area
+     projected across the ray, cos of the ray's angle to the plate's normal, where flat it caught
+     cos of its angle to the vertical. The engine leaves the flat plate's obliquity out (it is
+     calibrated without it), so the turned plate is given the ratio: 1 with no angle. */
+  if(DF.tilted) for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const k=j*nx+i; if(!dose[k]) continue;
+    const p=cellAt((i-halfU)*pxU, (j-halfV)*pxV), rx=source[0]-p[0], ry=source[1]-p[1], rz=source[2]-p[2];
+    dose[k]*=Math.max(0,(rx*DF.N[0]+ry*DF.N[1]+rz*DF.N[2])/ry);
+  }
   const direct=new Float32Array(nx*ny);
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const k=j*nx+i; if(!mask[k]) continue;
-    const dx=(i-halfU)*pxU-source[0], dy=-source[1], dz=(j-halfV)*pxV-source[2];
-    direct[k]=I0*(100*100)/(dx*dx+dy*dy+dz*dz);
+    const p=cellAt((i-halfU)*pxU, (j-halfV)*pxV), dx=p[0]-source[0], dy=p[1]-source[1], dz=p[2]-source[2];
+    const ob=DF.tilted ? Math.max(0,-(dx*DF.N[0]+dy*DF.N[1]+dz*DF.N[2])/-dy) : 1;
+    direct[k]=I0*(100*100)/(dx*dx+dy*dy+dz*dz)*ob;
   }
   /* The display window's values of interest: the patient's own pixels, judged from the primary
      against the open beam before any scatter is laid over it (core/scatter.js). The window used to
@@ -3182,12 +3305,15 @@ async function computeRadiograph(opts={}){
   // above the receptor centre, so mismatched SID, lateral decentering, or LM
   // angulation all produce position-dependent cutoff. CC angulation (along the
   // strips) is unaffected — exactly like a real grid.
+  // (in the grid's own frame: a receptor turned side to side tilts the strips across the beam,
+  // and the off-level grid cuts off; turned head to foot, along the strips, it does not)
   if(S.gridOn){
     const r=S.gridRatio, f0=S.gridFocus, base=0.68;
-    const sx=fsrc[0], sy=fsrc[1];
+    const s0=[fsrc[0]-DF.C[0], fsrc[1]-DF.C[1], fsrc[2]-DF.C[2]];
+    const sx=s0[0]*DF.U[0]+s0[1]*DF.U[1]+s0[2]*DF.U[2], sy=s0[0]*DF.N[0]+s0[1]*DF.N[1]+s0[2]*DF.N[2];
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
       const k=j*nx+i; if(!mask[k]) continue;
-      const px=(i-halfU)*pxU;                         // detector x (world, detU=[1,0,0])
+      const px=(i-halfU)*pxU;                         // detector across the strips (u, along detU)
       const rayAng=Math.atan2(px-sx, sy);             // incident ray tilt in x-plane
       const stripAng=Math.atan2(px, f0);              // focused strip tilt at this x
       const t=Math.max(0, 1 - r*Math.abs(Math.tan(rayAng-stripAng)));
@@ -3709,6 +3835,7 @@ function applyProtocol(p,part,after){
     S.gridFocus=gridFocusFor(S.sid); setGridFocusUI(); }
   // receptor size + orientation FIRST (this re-caps the collimation sliders) …
   if(p.det) setDetSize(p.det[0], p.det[1]);
+  S.detCC=0; S.detLM=0; syncDetAngleUI();      // (a projection is set up on a flat receptor)
   if(p.orient) setDetOrient(p.orient);
   // … then the collimated field (clamped to the receptor)
   if(p.coll){ S.collX=Math.min(p.coll[0], S.detW); S.collZ=Math.min(p.coll[1], S.detH);
