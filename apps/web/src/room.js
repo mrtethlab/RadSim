@@ -122,30 +122,35 @@ function buildWall(M, aecCells) {
   const g = new THREE.Group();
   const front = ROOM_GAP.wall;
   // the bucky (housing, cover, grips and carriage) rides up and down the column to follow the
-  // tube (app.js roomSync); the receptor is inside it behind the cover
+  // tube (app.js roomSync); the receptor is inside it behind the cover. The housing, cover and
+  // grips turn on the carriage about the receptor's centre (`tilt`, app.js syncDetTilt), and the
+  // column stands far enough back on its arm for a 45 degree turn to clear it
   const bucky = new THREE.Group(); g.add(bucky);
-  bucky.add(mesh(rbox(62, 66, 12, 2.6), M.white, 0, 0, front - 6));
+  const tilt = new THREE.Group(); bucky.add(tilt);
+  tilt.add(mesh(rbox(62, 66, 12, 2.6), M.white, 0, 0, front - 6));
   // the printed cover: border, centring cross and the AEC chambers where the bucky has them
   // (physics x, z -> world -x, y on this face)
   const W = 58, H = 62;
   const cover = mesh(new THREE.PlaneGeometry(W, H), coverMat(aecCells, W, -1, -1), 0, 0, front + 0.02);
-  cover.receiveShadow = true; bucky.add(cover);
+  cover.receiveShadow = true; tilt.add(cover);
   // side grips
-  for (const sx of [-1, 1]) bucky.add(mesh(rbox(2.4, 30, 3.4, 1.1), M.grey, sx * 32.2, 0, front - 5));
-  // carriage, column, crown with its cyan light, the small display, the floor plate
+  for (const sx of [-1, 1]) tilt.add(mesh(rbox(2.4, 30, 3.4, 1.1), M.grey, sx * 32.2, 0, front - 5));
+  // carriage and its arm, column, crown with its cyan light, the small display, the floor plate
+  const colZ = front - 41;
   bucky.add(mesh(rbox(26, 32, 8, 1.2), M.grey, 0, 0, front - 16));
+  bucky.add(mesh(rbox(12, 14, (front - 20) - (colZ + 6) + 2, 1.2), M.grey, 0, 0, (colZ + 6 + front - 20) / 2));
   const colTop = 86, colH = colTop - WALL_FLOOR;
-  g.add(mesh(rbox(16, colH, 12, 1.5), M.silver, 0, WALL_FLOOR + colH / 2, front - 26));
+  g.add(mesh(rbox(16, colH, 12, 1.5), M.silver, 0, WALL_FLOOR + colH / 2, colZ));
   g.add(mesh(new THREE.BoxGeometry(16.6, 1.6, 12.6),
-    new THREE.MeshStandardMaterial({ color: 0x0d3940, emissive: 0x35d6e8, emissiveIntensity: 1.4 }), 0, colTop - 4, front - 26));
-  g.add(mesh(rbox(17.2, 3.4, 13.2, 1.2), M.white, 0, colTop - 1.3, front - 26));
+    new THREE.MeshStandardMaterial({ color: 0x0d3940, emissive: 0x35d6e8, emissiveIntensity: 1.4 }), 0, colTop - 4, colZ));
+  g.add(mesh(rbox(17.2, 3.4, 13.2, 1.2), M.white, 0, colTop - 1.3, colZ));
   const dcv = document.createElement('canvas'); dcv.width = 192; dcv.height = 112;
   const dtex = new THREE.CanvasTexture(dcv); dtex.colorSpace = THREE.SRGBColorSpace;
   g.add(mesh(new THREE.PlaneGeometry(9, 5.25),
     new THREE.MeshStandardMaterial({ map: dtex, emissive: 0xffffff, emissiveMap: dtex, emissiveIntensity: 0.7, roughness: 0.3 }),
-    0, 46, front - 19.9));
-  g.add(mesh(rbox(10.4, 6.6, 0.8, 0.4), M.black, 0, 46, front - 20.4));
-  g.add(mesh(rbox(40, 2.4, 34, 1), M.grey, 0, WALL_FLOOR + 1.2, front - 22));
+    0, 46, colZ + 6.1));
+  g.add(mesh(rbox(10.4, 6.6, 0.8, 0.4), M.black, 0, 46, colZ + 5.6));
+  g.add(mesh(rbox(40, 2.4, 34, 1), M.grey, 0, WALL_FLOOR + 1.2, colZ + 4));
   let lastSid = null;
   const setSid = (sid) => {
     if (sid === lastSid) return; lastSid = sid;
@@ -157,7 +162,7 @@ function buildWall(M, aecCells) {
   };
   setSid(180);
   shade(g);
-  return { g, setSid, bucky };
+  return { g, setSid, bucky, tilt };
 }
 
 /* ---------------------------------------------------------------- the seated set-up
@@ -169,11 +174,14 @@ function buildWall(M, aecCells) {
 function buildSeated(M, aecCells) {
   const g = new THREE.Group();
   const top = ROOM_GAP.seated;
-  g.add(mesh(rbox(62, 12, 66, 2.6), M.white, 0, top - 6, 0));
+  // the bucky (housing, cover, grips) turns on the carriage about the receptor's centre
+  // (app.js syncDetTilt); the arm, the column and the stool stay put
+  const bucky = new THREE.Group(); g.add(bucky);
+  bucky.add(mesh(rbox(62, 12, 66, 2.6), M.white, 0, top - 6, 0));
   const W = 58, H = 62;
   const cover = mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), coverMat(aecCells, W, 1, 1), 0, top + 0.02, 0);
-  cover.receiveShadow = true; g.add(cover);
-  for (const sz of [-1, 1]) g.add(mesh(rbox(30, 3.4, 2.4, 1.1), M.grey, 0, top - 5, sz * 34));     // the grips
+  cover.receiveShadow = true; bucky.add(cover);
+  for (const sz of [-1, 1]) bucky.add(mesh(rbox(30, 3.4, 2.4, 1.1), M.grey, 0, top - 5, sz * 34));     // the grips
   // the carriage and the arm out to the column
   g.add(mesh(rbox(10, 14, 32, 1.2), M.grey, 36, top - 10, 0));
   g.add(mesh(rbox(16, 6, 12, 1.2), M.grey, 44, top - 12, 0));
@@ -193,7 +201,7 @@ function buildSeated(M, aecCells) {
     stool.add(mesh(new THREE.SphereGeometry(2.4, 14, 10), M.black, 23 * Math.cos(a), 2.4, 23 * Math.sin(a)));
   }
   shade(g);
-  return { g };
+  return { g, bucky };
 }
 
 /* ---------------------------------------------------------------- the ceiling column */
@@ -293,6 +301,7 @@ export function buildRoom(scene, { aecCells }) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(420, 64).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x1b2027, roughness: 0.95, metalness: 0 }));
   floor.receiveShadow = true; floor.visible = false; scene.add(floor);
-  return { table, deck: tb.deck, tray: tb.tray, wall: wall.g, wallBucky: wall.bucky, setWallSid: wall.setSid, seated: seated.g,
+  return { table, deck: tb.deck, tray: tb.tray, wall: wall.g, wallBucky: wall.bucky, wallTilt: wall.tilt, setWallSid: wall.setSid, seated: seated.g,
+    seatedBucky: seated.bucky,
     column: column.g, placeColumn: column.place, floor };
 }

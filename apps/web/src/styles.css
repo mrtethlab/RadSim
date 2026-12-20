@@ -1410,8 +1410,12 @@ body.mode-home .roomsel, body.bay-flat .roomsel{display:none}
 .roomsel button:hover svg .cut{stroke:#6e7781}
 .roomsel button.on svg .cut{stroke:#2f80dc}
 .roomsel button:disabled{opacity:.35; cursor:not-allowed; background:#5d656e}
+/* what a drag does (orbit / move the field / move the anatomy): the same tiles, just above */
+.roomsel.dragsel{bottom:66px}
+.roomsel svg .ln{fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round}
+body.mode-xray.xdrag-field #view, body.mode-xray.xdrag-anatomy #view{cursor:move}
 /* ---- pasting: the long-length study's console, stacked on the room set-up (src/pasting.js) ---- */
-.pastepanel{display:none; position:absolute; bottom:66px; right:14px; z-index:10; width:236px; padding:8px 9px 7px;
+.pastepanel{display:none; position:absolute; bottom:118px; right:14px; z-index:10; width:236px; padding:8px 9px 7px;
   background:rgba(10,14,18,.82); border:1px solid var(--edge2); border-radius:9px; color:var(--txt);
   -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px)}
 body.mode-xray .pastepanel:not([hidden]){display:block}
@@ -1451,8 +1455,9 @@ body.mode-home .pastepanel, body.bay-flat .pastepanel{display:none !important}
 .pp-status.inc b, .pp-status.inc small, .pp-status.bad small{color:var(--red)}
 .pp-ccrow{display:flex; align-items:center; justify-content:space-between; margin:2px 0 7px}
 .pastepanel input[type=range]{display:block}
-body.mobile .pastepanel{top:100px; bottom:auto; right:8px; width:220px}
-body.mobile .roomsel{top:52px; bottom:auto; right:8px; padding:4px}
+body.mobile .pastepanel{top:148px; bottom:auto; right:8px; width:220px}
+body.mobile .roomsel{top:100px; bottom:auto; right:8px; padding:4px}
+body.mobile .roomsel.dragsel{top:52px}
 body.mobile .roomsel button{width:32px; height:32px; padding:4px}
 /* a model that failed to load: over the room view, where the learner is looking (the hint line
    under the model list was missed) */

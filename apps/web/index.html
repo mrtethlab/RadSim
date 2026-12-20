@@ -279,6 +279,25 @@
     <div class="dxmodal" id="dxModal"></div>
     <!-- a model that did not arrive (the server down, the connection gone): said over the room, with a retry -->
     <div class="loaderr" id="loadErr" role="alert" hidden><span id="loadErrMsg"></span><button id="loadErrRetry" type="button">Retry</button><button id="loadErrClose" type="button" aria-label="Dismiss">✕</button></div>
+    <!-- what a drag in the room does: orbit the view, move the x-ray field, or move the anatomy -->
+    <div class="roomsel dragsel" id="dragSel" role="group" aria-label="Drag in the room">
+      <div class="roomsel-g">
+        <button type="button" data-drag="orbit" class="on" title="Orbit: drag to turn the view round the room" aria-label="Orbit">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path class="ln" d="M37 21a13.5 13.5 0 0 0-24.5-6"/>
+            <path d="M8 8.5l1.8 11 10-5z"/><path class="ln" d="M11 27a13.5 13.5 0 0 0 24.5 6"/>
+            <path d="M40 39.5l-1.8-11-10 5z"/><circle cx="24" cy="24" r="4.5"/></svg>
+        </button>
+        <button type="button" data-drag="field" title="Move X-ray field: drag to move the field's centre (Centre long and cross)" aria-label="Move X-ray field">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect class="ln" x="10" y="12" width="28" height="24" rx="1.5"/>
+            <path class="ln" d="M24 15v18M13 24h22"/><path d="M24 3l4 5h-8zM24 45l4-5h-8zM3 24l5-4v8zM45 24l-5-4v8z"/></svg>
+        </button>
+        <button type="button" data-drag="anatomy" title="Move anatomy: drag to move the patient (Offset long and cross)" aria-label="Move anatomy">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M20 40V18.5a2.5 2.5 0 0 1 5 0V27V13.5a2.5 2.5 0 0 1 5 0V27V15.5a2.5 2.5 0 0 1 5 0V28
+              V20a2.5 2.5 0 0 1 5 0v11c0 6-4 11-10 11h-2c-4 0-6.5-1.6-8.8-4.6L12.6 31a2.6 2.6 0 0 1 4-3.2L20 31z"/>
+            <path d="M6 9l4-4v8zM15 9l-4-4v8z" transform="translate(0 -1)"/></svg>
+        </button>
+      </div>
+    </div>
     <div class="roomsel" id="roomSel" role="group" aria-label="Room set-up">
       <div class="roomsel-g">
         <button type="button" data-room="wall" title="Wall stand: the patient standing" aria-label="Wall stand">
@@ -877,6 +896,12 @@
           <div class="row"><div class="rl">Protocol</div>
             <button class="protobtn" id="ctProtocolBtn">Whole scout <span class="cv">▾</span></button></div>
           <div class="protocur"><span id="ctProtocolName">Whole scout</span><span class="protoland" id="ctProtocolLand"></span></div>
+          <!-- scan type: helical (topograms, the couch travelling) or the wide-cone axial (16 cm at the landmark) -->
+          <div class="row"><div class="rl">Scan type</div></div>
+          <div class="seg" id="ctScanTypeSeg" style="margin-bottom:8px">
+            <button data-scantype="helical" class="on">Helical</button>
+            <button data-scantype="axial">Axial</button>
+          </div>
           <!-- scout groups: AP (scan plane 0°) + Lateral (90°); click start/end/kV/mA to edit -->
           <div class="scouttable" id="ctScoutTable"></div>
           <div class="row" style="margin-top:10px"><div class="rl">Est. scan time</div>
@@ -1015,6 +1040,12 @@
             <button data-orient="portrait" class="on">Portrait</button>
             <button data-orient="landscape">Landscape</button>
           </div>
+          <div class="row" style="margin-top:10px"><div class="rl">Angle · Ceph / Caud</div>
+            <div class="valchip" id="detCCv">0°</div></div>
+          <input type="range" id="detCC" min="-45" max="45" value="0" step="1">
+          <div class="row" style="margin-top:10px"><div class="rl">Angle · Lat / Med</div>
+            <div class="valchip" id="detLMv">0°</div></div>
+          <input type="range" id="detLM" min="-45" max="45" value="0" step="1">
         </div>
       </div>
 

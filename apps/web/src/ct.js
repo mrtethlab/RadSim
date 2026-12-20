@@ -13,7 +13,8 @@ import { Materials, BodyMaterials } from './core/materials.js';
 import { muOverBins, muAtEnergy } from './core/voxelPhantom.js';
 import { buildConcLUT, NS as CONTRAST_NS, groupFireTime, afterGroupTime } from './core/contrast.js';
 import { Sound } from './audio/sound.js';
-import { groupDose, monitorDose, effectiveMAs, effectiveDose, ssdeFactor, waterEqDiameterCm, doseCheck, DOSE_CHECK } from './core/ctDose.js';
+import { groupDose, monitorDose, axialDose, effectiveMAs, effectiveDose, ssdeFactor, waterEqDiameterCm, doseCheck, DOSE_CHECK } from './core/ctDose.js';
+import { AXIAL_COVERAGE_MM, AXIAL_SCOUT_S, axialCollimationMM, axialRows, axialExposureS, axialScoutRange, axialWindow, fitAxialRange } from './core/ctAxial.js';
 import { roiStats } from './core/ctRoi.js';
 import { buildGantryModel, buildCouchModel, useThree } from './ctModel.js';
 
@@ -26,6 +27,7 @@ let setCouchTop = null;                              // raises the table body (c
 let scanMarkers = null;               // usability aid: coloured lines at scan start/end + a direction arrow
 let laserTop = null, laserSide = null; // projected alignment lasers (SpotLights) + their cookies
 let laserTopTex = null, laserSideTex = null;
+let laserCone = [];                    // the wide-cone edge lasers (±80 mm), lit in an Axial plan
 
 const SLICE_MM = [0.625, 1.25, 2.5, 5, 10];   // slice-thickness stations
 const MM_PER_UNIT = 10;                        // 1 world unit = 10 mm
@@ -127,7 +129,8 @@ const SYM = {
 export function initCT(context) {
   useThree(context.THREE, context.RoundedBoxGeometry);
   ctx = context;
-  window.addEventListener('radsim:subject', () => fitSfovToSubject());
+  // a new subject brings its own whole-model scout range (app.js); an Axial plan keeps its cone
+  window.addEventListener('radsim:subject', () => { fitSfovToSubject(); keepAxialScout(); });
   buildCTScene();
   injectSymbols();
   wireModeToggle();
@@ -198,6 +201,18 @@ function buildCTScene() {
   const side = mkLaser(drawSideLaserCookie);
   laserSide = side.sl; laserSideTex = side.tex;
   laserSide.shadow.camera.up.set(0, 1, 0);            // world y -> cookie vertical
+  // WIDE-CONE EDGES: two more top lasers mark where the 16 cm cone's edges fall, ±80 mm either
+  // side of the scan plane, so the coverage can be checked on the patient before anything is
+  // exposed. Each stands directly over its own edge with its line through the cookie's centre,
+  // which lands it on that plane at any height — a line drawn off-centre in the scan-plane
+  // laser's cookie would drift in z with the height of the surface it fell on. Lit only in an
+  // Axial plan (ctSyncScene).
+  laserCone = [-1, 1].map((edge) => {
+    const l = mkLaser(drawConeEdgeCookie);
+    l.sl.shadow.camera.up.set(0, 0, -1);              // world z -> cookie vertical, as the top laser
+    l.sl.userData.edge = edge;                        // −1 superior edge, +1 inferior edge
+    return l.sl;
+  });
 }
 
 // ============================================================================
@@ -412,6 +427,16 @@ function drawSideLaserCookie(cv) {
   g.lineWidth = Math.max(1.2, S * 0.008);                                    // thin laser line
   g.beginPath(); g.moveTo(0, S / 2); g.lineTo(S, S / 2); g.stroke();
 }
+// CONE-EDGE cookie: the axial line again, but DASHED, so an edge of the wide cone never reads
+// as the scan plane the patient was zeroed to.
+function drawConeEdgeCookie(cv) {
+  const S = cv.width, g = cv.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+  g.strokeStyle = '#fff'; g.lineCap = 'butt';
+  g.lineWidth = Math.max(1.2, S * 0.008);                                    // as thin as the others
+  g.setLineDash([S * 0.035, S * 0.025]);                                     // ~16 mm dashes on the patient
+  g.beginPath(); g.moveTo(0, S / 2); g.lineTo(S, S / 2); g.stroke();
+}
 
 function injectSymbols() {
   const set = (id, svg) => { const el = ctx.$(id); if (el) el.innerHTML = svg; };
@@ -434,6 +459,11 @@ export function ctSyncScene() {
   gantry.visible = isCT;               // gantry is STATIC — position never changes
   laserTop.visible = laserSide.visible = showLaser;
   laserTop.intensity = laserSide.intensity = showLaser ? 7 : 0;
+  // the cone-edge lasers come on with the others and are only DIMMED outside an Axial plan:
+  // switching a light's visibility changes the scene's light count, which recompiles every
+  // material, and the scan type can be flipped back and forth while the room is in view
+  const coneLit = showLaser && axialPlan();
+  for (const sl of laserCone) { sl.visible = showLaser; sl.intensity = coneLit ? 7 : 0; }
   if (three.det) three.det.visible = !isCT;           // hide the flat-panel detector in CT
   if (three.detMarks) three.detMarks.visible = !isCT; // and its corner brackets
   if (three.detArrow) three.detArrow.visible = !isCT; // and the hang-direction arrow
@@ -467,6 +497,13 @@ export function ctSyncScene() {
     laserTop.target.updateMatrixWorld();
     laserSide.position.set(BORE_R + 8, ISO_Y, 0); laserSide.target.position.set(0, ISO_Y, 0);
     laserSide.target.updateMatrixWorld();
+    // the cone's edges, fixed to the gantry like the scan plane: superior (−z, into the bore)
+    // and inferior (+z) of it by half the coverage
+    for (const sl of laserCone) {
+      const z = sl.userData.edge * AXIAL_COVERAGE_MM / 2 / MM_PER_UNIT;
+      sl.position.set(0, ISO_Y + BORE_R + 8, z); sl.target.position.set(0, ISO_Y, z);
+      sl.target.updateMatrixWorld();
+    }
     // no collimator light field in CT — only the lasers
     three.lamp.intensity = 0; three.lamp.castShadow = false;
     three.cr.visible = false;
@@ -654,6 +691,10 @@ function wireCTSettings() {
   });
   // protocol picker — sets predetermined scout start/end + isocentre landmark
   $('ctProtocolBtn')?.addEventListener('click', () => openProtocolPopup());
+  // scan type — Helical (topograms, the couch travelling) or Axial (the wide cone at the landmark)
+  $('ctScanTypeSeg')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-scantype]'); if (b && !b.disabled) setPlanScanType(b.dataset.scantype);
+  });
   $('ctScanHelp')?.addEventListener('click', () => openScanHelp());
   // table height — raise / lower by 1 mm per press; hold to auto-repeat
   wireHoldRepeat($('ctTablePad'), 'button[data-th]', (b) => {
@@ -665,7 +706,9 @@ function wireCTSettings() {
   $('ctIsocentre')?.addEventListener('click', () => {
     if (S.ct.phase !== 'idle') return;   // zeroing only makes sense during scouting
     S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
-    setHint('Table zeroed at the anatomic landmark — press MOVE TO SCAN to travel to the scout start.');
+    // an Axial plan's cone is centred on the landmark, so the couch is already where it scouts
+    setHint(axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
+      : 'Table zeroed at the anatomic landmark — press MOVE TO SCAN to travel to the scout start.');
     updateCTReadouts(); updateConsoleFlash();
   });
   // Move to Scan — glide the couch (momentum + motor sound, mirrored into the monitor)
@@ -680,7 +723,8 @@ function wireCTSettings() {
     moveTableTo(moveScanTarget()).then(() => {
       updateConsoleFlash();
       setHint(atMoveTarget()
-        ? (c.phase === 'idle' ? 'Table at scout start — press START to acquire scouts.' : 'Table at scan start — ready to scan.')
+        ? (c.phase === 'idle' ? (axialPlan() ? 'Table at the landmark, under the wide cone — press START to acquire scouts.'
+          : 'Table at scout start — press START to acquire scouts.') : 'Table at scan start — ready to scan.')
         : 'Table moving…');
     });
   });
@@ -710,14 +754,16 @@ function wireCTSettings() {
 // A scout has NO gantry rotation — the tube is parked and the couch simply
 // translates the patient through the beam at a constant speed. So the scout scan
 // time is just scan length / table speed (independent of pitch / rotation speed /
-// images-per-rotation, which only govern the later helical diagnostic scan).
+// images-per-rotation, which only govern the later helical diagnostic scan). The wide-cone
+// scout of an Axial plan does not travel at all: one stationary exposure through the cone.
 const SCOUT_SPEED_MMPS = 80;                                 // scout couch speed (mm/s)
-function scoutScanTime() { return ctx.S.ct.scanLen / SCOUT_SPEED_MMPS; }   // seconds
+function scoutScanTime() { return axialPlan() ? AXIAL_SCOUT_S : ctx.S.ct.scanLen / SCOUT_SPEED_MMPS; }   // seconds
 
 function updateCTReadouts() {
   const { S, $ } = ctx;
   const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
   renderProtocol();
+  renderScanTypeSeg();
   renderScoutTable();
   const et = scoutScanTime();
   set('ctExpTimeV', (et < 10 ? et.toFixed(1) : Math.round(et)) + ' s');
@@ -821,6 +867,7 @@ function setPhase(p) {
   // acquired the Zero Table button is disabled (and can no longer flash)
   const iso = $('ctIsocentre');
   if (iso) { iso.disabled = (p !== 'idle'); if (iso.disabled) iso.classList.remove('needzero', 'flashiso'); }
+  renderScanTypeSeg();          // the scan type is chosen before the scouts, like the zero
   const labels = { idle: 'CT · STANDBY', scout: 'CT · SCOUT', planning: 'CT · PLAN SCAN',
                    moving: 'CT · TABLE MOVE', tracking: 'CT · BOLUS TRACKING',
                    scanning: 'CT · SCANNING', done: 'CT · COMPLETE' };
@@ -867,7 +914,9 @@ async function acquireScouts() {
   const alive = () => tok === scoutToken;
   setPhase('scout');                  // greys out the 3D view; scout window owns the bay
   setConsoleEnabled(false);
-  resetToScanStart();                 // compute the scouts from the SCOUT START (not the isocentre)
+  // compute the scouts from the SCOUT START (not the isocentre); the wide-cone scout of an
+  // Axial plan is taken with the couch parked at the landmark, the cone centred on it
+  if (axialPlan()) resetToIsocentre(); else resetToScanStart();
   let ap, lat;
   try {
     ap = await scoutProjection('AP');
@@ -926,7 +975,9 @@ function resetToScanStart() {
 // disconnects the 3D scene from the scan state until the sweep's first frame.
 function resetToGroupStart(g) {
   const { S } = ctx;
-  S.ct.patient.z = clampPatientZ(tablePosToPatientZ(scanStartMM() + g.box.top * S.ct.scanLen));
+  // an axial group has no start to wait at: the couch stands where the cone covers its range
+  const tp = isAxial(g) ? axialCouchPos(g) : scanStartMM() + g.box.top * S.ct.scanLen;
+  S.ct.patient.z = clampPatientZ(tablePosToPatientZ(tp));
   S.ct.tablePos = (S.ct.isoZ - S.ct.patient.z) * MM_PER_UNIT;
   ctx.syncScene();
   updateCTReadouts();
@@ -949,7 +1000,8 @@ async function runScoutExposure(view, data, alive = () => true) {
   const cv = ctx.$(view === 'AP' ? 'scoutAP' : 'scoutLAT');
   ctx.setCTPov(view === 'AP' ? 'ap' : 'lat');   // watch each pass from its own perspective
   Sound.resume();
-  resetToScanStart();                                      // each pass begins at the scout start
+  const axial = axialPlan();
+  if (!axial) resetToScanStart();                          // each pass begins at the scout start
   drawScout(cv, data, 0);                                   // start from a blank field
   setHint(view + ' scout · breathe in and hold…');
   startPanelTimer((Sound.duration('breathIn') || 2) + 1);   // panel timer counts the pre-exposure delay
@@ -961,8 +1013,15 @@ async function runScoutExposure(view, data, alive = () => true) {
   setHint(view + ' scout · scanning…');
   startPanelTimer(scoutScanTime());                          // panel timer counts down the scout duration
   Sound.startScan(ctx.S.ct.scanSound);
-  // stitch rows 0..t as the couch advances -> image builds in lockstep with travel
-  await animateTableTravel(scoutScanTime() * 1000, (t) => drawScout(cv, data, t * data.nz), alive);
+  if (axial) {
+    // WIDE-CONE SCOUT: one exposure with the tube parked and the couch standing still — the
+    // whole 16 cm is in the cone at once, so the image arrives whole (below) rather than
+    // stitching in behind a moving couch
+    await sleep(scoutScanTime() * 1000);
+  } else {
+    // stitch rows 0..t as the couch advances -> image builds in lockstep with travel
+    await animateTableTravel(scoutScanTime() * 1000, (t) => drawScout(cv, data, t * data.nz), alive);
+  }
   Sound.stopScan();
   if (!alive()) return;
   stopPanelTimer();
@@ -1010,8 +1069,17 @@ function animateTableTravel(dur, onFrame, alive = () => true) {
 // position actually changes (the scout/scan then begins there); the couch tracks it.
 let movingToScan = false;
 function moveTableTo(targetMM, dur = null) {
-  const three = ctx.three, S = ctx.S;
+  const S = ctx.S;
   if (movingToScan || S.ct.phase === 'scanning' || S.ct.phase === 'scouting') return Promise.resolve();
+  // mirror the couch glide into the DR monitor (lateral PoV) so the model is visibly
+  // moving even from the scan-planning (Image) view — same mechanism as TABLE reposition
+  return glideCouch(targetMM, { dur, blit: true });
+}
+// The glide itself. The scan uses it too, to bring the couch to an axial group's cone
+// position: with no mirror (the monitor is showing the scan) and stopping if the scan is
+// aborted under it.
+function glideCouch(targetMM, { dur = null, blit = false, alive = () => true } = {}) {
+  const three = ctx.three, S = ctx.S;
   return new Promise(res => {
     // clamp to the physical cradle travel, and glide at the spec Move-to-Scan speed (150 mm/s)
     const startPatZ = S.ct.patient.z, endPatZ = clampPatientZ(tablePosToPatientZ(targetMM));
@@ -1019,14 +1087,14 @@ function moveTableTo(targetMM, dur = null) {
     if (dur == null) dur = Math.max(700, distMM / tableSpec().moveSpeedMMPS * 1000);
     if (Math.abs(endPatZ - startPatZ) < 1e-3) { res(); return; }
     movingToScan = true;
-    // mirror the couch glide into the DR monitor (lateral PoV) so the model is visibly
-    // moving even from the scan-planning (Image) view — same mechanism as TABLE reposition
-    S.ct.moveBlit = 'lat';
-    const noexp = ctx.$('noexp'); if (noexp) noexp.style.display = 'none';
+    if (blit) {
+      S.ct.moveBlit = 'lat';
+      const noexp = ctx.$('noexp'); if (noexp) noexp.style.display = 'none';
+    }
     ctx.Sound && ctx.Sound.startTableSound && ctx.Sound.startTableSound(1.0);
     const t0 = performance.now(); let done = false;
     const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-    const finish = () => { if (done) return; done = true; ctx.Sound && ctx.Sound.stopTableSound && ctx.Sound.stopTableSound(); movingToScan = false; S.ct.moveBlit = null; res(); };
+    const finish = () => { if (done) return; done = true; ctx.Sound && ctx.Sound.stopTableSound && ctx.Sound.stopTableSound(); movingToScan = false; if (blit) S.ct.moveBlit = null; res(); };
     const snap = (e) => {
       S.ct.patient.z = startPatZ + (endPatZ - startPatZ) * e;
       three.handGroup.position.z = S.ct.patient.z; couch.position.z = S.ct.patient.z;   // patient + couch move as one
@@ -1034,13 +1102,27 @@ function moveTableTo(targetMM, dur = null) {
     };
     (function step() {
       if (done) return;
+      if (!alive()) { finish(); return; }
       const t = Math.min(1, (performance.now() - t0) / dur);
       snap(ease(t));
       if (t < 1) requestAnimationFrame(step); else finish();
     })();
     // fallback if rAF is throttled (background tab): snap to the target, then finish
-    setTimeout(() => { if (!done) { snap(1); finish(); } }, dur + 600);
+    setTimeout(() => { if (!done) { if (alive()) snap(1); finish(); } }, dur + 600);
   });
+}
+
+// The phantom a scout is projected through. A topogram is built at the scout START, where
+// Move to Scan parked the couch. The wide-cone scout of an Axial plan reads the same 16 cm
+// rows, but all at once through the cone with the couch standing at the landmark, so its
+// phantom is built as if the couch stood at the start of those 16 cm — the visible couch never
+// moves. (The cone's divergence along z, about 8° at its edges, is left out: every row is read
+// square to the long axis, as a topogram's are.)
+function scoutPhantom() {
+  if (!axialPlan()) return ctx.buildPhantom();
+  const c = ctx.S.ct, zHold = c.patient.z;
+  c.patient.z = clampPatientZ(tablePosToPatientZ(scanStartMM()));
+  try { return ctx.buildPhantom(); } finally { c.patient.z = zHold; }
 }
 
 // One scout: a distortion-free topogram acquired exactly as a real scan is — a
@@ -1056,7 +1138,7 @@ function moveTableTo(targetMM, dur = null) {
 // the on-screen motion always show the same anatomy.
 async function scoutProjection(view) {
   const { S } = ctx;
-  const phantom = ctx.buildPhantom();               // CT patient (offset baked in CT mode)
+  const phantom = scoutPhantom();                   // CT patient (offset baked in CT mode)
   const tech = S.ct.scoutTech[view === 'AP' ? 0 : 1];   // per-plane technique (AP 0° / Lat 90°)
   const bins = Spectrum.make(tech.kv).bins, nb = bins.length;
   const voxel = !!phantom.voxel;                    // chest (voxel) vs hand (analytic) attenuation
@@ -1295,7 +1377,8 @@ const acqThkOf = (g) => g.beamColl / g.detRows;             // detector element 
 // to the 0.625 mm element — otherwise a 240 mm scan reads 200+ s instead of a realistic ~25 s.
 // the width the beam irradiates: on a single row it is opened to the slice, not to one element
 const beamWidthOf = (g) => (g.detRows === 1 ? Math.max(groupBaseThk(g), g.beamColl) : g.beamColl);
-const tableSpeedOf = (g) => g.pitch * beamWidthOf(g);
+// an axial rotation has no table feed at all (the couch stands still while the gantry turns)
+const tableSpeedOf = (g) => (isAxial(g) ? 0 : g.pitch * beamWidthOf(g));
 const validColls = (rows) => ELEMENTS.map((e) => rows * e); // beam-collimation stations for a row count
 const detConfig = (g) => g.detRows + ' × ' + fmtNum(acqThkOf(g));
 const nearestIn = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, list[0]);
@@ -1303,6 +1386,14 @@ const nearestIn = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(
 const grp = (i) => ctx.S.ct.groups[i];
 const activeGrp = () => grp(ctx.S.ct.activeGroup);
 const clampV = (v, a, b) => Math.max(a, Math.min(b, v));
+// ---- scan type: helical or wide-cone AXIAL (core/ctAxial.js) ----
+// The scout planner's Scan type sets the examination: 'helical' (the default) scouts with
+// topograms, the couch travelling, and any group may still be made axial; 'axial' builds the
+// whole examination round one cone position at the landmark — wide-cone scouts, every group
+// axial and inside the cone. A group's own scanType says how THAT group is exposed. A
+// monitoring series is its own kind (one slice, scanned over and over) and keeps its rules.
+const axialPlan = () => (ctx && ctx.S.ct.scanType) === 'axial';
+const isAxial = (g) => !!g && g.scanType === 'axial' && !g.monitor;
 function fmtNum(x) { return (Math.round(x * 1000) / 1000).toString(); }
 function sanitizeNum(s, fallback) { const n = parseFloat(String(s).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : fallback; }
 // Parse a typed table position. Accepts the DISPLAY convention ('S10' = superior = −10 mm,
@@ -1331,14 +1422,20 @@ function reconSliceCount(g, r) {
     : groupDFOV(g);
   return Math.max(1, Math.round(span / Math.max(r.interval || 1, 0.1)));
 }
-// scan time = scan length / (table feed per second); feed/s = tableSpeed(mm/rot) / rotSpeed(s/rot)
-function groupExpTime(g) { const feed = Math.max(tableSpeedOf(g), 1e-3); return (groupScanLenMM(g) / feed) * g.rotSpeed; }
+// scan time = scan length / (table feed per second); feed/s = tableSpeed(mm/rot) / rotSpeed(s/rot).
+// An axial group is one rotation, whatever its length.
+function groupExpTime(g) {
+  if (isAxial(g)) return axialExposureS(g.rotSpeed);
+  const feed = Math.max(tableSpeedOf(g), 1e-3); return (groupScanLenMM(g) / feed) * g.rotSpeed;
+}
 
 function defaultGroups() {
   // Default acquisition is SSCT (single detector row) → beam collimation = 1 × 0.625 mm DEL.
   // Switching to MSCT restores a multi-row default (see ctApplyAcqMode).
   const sf = defaultSfov();
   const base = { detRows: 1, beamColl: DEL_MM, pitch: 0.938, rotSpeed: 0.5, sfovMM: sf.mm, sfovName: sf.name,
+    // the planner's scan type (an Axial plan's groups take their collimation from syncAxialGroup)
+    scanType: axialPlan() ? 'axial' : 'helical',
     // Scan delay is either a fixed wait or a bolus-tracked trigger. A group set to 'bolus'
     // IS the monitoring series: a single slice at one location, scanned repeatedly while an
     // ROI is watched, exactly as a console plans a monitoring series ahead of the diagnostic
@@ -1351,6 +1448,96 @@ function defaultGroups() {
     { on: false, vis: true, box: { top: 0.55, bot: 0.86, apL: 0.36, apR: 0.64, latL: 0.36, latR: 0.64 }, kv: 120, ma: 295, sliceThk: 1.25, ...base, interval: 1.25, tilt: 0, delay: 0 },
     { on: false, vis: true, box: { top: 0.30, bot: 0.70, apL: 0.40, apR: 0.60, latL: 0.40, latR: 0.60 }, kv: 120, ma: 295, sliceThk: 5,    ...base, interval: 5,    tilt: 0, delay: 0 },
   ];
+}
+
+// ---- wide-cone axial groups ----
+// Where a scan box may lie, in scout-normalised units. A helical box may run into the blank
+// margin beyond the scout. An axial box is never longer than the cone, and in an Axial plan it
+// stays inside the cone that stands over the landmark — which is the whole wide-cone scout.
+const SCAN_LO = -0.6, SCAN_HI = 1.6;
+function scanBounds(g) {
+  const c = ctx.S.ct;
+  if (!isAxial(g)) return { lo: SCAN_LO, hi: SCAN_HI, maxLen: Infinity };
+  const maxLen = AXIAL_COVERAGE_MM / Math.max(1, c.scanLen);
+  if (!axialPlan()) return { lo: SCAN_LO, hi: SCAN_HI, maxLen };
+  const w = axialWindow(scanStartMM(), c.scanLen);
+  return { lo: Math.max(SCAN_LO, w.lo), hi: Math.min(SCAN_HI, w.hi), maxLen };
+}
+// Keep an axial group's acquisition in step with its range: the range fitted to the cone
+// (scanBounds), then the beam opened to the narrowest collimation station that covers it, rows
+// x 0.625 mm. Run whenever the plan is drawn, so a range changed any way at all — a drag, a
+// typed edge, a longer scout re-scaling every box — always shows, doses and scans with the
+// collimation it will really have.
+function syncAxialGroup(g) {
+  if (!isAxial(g)) return;
+  const B = scanBounds(g), r = fitAxialRange(g.box.top, g.box.bot, B);
+  g.box.top = r.top; g.box.bot = r.bot;
+  g.beamColl = axialCollimationMM(groupScanLenMM(g));
+  g.detRows = axialRows(g.beamColl, DEL_MM);
+}
+function syncAxialGroups() { (ctx.S.ct.groups || []).forEach(syncAxialGroup); }
+// Where the couch stands for an axial group (table position, mm). In an Axial plan it never
+// leaves the landmark: the cone was centred there for the scouts and holds every group, the
+// beam collimated to each group's own range. Otherwise it parks with the range centred in the
+// cone.
+function axialCouchPos(g) {
+  if (axialPlan()) return clampTablePosMM(0);
+  return clampTablePosMM(scanStartMM() + (g.box.top + g.box.bot) / 2 * ctx.S.ct.scanLen);
+}
+// One group's scan type, from the scan-group table. Going axial keeps the helical detector
+// set-up so it comes back if the group goes helical again (then squared with SSCT / MSCT).
+function setGroupScanType(g, type) {
+  if (!g || g.monitor || (g.scanType || 'helical') === type) return;
+  if (type === 'axial') {
+    g.helicalAcq = { detRows: g.detRows, beamColl: g.beamColl };
+    g.scanType = 'axial';
+    syncAxialGroup(g);
+  } else {
+    const h = g.helicalAcq || { detRows: 16, beamColl: 16 * DEL_MM };
+    g.scanType = 'helical'; g.detRows = h.detRows; g.beamColl = h.beamColl; g.helicalAcq = null;
+    fitRowsToAcqMode(g, !!(ctx.S.ct.features && ctx.S.ct.features.coneBeam));
+  }
+}
+// The scout planner's Scan type. Chosen before the scouts, like the zero: the scouts are taken
+// differently for each (a topogram sweep, or one exposure through the cone), so it is fixed
+// once they are on screen. Axial pins the scout to the cone's 16 cm round the landmark; the
+// helical scout range is put by and comes back when Helical is chosen again.
+function setPlanScanType(type) {
+  const c = ctx.S.ct;
+  if (c.phase !== 'idle' || (c.scanType || 'helical') === type) return;
+  if (type === 'axial') {
+    c.helicalScout = { start: c.scanStart, len: c.scanLen };
+    const r = axialScoutRange(); c.scanStart = r.start; c.scanLen = r.len;
+  } else if (c.helicalScout) {
+    c.scanStart = c.helicalScout.start; c.scanLen = c.helicalScout.len; c.helicalScout = null;
+  }
+  c.scanType = type;
+  resetScanBox();                     // the groups follow the plan
+  ctx.syncScene();                    // the cone-edge lasers
+  updateCTReadouts(); updateConsoleFlash();
+  const where = type === 'axial' ? 'the landmark, under the wide cone' : 'the scout start';
+  setHint(!c.isocentred ? 'Set the isocentre, then acquire scouts to plan the scan.'
+    : atMoveTarget() ? 'Table at ' + where + ' — press START to acquire scouts.'
+    : 'Press MOVE TO SCAN to bring the table to ' + where + '.');
+}
+// A new subject (app.js) or a protocol has just set a fresh scout range. In an Axial plan that
+// range is put by for Helical and the scout stays on the cone.
+function keepAxialScout() {
+  const c = ctx.S.ct; if (!axialPlan()) return;
+  const r = axialScoutRange();
+  c.helicalScout = { start: c.scanStart, len: c.scanLen };
+  c.scanStart = r.start; c.scanLen = r.len;
+  updateCTReadouts(); updateConsoleFlash();
+}
+// Reflect the plan's scan type on its segment; outside scouting only the chosen one stays lit.
+function renderScanTypeSeg() {
+  const seg = ctx.$('ctScanTypeSeg'); if (!seg) return;
+  const c = ctx.S.ct, cur = c.scanType || 'helical';
+  [...seg.children].forEach((b) => {
+    const on = b.dataset.scantype === cur;
+    b.classList.toggle('on', on);
+    b.disabled = !on && c.phase !== 'idle';
+  });
 }
 
 function initScanBoxes() {
@@ -1386,6 +1573,7 @@ function resetScanBox() {
 // Position + style every group box on both scouts, with per-slice dotted lines.
 function renderScanBoxes() {
   const c = ctx.S.ct;
+  syncAxialGroups();                  // an axial box is drawn as it will be scanned
   const reconSel = (c.activeRecon != null && c.activeRecon >= 0);
   document.querySelectorAll('#ctScouts .scanbox').forEach((el) => {
     const gi = +el.dataset.group, view = el.dataset.view, g = grp(gi);
@@ -1535,20 +1723,21 @@ function applyBoxDrag(gi, view, edge, s0, du, dv) {
   const crossD = view === 'ap' ? du : dv;   // delta along the cross axis (apL/apR | latL/latR)
   const scanLo = view === 'ap' ? 't' : 'l', scanHi = view === 'ap' ? 'b' : 'r';
   // the scan box may be moved / lengthened BEYOND the scout image (into the blank margin): the
-  // scan start/end then extend past the scouted region.
-  const SCAN_LO = -0.6, SCAN_HI = 1.6, elec = isElectrons();
+  // scan start/end then extend past the scouted region. An axial box cannot be drawn longer
+  // than the cone, and in an Axial plan cannot leave it (scanBounds).
+  const B = scanBounds(grp(gi)), elec = isElectrons();
   if (!edge) {
     // MOVE along the table long axis. On General Electrons the box is also free on the cross axis (off-centre
     // DFOV placement); on Cannon/Toshibuzz the cross axis stays LOCKED at the scout centre.
-    const h = s0.bot - s0.top, nt = clampV(s0.top + scanD, SCAN_LO, SCAN_HI - h);
+    const h = s0.bot - s0.top, nt = clampV(s0.top + scanD, B.lo, B.hi - h);
     b.top = nt; b.bot = nt + h;
     if (elec) { const w = s0[CR] - s0[CL], nl = clampV(s0[CL] + crossD, -0.15, 1.15 - w); b[CL] = nl; b[CR] = nl + w; }
   } else if (edge === scanLo) {
     // scan-length edges move INDEPENDENTLY: extend the superior border without touching
     // the inferior one (the cross-axis width, below, stays symmetric).
-    b.top = clampV(s0.top + scanD, SCAN_LO, s0.bot - boxMinLenN());
+    b.top = clampV(s0.top + scanD, Math.max(B.lo, s0.bot - B.maxLen), s0.bot - boxMinLenN());
   } else if (edge === scanHi) {
-    b.bot = clampV(s0.bot + scanD, s0.top + boxMinLenN(), SCAN_HI);
+    b.bot = clampV(s0.bot + scanD, s0.top + boxMinLenN(), Math.min(B.hi, s0.top + B.maxLen));
   } else {
     // Cross-axis RESIZE, symmetric about the box centre. AP (mediolateral) and LAT (AP) extents
     // are LINKED to one half-width (the scan volume is a circular cylinder, never an ellipse).
@@ -1606,6 +1795,7 @@ function wireReposButtons() {
 // Scans run sequentially, so the reposition before START is for the NEXT (first)
 // scan = group 1. Moving a later group's box does NOT require a table move.
 function updatePlan() {
+  syncAxialGroups();                  // axial ranges + collimation, before anything reads them
   const c = ctx.S.ct, g = grp(0), len = c.scanLen, off = scanStartMM();
   const set = (id, v) => { const el = ctx.$(id); if (el) el.textContent = v; };
   set('ctScanStartV', fmtTablePos(off + g.box.top * len) + ' mm');
@@ -1643,9 +1833,12 @@ function openFieldEditor(gi, act) {
   // table positions display + parse the S/I convention ('S10' = −10 mm)
   const typePos = (label, cur, apply) => openTypedPopup(label, fmtTablePos(cur), (v) => { apply(parseTablePos(v, cur)); done(); });
   const station = (label, list, cur, fmt, apply) => openStationPopup(label, list, cur, fmt, (v) => { apply(v); done(); });
-  const off = scanStartMM();
-  if (act === 'start') typePos('Start location (mm · S superior / I inferior)', Math.round(off + g.box.top * len), (v) => { g.box.top = clampV((v - off) / len, -0.6, g.box.bot - boxMinLenN()); });
-  else if (act === 'end') typePos('End location (mm · S superior / I inferior)', Math.round(off + g.box.bot * len), (v) => { g.box.bot = clampV((v - off) / len, g.box.top + boxMinLenN(), 1.6); });
+  const off = scanStartMM(), B = scanBounds(g);   // an axial range stays within the cone
+  if (act === 'start') typePos('Start location (mm · S superior / I inferior)', Math.round(off + g.box.top * len), (v) => { g.box.top = clampV((v - off) / len, Math.max(B.lo, g.box.bot - B.maxLen), g.box.bot - boxMinLenN()); });
+  else if (act === 'end') typePos('End location (mm · S superior / I inferior)', Math.round(off + g.box.bot * len), (v) => { g.box.bot = clampV((v - off) / len, g.box.top + boxMinLenN(), Math.min(B.hi, g.box.top + B.maxLen)); });
+  else if (act === 'type') station('Scan type', [0, 1], isAxial(g) ? 1 : 0,
+    (i) => ['Helical', 'Axial  ·  wide cone, one rotation, up to ' + AXIAL_COVERAGE_MM / 10 + ' cm'][i],
+    (i) => setGroupScanType(g, i ? 'axial' : 'helical'));
   else if (act === 'interval') type('Slice interval (mm)', fmtNum(g.interval), (v) => { g.interval = clampV(v, 0.1, 50); });
   else if (act === 'kv') type('Tube voltage (kV)', g.kv, (v) => { g.kv = clampV(Math.round(v), 70, 140); });
   else if (act === 'ma') type('Tube current (mA)', g.ma, (v) => { g.ma = clampV(Math.round(v), 10, 800); });
@@ -1708,12 +1901,15 @@ const EYE_OPEN = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="no
 const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M3 10c2.2 2.9 5.6 4.6 9 4.6S18.8 12.9 21 10"/><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M6 13.3l-1.6 2M12 15.1v2.4M18 13.3l1.6 2"/></svg>';
 const TRASH = '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="#fff" d="M9 3l-1 1H4v2h16V4h-4l-1-1H9zM6 8l1.2 12.2c.1.9.9 1.8 1.9 1.8h5.8c1 0 1.8-.9 1.9-1.8L18 8H6zm4 2h1v9h-1v-9zm3 0h1v9h-1v-9z"/></svg>';
 /* Dose for one group, from the same geometry the scan itself uses: the planned length and the
-   table feed per rotation (the overrun at each end is about one rotation's feed). */
+   table feed per rotation (the overrun at each end is about one rotation's feed). An axial group
+   is one rotation over its collimation. */
 function doseOf(g) {
   // the monitoring series: the exposures its last run actually made (0 until it has run)
   const d = g.monitor
     ? monitorDose(g, g.monScans || 0, ctx.S.subject, beamWidthOf(g))
-    : groupDose(g, { scanLenMM: groupScanLenMM(g), feedMMPerRot: tableSpeedOf(g), subject: ctx.S.subject });
+    : isAxial(g)
+      ? axialDose(g, { coverageMM: g.beamColl, subject: ctx.S.subject })
+      : groupDose(g, { scanLenMM: groupScanLenMM(g), feedMMPerRot: tableSpeedOf(g), subject: ctx.S.subject });
   // size-specific: CTDIvol x the AAPM 204 factor at each sampled slice's Dw, averaged
   const dws = groupDw(g);
   if (dws && dws.length) {
@@ -1834,7 +2030,7 @@ function studyDoseLine() {
       : ' <span class="sg-dose-note">(phantom — no effective dose)</span>')
     + '</div>';
 }
-const SG_HEADERS = ['Group', 'Show', 'Start Location', 'End Location', 'SFOV', 'DFOV', 'Detector Config',
+const SG_HEADERS = ['Group', 'Show', 'Scan Type', 'Start Location', 'End Location', 'SFOV', 'DFOV', 'Detector Config',
   'Beam Collimation', 'Pitch', 'Table Speed', 'Rotation Time',
   'Gantry Tilt', 'Tube Voltage', 'Tube Current', 'Exposure Time', 'CTDIvol', 'SSDE', 'DLP', 'Scan Delay'];
 // DFOV-centre offset from the SFOV centre (isocentre): anteroposterior + mediolateral (mm).
@@ -1896,15 +2092,16 @@ function renderScoutTable() {
   const cont = ctx.$('ctScoutTable'); if (!cont) return;
   const c = ctx.S.ct;
   // scout start/end are landmark-relative table positions; RED until the table is
-  // zeroed (the tech sets table 0 before the scout is meaningful). Click to edit.
-  const zc = c.isocentred ? '' : ' unzeroed';
+  // zeroed (the tech sets table 0 before the scout is meaningful). Click to edit — except in
+  // an Axial plan, where the scout is the cone's 16 cm round the landmark and is shown fixed.
+  const zc = c.isocentred ? '' : ' unzeroed', pos = axialPlan() ? 'sg-calc' : 'sg-edit';
   const start = fmtTablePos(scanStartMM()) + ' mm', end = fmtTablePos(scanStartMM() + c.scanLen) + ' mm';
   const rows = SCOUT_PLANES.map((p, i) => {
     const t = c.scoutTech[i];
     return '<tr class="sg-row" data-plane="' + i + '">'
       + '<td><span class="sc-plane">' + p.ang + '°<small>' + p.label + '</small></span></td>'
-      + '<td><span class="sg-edit' + zc + '" data-act="start">' + start + '</span></td>'
-      + '<td><span class="sg-edit' + zc + '" data-act="end">' + end + '</span></td>'
+      + '<td><span class="' + pos + zc + '" data-act="start">' + start + '</span></td>'
+      + '<td><span class="' + pos + zc + '" data-act="end">' + end + '</span></td>'
       + '<td><span class="sg-edit" data-act="kv">' + t.kv + ' kV</span></td>'
       + '<td><span class="sg-edit" data-act="ma">' + t.ma + ' mA</span></td></tr>';
   }).join('');
@@ -1938,10 +2135,18 @@ function wireScoutTable() {
 function renderScanGroups() {
   const cont = ctx.$('ctScanGroups'); if (!cont) return;
   const c = ctx.S.ct;
+  syncAxialGroups();
   const cell = (cls, act, txt) => '<td><span class="' + cls + '"' + (act ? ' data-act="' + act + '"' : '') + '>' + txt + '</span></td>';
+  // what an axial rotation does not have, shown the way the unmodelled gantry tilt is
+  const na = (why) => '<td><span class="sg-calc" title="' + why + '">— <small>n/a</small></span></td>';
   let rows = '';
   for (let gi = 0; gi < N_GROUPS; gi++) {
     const g = grp(gi); if (!g.on) continue;
+    // An axial group's rows and collimation follow from its range (syncAxialGroup), so they read
+    // as calculated; it has no pitch and no table speed. A monitoring series is axial by nature
+    // (one location, the couch still) and an Axial plan's groups are all axial: neither offers
+    // the choice.
+    const ax = isAxial(g), still = ax || !!g.monitor, fixedType = axialPlan() || !!g.monitor;
     const num = gi > 0
       ? '<span class="sg-num del" title="Delete scan group"><span class="lbl">' + (gi + 1) + '</span><span class="trash">' + TRASH + '</span></span>'
       : '<span class="sg-num">' + (gi + 1) + '</span>';
@@ -1950,6 +2155,7 @@ function renderScanGroups() {
       + '" data-group="' + gi + '">'
       + '<td>' + num + '</td>'
       + '<td><span class="sg-eye' + (g.vis ? '' : ' off') + '" title="Toggle scan lines on the scout">' + (g.vis ? EYE_OPEN : EYE_CLOSED) + '</span></td>'
+      + (fixedType ? cell('sg-calc', '', 'Axial') : cell('sg-station', 'type', ax ? 'Axial' : 'Helical'))
       + cell('sg-edit', 'start', fmtTablePos(scanStartMM() + g.box.top * c.scanLen))
       + cell('sg-edit', 'end', fmtTablePos(scanStartMM() + g.box.bot * c.scanLen))
       + '<td><span class="sg-station' + (dfovOutOfSfov(g) || patientWiderThanSfov(g) ? ' sfov-warn' : '') + '" data-act="sfov">'
@@ -1958,10 +2164,10 @@ function renderScanGroups() {
         + (patientWiderThanSfov(g) ? ' <span class="sfov-ico" title="The patient is wider than the SFOV — every projection is truncated and the whole image reads low (HU)">⚠</span>' : '')
         + '</span></td>'
       + '<td><span class="sg-edit" data-act="dfov">' + (groupDFOV(g) / 10).toFixed(1) + ' cm</span><span class="sg-sub">' + dfovCenterStr(g) + '</span></td>'
-      + cell('sg-station', 'acq', detConfig(g))
-      + cell('sg-station', 'acq', fmtNum(g.beamColl) + ' mm')
-      + cell('sg-station', 'acq', fmtNum(g.pitch) + ':1')
-      + cell('sg-station', 'acq', fmtNum(tableSpeedOf(g)) + ' mm/rot')
+      + cell(ax ? 'sg-calc' : 'sg-station', ax ? '' : 'acq', detConfig(g))
+      + cell(ax ? 'sg-calc' : 'sg-station', ax ? '' : 'acq', fmtNum(g.beamColl) + ' mm')
+      + (still ? na('One rotation with the couch still: no table feed, so no pitch') : cell('sg-station', 'acq', fmtNum(g.pitch) + ':1'))
+      + (still ? na('The couch stands still while the gantry turns') : cell('sg-station', 'acq', fmtNum(tableSpeedOf(g)) + ' mm/rot'))
       + cell('sg-station', 'rot', g.rotSpeed.toFixed(2) + ' s')
       // Gantry tilt is not modelled (the gantry stays upright and every slice is axial), so it is
       // shown fixed rather than offered as an edit that would change nothing in the images.
@@ -2139,6 +2345,7 @@ function applyProtocol(id) {
   c.protocol = p.id;
   if (p.id !== 'whole') { c.scanStart = p.start; c.scanLen = p.len; }
   else { const L = ctx.S.voxelModel ? Math.round(ctx.S.voxelModel.extentMM[2]) : 300; c.scanStart = -Math.round(L / 2); c.scanLen = L; }
+  keepAxialScout();                   // an Axial plan keeps its landmark, but its scout stays the cone
   resetScanBox();
   renderScanBoxes(); updateScanMarkers();
   if (c.phase === 'planning') updatePlan();
@@ -2270,14 +2477,17 @@ function openAcqPopup(gi) {
 // a single detector row per rotation — multi-row is meaningless — so force every group to
 // detRows = 1 / beamColl = one DEL. MSCT leaves the groups' chosen row counts untouched.
 // Called by app.js whenever the SSCT/MSCT toggle (or the Quick/Realistic mode) changes.
+// An axial group is wide-cone by definition — its rows are its collimation, set by its range —
+// so the toggle leaves it alone (the cone-ray physics in the reconstruction still follow it).
 export function ctApplyAcqMode() {
   if (!ctx || !ctx.S.ct.groups) return;
   const msct = !!(ctx.S.ct.features && ctx.S.ct.features.coneBeam);
-  for (const g of ctx.S.ct.groups) {
-    if (!msct) { g.detRows = 1; g.beamColl = DEL_MM; }                        // SSCT → single row
-    else if (g.detRows < DET_ROW_OPTS[0]) { g.detRows = 16; g.beamColl = g.detRows * DEL_MM; }  // MSCT → restore a multi-row default
-  }
+  for (const g of ctx.S.ct.groups) if (!isAxial(g)) fitRowsToAcqMode(g, msct);
   renderScanBoxes(); renderScanGroups(); updatePlan();
+}
+function fitRowsToAcqMode(g, msct) {
+  if (!msct) { g.detRows = 1; g.beamColl = DEL_MM; }                        // SSCT → single row
+  else if (g.detRows < DET_ROW_OPTS[0]) { g.detRows = 16; g.beamColl = g.detRows * DEL_MM; }  // MSCT → restore a multi-row default
 }
 
 const isElectrons = () => (ctx && ctx.S.ct.vendor) === 'electrons';
@@ -2346,12 +2556,17 @@ export function ctApplyVendor() {
 // mediolateral move, Lat-PoV for the anteroposterior (height) move.
 // Where "Move to Scan" drives the couch, per phase:
 //  · scouting (idle): the SCOUT start (scanStart, the topogram's superior edge)
-//  · planning:        the first scan group's superior edge (scanStart + box.top·len)
+//  · planning:        the first scan group's superior edge (scanStart + box.top·len), or for
+//                     an axial first group, where the couch stands for its cone (axialCouchPos)
+//  · an Axial plan, both phases: the landmark itself — the cone stays centred there throughout
 // The next button (START) only unlocks once the table is parked at that position.
-function scanStartTablePos() { return scanStartMM() + grp(0).box.top * ctx.S.ct.scanLen; }
+function scanStartTablePos() { const g = grp(0); return isAxial(g) ? axialCouchPos(g) : scanStartMM() + g.box.top * ctx.S.ct.scanLen; }
 // Clamped to the physical travel so a plan just beyond the limit parks the couch AT the limit and
 // still unlocks START (the recon works in scout coordinates; the couch glide is the physical part).
-function moveScanTarget() { return clampTablePosMM(ctx.S.ct.phase === 'planning' ? scanStartTablePos() : scanStartMM()); }
+function moveScanTarget() {
+  if (axialPlan()) return clampTablePosMM(0);
+  return clampTablePosMM(ctx.S.ct.phase === 'planning' ? scanStartTablePos() : scanStartMM());
+}
 function atMoveTarget() { return Math.abs(ctx.S.ct.tablePos - moveScanTarget()) <= 1.0; }
 // Drive the flashing console key for the current phase. Sequence:
 //  · idle:     Zero Table (needzero) → MOVE TO SCAN → START (acquire scouts)
@@ -2915,7 +3130,14 @@ function makeBolusPair(gi, auto, kind) {
   enhanced.delayMode = dm; enhanced.delay = 0; enhanced.measured = null;
   enhanced.bolus = { ...(g.bolus || {}), auto };
   enhanced.cg = gi;
-  // the chosen group becomes the monitoring series: a single slice at its own centre
+  // the chosen group becomes the monitoring series: a single slice at its own centre. An axial
+  // group hands its wide cone to the diagnostic copy above; the monitoring slice goes back to
+  // the helical detector set-up, not 16 cm of beam fired at one level a dozen times.
+  if (g.scanType === 'axial') {
+    const h = g.helicalAcq || { detRows: 16, beamColl: 16 * DEL_MM };
+    g.detRows = h.detRows; g.beamColl = h.beamColl;
+    fitRowsToAcqMode(g, !!(c.features && c.features.coneBeam));
+  }
   g.monitor = true; g.delayMode = 'time'; g.delay = 0; g.cg = gi; g.monScans = 0;
   const mid = (g.box.top + g.box.bot) / 2;
   g.box.top = g.box.bot = mid;
@@ -2951,6 +3173,7 @@ function clearBolusPair(gi) {
 // ---- scan sequence ----
 async function runScan() {
   const S = ctx.S, tok = ++scanToken, alive = () => tok === scanToken;
+  syncAxialGroups();                  // every axial group exactly as the table shows it
   const groups = S.ct.groups.map((g, i) => ({ g, i })).filter(x => x.g.on);
   if (!groups.length) { setHint('No scan groups enabled.'); return; }
   /* THE ACQUISITION CLOCK. Each group fires at its own moment in the bolus, so the clock is
@@ -3004,6 +3227,9 @@ async function runScan() {
       const tMove = performance.now();
       await repositionForGroup(i, alive);                  // 1) move the couch for this group
       if (!alive()) return;
+      // an AXIAL group is exposed with the couch standing still, so the couch first glides to
+      // where the cone covers the group's range (in an Axial plan it is already there)
+      if (isAxial(g)) { await glideCouch(axialCouchPos(g), { alive }); if (!alive()) return; }
       const moveS = (performance.now() - tMove) / 1000;    // motor time is physical
       if (g.delay > 0) { await scanDelay(g.delay, alive); if (!alive()) return; }   // 2) scan delay
       acqT = groupFireTime(acqT, { moveS, delayS: g.delay, breathHoldS: breathHoldS() });
@@ -3068,8 +3294,9 @@ async function scanDelay(sec, alive) {
 
 // Physical acquisition time for a group (seconds), clamped to a watchable range. Set by
 // the scan geometry only — table feed = pitch × collimation (detector rows × element) per
-// rotation, over the scan length — NOT by how long reconstruction takes.
-function scanAnimSeconds(g) { return Math.max(2.5, Math.min(18, groupExpTime(g))); }
+// rotation, over the scan length — NOT by how long reconstruction takes. An axial group is
+// shown as it is, ONE rotation: over in a blink, which is the point of a wide cone.
+function scanAnimSeconds(g) { return isAxial(g) ? groupExpTime(g) : Math.max(2.5, Math.min(18, groupExpTime(g))); }
 
 // One slice of a fast, low-resolution preview reconstruction (browser engine).
 function previewReconSlice(setup, si, geo, h, mu) {
@@ -3085,9 +3312,10 @@ function previewReconSlice(setup, si, geo, h, mu) {
 // Time-paced helical acquisition: advance the couch through the slice positions over the
 // physical scan time (gantry spinning), painting a cheap DEGRADED preview of each slice as
 // it is reached (marked PREVIEW). Independent of the full reconstruction, which runs in the
-// background and resolves the images afterwards.
+// background and resolves the images afterwards. An AXIAL group's couch stands still: its one
+// rotation has the whole range in the cone at once, so the previews come up with no travel.
 function animateHelicalScan(g, setup, alive) {
-  const nz = setup.count, T = scanAnimSeconds(g) * 1000;
+  const nz = setup.count, T = scanAnimSeconds(g) * 1000, still = isAxial(g);
   const canPreview = !setup.phantom.geometryOnly;   // backend-only models have no browser volume to preview
   const pgeo = canPreview ? reconGeoM(setup.fovMM, setup.cx || 0, (setup.cy != null ? setup.cy : ISO_Y), PREVIEW_DET, setup.sfovMM) : null;
   const ph = canPreview ? buildKernel(pgeo.ds, pgeo.m.nDet, pgeo.m.fixedPitch) : null;
@@ -3109,7 +3337,7 @@ function animateHelicalScan(g, setup, alive) {
       const si = Math.min(nz - 1, Math.floor(t * nz + 1e-6));
       if (si !== lastSi) {
         lastSi = si;
-        moveCouchTo(setup.positions[si]);
+        if (!still) moveCouchTo(setup.positions[si]);
         // Throttle the (still non-trivial) preview so its cost can NEVER stall the time-paced
         // animation: compute at most ~every 120 ms, and always for the final slice.
         if (canPreview && (now - lastPrev > 120 || si === nz - 1)) {
@@ -3504,15 +3732,17 @@ function buildWaterBHC(binW, muWbins, muWeff) {
   };
 }
 
-/* Couch speed (mm/s) = table travel per rotation / rotation time. */
+/* Couch speed (mm/s) = table travel per rotation / rotation time (0 for an axial group). */
 export function couchSpeedMMps(g) {
   return tableSpeedOf(g) / Math.max(g.rotSpeed, 1e-6);
 }
 /* When slice i is acquired, in seconds since the injection started.
    Distance is measured from the FIRST slice in acquisition order, so a caudocranial scan
-   times correctly too (|z - z0| rather than a signed offset). */
+   times correctly too (|z - z0| rather than a signed offset). With the couch still (an axial
+   rotation) every slice is taken in the same rotation, at the group's start. */
 export function sliceTime(g, positions, i, t0) {
-  return t0 + Math.abs(positions[i] - positions[0]) / Math.max(couchSpeedMMps(g), 1e-6);
+  const v = couchSpeedMMps(g);
+  return v > 0 ? t0 + Math.abs(positions[i] - positions[0]) / v : t0;
 }
 
 function scanSetup(g) {
@@ -3558,9 +3788,10 @@ function scanSetup(g) {
 /* Photons per reconstructed slice. They scale with the EFFECTIVE mAs — mA x rotation time /
    pitch — the same quantity CTDIvol is built from (core/ctDose.js), so the noise and the dose
    readout can never disagree. Pitch used to be missing here: stretching the helix thinned the
-   dose on the console and left the noise untouched. Reference 300 mA x 0.5 s at pitch 1. */
+   dose on the console and left the noise untouched. Reference 300 mA x 0.5 s at pitch 1. An
+   axial rotation counts as pitch 1, as its CTDIvol does (axialDose). */
 export function photonsFor(g, geo) {
-  return (geo.m.photonBase || PHOTON_BASE) * (effectiveMAs(g.ma, g.rotSpeed, g.pitch) / (300 * 0.5)) * (groupBaseThk(g) / 5)
+  return (geo.m.photonBase || PHOTON_BASE) * (effectiveMAs(g.ma, g.rotSpeed, isAxial(g) ? 1 : g.pitch) / (300 * 0.5)) * (groupBaseThk(g) / 5)
     * Math.pow(g.kv / 120, 2)                              // fluence ∝ kVp² (120 kVp = reference)
     * (DET_MODES.quick.nAngles / geo.m.nAngles);
 }
@@ -3687,6 +3918,7 @@ function storeScan(g, i, recon) {
   const entry = {
     id, label: 'Scan ' + id + ' · G' + (i + 1), ts: tstamp(),
     params: { kv: g.kv, ma: g.ma, sliceThk: groupBaseThk(g), pitch: g.pitch, interval: groupBaseInterval(g), rotSpeed: g.rotSpeed, acqThk: el, detRows: g.detRows, beamColl: g.beamColl ,
+      scanType: isAxial(g) ? 'axial' : 'helical',
       dose: (() => { const d = doseOf(g); return { ctdiVol: d.ctdiVol, dlp: d.dlp, phantom: d.phantom }; })() },
     gridN: recon.gridN, fovMM: recon.fovMM, muWater: recon.muWater, effE: recon.effE, slices: recon.slices,
     // full volume + geometry for multiplanar resampling

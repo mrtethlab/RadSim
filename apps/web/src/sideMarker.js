@@ -56,7 +56,7 @@ export function initSideMarker(context) {
   grab = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 5), new THREE.MeshBasicMaterial({ visible: false }));
   tile.add(grab);
   tile.visible = false;
-  (three.rig || three.scene).add(tile);         // in the room's frame: on the receptor, upright at the wall
+  (three.detTilt || three.rig || three.scene).add(tile);   // on the receptor (turned with it), upright at the wall
 
   const $ = ctx.$;
   document.querySelectorAll('#mkSeg button').forEach((b) => b.addEventListener('click', () => {

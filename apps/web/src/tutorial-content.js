@@ -432,6 +432,19 @@ export const CT_STEPS = [
     },
   },
   {
+    sel: '#ctScanTypeSeg',
+    title: 'Helical or axial',
+    text: 'A <b>helical</b> scan feeds the couch through the gantry while it turns, so it can cover '
+      + 'any length; its scouts are topograms, swept the same way. A wide-cone <b>axial</b> scanner '
+      + 'opens its beam to 16 cm along the patient and takes that whole length in one rotation with '
+      + 'the couch standing still — a head, a heart, a joint, in a fraction of a second, with no '
+      + 'pitch and no helical interpolation. Choose Axial here and the examination is built round '
+      + 'that one cone: the scouts are taken through it at the landmark, the lasers mark its edges '
+      + 'on the patient, and every scan group must fit inside it. Any single group of a helical plan '
+      + 'can also be made axial from its Scan Type in the scan-group table.',
+    block: false,
+  },
+  {
     sel: '#ctTableGrp',
     title: 'Table position and height',
     text: 'Table position is where the couch sits along the bore, signed relative to the '
@@ -496,7 +509,7 @@ export const CT_STEPS = [
     block: false,
   },
   {
-    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(5)',
+    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(6)',
     title: 'SFOV and DFOV',
     needs: 'This column is in the scan-group table, which needs the scouts.',
     text: '<b>SFOV</b> is the scan field — how wide a fan of detector the scanner reads, chosen to '
@@ -520,7 +533,7 @@ export const CT_STEPS = [
     },
   },
   {
-    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(9)',
+    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(10)',
     title: 'Pitch',
     needs: 'This column is in the scan-group table, which needs the scouts.',
     text: 'Pitch is table travel per rotation divided by the total beam collimation. Below 1 the '
@@ -531,7 +544,7 @@ export const CT_STEPS = [
     block: false,
   },
   {
-    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(13)',
+    sel: '#ctScanGroups tr.sg-row:first-child td:nth-child(14)',
     title: 'kV and mA',
     needs: 'This column is in the scan-group table, which needs the scouts.',
     text: 'The same physics as radiography. kV sets penetration and contrast — and note that '
