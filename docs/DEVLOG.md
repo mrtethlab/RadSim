@@ -8,6 +8,34 @@ handoff document and is not committed.)
 
 ## 2026-12-20
 
+### CT axial (wide-cone) scanning, dragging the field or the anatomy, the angled detector — PR pending
+- **CT: Helical or Axial.**
+  - Each scan group has a Scan Type. Axial is a wide-cone axial: one rotation with the table still, covering up to 160 mm. Beam collimation is the smallest of 40 / 80 / 120 / 160 mm that covers the range (256 × 0.625 mm rows at 160), and the range can't be dragged or typed past 160 mm. Pitch and table speed read n/a, exposure time is one rotation, CTDIvol is at pitch 1, DLP = CTDIvol × collimation (`core/ctAxial.js`, `core/ctDose.js` `axialDose`).
+  - The scout planner has a Scan type (Helical | Axial), settable while scouting. Axial pins the scouts to S80–I80 about the landmark. Each scout is a single 0.5 s exposure through the 16 cm cone, and the table never moves through scouting and scanning. Every group is axial inside that 16 cm. Helical gets its own scout range back.
+  - The positioning lasers show the cone in an Axial plan: dashed transverse lines at ±80 mm beside the scan plane.
+  - In a helical plan an axial group's couch glides to the centre of its range before the rotation.
+  - The tutorial gains a "Helical or axial" step.
+- **X-ray: what a drag does.**
+  - A selector above the room set-up offers Orbit (the default), Move X-ray field (the Centre long / cross sliders) and Move anatomy (the Offset long / cross sliders).
+  - The pointer is followed on a plane through the patient parallel to the receptor (upright at the wall stand), and the sliders are set as if dragged, so their ranges, the following bucky and a standing patient's locked offset all apply.
+  - The plane is taken without the bucky's travel, so a field dragged at the wall stand doesn't run away as the bucky follows it.
+- **X-ray: Detector · Angle** (ceph/caud and lat/med, ±45°), in the Detector panel.
+  - Which axes are on depends on the room: none on the table's bucky, ceph/caud on the wall stand, lat/med on the seated bucky (the same carriage axis, laid flat), both on a free detector.
+  - The plate turns in the central ray's own senses, so equal detector and CR angles keep it square to the beam. It drops so its top edge stays at the receptor plane (`core/detTilt.js`).
+  - The exposure traces to the turned cells, with:
+    - their obliquity (relative to the flat plate, so a flat plate is unchanged);
+    - the grid's cutoff in its own frame (side to side cuts off, head to foot along the strips doesn't);
+    - the field's keystone on the plate.
+  - In the room the free plate, its marks, the AEC chambers and the lead marker turn together. The seated bucky turns and lowers on its carriage. At the wall stand the bucky turns about its centre and the patient and tube step forward by the drop; its column now stands farther back on a longer arm, so 45° clears it.
+  - A protocol and a pasting study set the plate flat.
+- Checked:
+  - `npm test` (381).
+  - Each drag mode dragged with the mouse at the table and the wall stand.
+  - The angle sliders' per-room locks.
+  - PA hand films at 0, 30 ceph/caud and 30 lat/med.
+  - The wall bucky photographed at 45°, the seated at 30°.
+  - A whole axial study (zero, scouts, scan) with the table reading 0.0 throughout, and the lasers photographed.
+
 ### Protocol manual, example-protocoling notice, generic brand names — PR pending
 - **Protocol Trainer:**
   - Opening the trainer shows a notice: every MRT program and healthcare institution has its own protocols, and the trainer's routines are one example department's, for practice. The student dismisses it with "I understand" (or Escape).
