@@ -13,7 +13,7 @@ import { std, mesh, setOpacity } from '../../kit/stage.js';
 import { fanBeam, fieldOutline } from './util.js';
 import { capMeshFrame } from '../capFrame.js';
 
-export const OEC = { SID: 99, SRC_ISO: 60, FIELD: 23 };      // fluoro.js's OEC geometry
+export const OEK = { SID: 99, SRC_ISO: 60, FIELD: 23 };      // fluoro.js's OEK geometry
 export const FLOOR_Y = -90;
 export const PAT_HALF = 16.5;                                 // the model's AP half-thickness: its centre above the tabletop
 export const ISO = [0, PAT_HALF, 0];
@@ -101,9 +101,9 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   skinAlpha(1);
 
   // ---- the C-arm and its cart
-  const carm = buildCarm(OEC.SID, OEC.SRC_ISO);
+  const carm = buildCarm(OEK.SID, OEK.SRC_ISO);
   for (const p of Object.values(carm)) g.add(p);
-  const DET = OEC.SID - OEC.SRC_ISO;
+  const DET = OEK.SID - OEK.SRC_ISO;
   const named = { ii: carm.c.getObjectByName('ii'), fpd: carm.c.getObjectByName('fpd') };
   // the C's other pieces, found by what they are (carm.js builds them unnamed)
   for (const ch of carm.c.children) {
@@ -142,10 +142,10 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   const inC = (x, y, z) => carm.c.localToWorld(new THREE.Vector3(x, y, z)).toArray();
   // the beam: a fan from the focal spot to the field's outline at the receptor's face, in the C's frame
   const beam = fanBeam(0x9d7bff, 0.12); carm.c.add(beam); beam.visible = false;
-  function setBeam({ R = OEC.FIELD / 2, s = 1e9, rot = 0, square = false, a = 1 } = {}) {
+  function setBeam({ R = OEK.FIELD / 2, s = 1e9, rot = 0, square = false, a = 1 } = {}) {
     beam.visible = a > 0.01;
     beam.material.opacity = 0.12 * a;
-    beam.userData.set([0, -OEC.SRC_ISO, 0], fieldOutline(R, s, rot, square).map(([u, v]) => [u, DET, v]));
+    beam.userData.set([0, -OEK.SRC_ISO, 0], fieldOutline(R, s, rot, square).map(([u, v]) => [u, DET, v]));
   }
   setBeam();
   const flat = (on) => setReceptor(carm, on);

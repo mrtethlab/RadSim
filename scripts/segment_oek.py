@@ -1,11 +1,11 @@
-# Segment ML's photogrammetry OEC scan into a static body, an articulating C, and the
+# Segment ML's photogrammetry OEK scan into a static body, an articulating C, and the
 # boom arm (cross-arm + holder sleeve) between them.
 #
-# The scan (GEOEC_v1.obj, ~8.6 MB, 50k triangles) is one fused mesh of 821 disconnected
+# The scan (GENELECTRONS_OEK_v1.obj, ~8.6 MB, 50k triangles) is one fused mesh of 821 disconnected
 # fragments — no named parts, no joints. But the machine's geometry is enough to classify
 # every fragment:
 #   - the image intensifier and tube housing anchor a VERTICAL beam axis at local
-#     x ~ 0.72 m, and their faces sit ~96 cm apart — the OEC's real SID to within 3 cm;
+#     x ~ 0.72 m, and their faces sit ~96 cm apart — the OEK's real SID to within 3 cm;
 #   - the C's shell plates all fall on an annulus about the throat centre (0.72, 0.07),
 #     radius 0.30–0.78 m, in the z ~ 0 plane;
 #   - the whole box hanging below the arc (x > 0.33, y -0.90..-0.35) is the x-ray tube
@@ -25,16 +25,16 @@
 # tilt rotates the C ALONE (the flip-flop line through hub and arc centre is the axis the
 # C already turns about), and the C is still position = isocentre, quaternion = beam.
 #
-# Usage:  python scripts/segment_oec.py <path-to-GEOEC_v1.obj>
-# Output: apps/web/public/models/rigs/oec_rig.glb  (nodes 'body', 'column', 'boom', 'carm')
+# Usage:  python scripts/segment_oek.py <path-to-GENELECTRONS_OEK_v1.obj>
+# Output: apps/web/public/models/rigs/oek_rig.glb  (nodes 'body', 'column', 'boom', 'carm')
 
 import sys, os
 import numpy as np
 import trimesh
 
-SRC = sys.argv[1] if len(sys.argv) > 1 else 'GEOEC_v1.obj'
+SRC = sys.argv[1] if len(sys.argv) > 1 else 'GENELECTRONS_OEK_v1.obj'
 OUT = os.path.join(os.path.dirname(__file__), '..',
-                   'apps', 'web', 'public', 'models', 'rigs', 'oec_rig.glb')
+                   'apps', 'web', 'public', 'models', 'rigs', 'oek_rig.glb')
 CX, CY = 0.72, 0.07   # the C's rotation centre (beam axis x, throat mid-height), metres
 XCOL = -0.30          # the column axis — the wig-wag pivot
 

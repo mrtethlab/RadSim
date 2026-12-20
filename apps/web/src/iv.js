@@ -149,7 +149,7 @@ function makeRoom() {
   // the arm board, padded and covered
   const board = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(0x2b3f5c, { roughness: 0.85 }));
   board.receiveShadow = true; group.add(board);
-  // ---- the catheter kit (a closed system, after the BD Nexiva Diffusics): needle; clear catheter;
+  // ---- the catheter kit (a closed system, after the BeeDee Nexivo Diffuzics): needle; clear catheter;
   // hub with gauge-coloured wings; grey needle housing with its flash chamber; extension set of
   // clear tubing, navy pinch clip and navy port under a clear cap. Kit frame: +x to the tip, +y out
   // of the skin, z across.
@@ -248,7 +248,7 @@ function makeRoom() {
   const hands = [pinch(hub, -0.15), pinch(housing, -1.7)];
   kit.add(needle, cathM, hub, housing, ext, sheath);
   kit.visible = false;
-  // the flush on the port: a 10 mL PosiFlush (its white cap already off)
+  // the flush on the port: a 10 mL PosiFlusher (its white cap already off)
   const fsy = buildFlushSyringe(THREE, mat, clear);
   const syringe = fsy.group, saline = fsy.saline, sBlood = fsy.sBlood, plunger = fsy.plunger;
   fsy.cap.visible = false;
@@ -508,7 +508,7 @@ function paint() {
     }
     // the mark
     g.fillStyle = '#7a3fd0'; g.beginPath(); g.arc(mx, my, 4, 0, 2 * Math.PI); g.fill();
-    // the dressing, a Tegaderm IV: a cloth border, a clear window over the site, and a notch at the
+    // the dressing, a Teggaderm IV: a cloth border, a clear window over the site, and a notch at the
     // hub's end the catheter leaves through. Local x runs along the vein (toward the heart), y across.
     if (A.dressing.placed) {
       const ang = Math.atan2(A.mark.tan[0], A.mark.tan[1]);
@@ -754,7 +754,7 @@ function buildPrep(THREE, mat, clear, group) {
   const tegaTex = canvasTex(256, 288, (c, w, h) => {
     c.fillStyle = '#f9fafb'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#1f5fae'; c.fillRect(0, 0, w, 64);
-    c.fillStyle = '#fff'; c.font = 'bold 30px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('Tegaderm™ I.V.', w / 2, 42);
+    c.fillStyle = '#fff'; c.font = 'bold 30px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('Teggaderm I.V.', w / 2, 42);
     c.strokeStyle = '#8fa3b8'; c.lineWidth = 4; c.strokeRect(58, 96, 140, 150);
     c.strokeStyle = '#9fc0dc'; c.strokeRect(84, 122, 88, 70);
     c.fillStyle = '#5c6670'; c.font = '16px Arial, sans-serif'; c.fillText('Transparent film dressing', w / 2, 272);
@@ -776,7 +776,7 @@ function buildPrep(THREE, mat, clear, group) {
     flush: { group: fl, topGeo, topRest, syr, wcap },
     sup: { tq, tega, capIn, gz } };
 }
-// A 10 mL saline flush, after BD's PosiFlush: a clear barrel half wrapped in its printed label with
+// A 10 mL saline flush, after BeeDee's PosiFlusher: a clear barrel half wrapped in its printed label with
 // the scale on it, a grey ribbed stopper, a clear cross-ribbed rod and round press, oval grips, the
 // luer tip and, until it comes off, its white cap. Along +x, the tip at 0; the stopper's front at
 // the plunger group's own 0 (placed by the caller: -6 when full).
@@ -800,7 +800,7 @@ function buildFlushSyringe(THREE, mat, clear) {
     // the print, along the barrel
     // (read from the stopper's end toward the tip, upright as the syringe lies)
     c.save(); c.translate(56, 990); c.rotate(-Math.PI / 2);
-    c.fillStyle = '#d24f26'; c.font = 'bold 34px Arial, sans-serif'; c.fillText('BD PosiFlush\u2122 SP Syringe', 0, 0);
+    c.fillStyle = '#d24f26'; c.font = 'bold 34px Arial, sans-serif'; c.fillText('BeeDee PosiFlusher SP Syringe', 0, 0);
     c.font = 'bold 28px Arial, sans-serif'; c.fillText('0.9% Sodium Chloride (0.9% NaCl) 10 mL', 0, 38);
     c.fillStyle = '#4b5056'; c.font = '20px Arial, sans-serif'; c.fillText('FOR FLUSHING ONLY \u00b7 STERILE FLUID PATH', 0, 72);
     c.font = 'bold 30px Arial, sans-serif'; c.fillText('REF 306575', 560, 74);
@@ -847,7 +847,7 @@ function paintFlushSleeve(c, W, H) {
   c.fillStyle = 'rgba(236,240,244,0.22)'; c.fillRect(0, 0, W, H);
   // (small, grey, a little crooked: the syringe shows through between the lines)
   c.fillStyle = 'rgba(64,68,74,0.55)'; c.font = 'bold 15px Arial, sans-serif';
-  const line = 'BD PosiFlush™ SP Syringe     0.9% Sodium Chloride     10 mL     ';
+  const line = 'BeeDee PosiFlusher SP Syringe     0.9% Sodium Chloride     10 mL     ';
   for (let r = 0; r < 4; r++) {
     c.save(); c.translate(30 - r * 90, 34 + r * 62); c.rotate(-0.015 + r * 0.01);
     c.globalAlpha = r % 2 ? 0.45 : 0.75; c.fillText(line + line + line, 0, 0); c.restore();
@@ -914,7 +914,7 @@ function paintLid() {
   c.strokeStyle = '#8f979f'; c.lineWidth = 7; c.lineJoin = 'miter';
   c.beginPath(); c.moveTo(96, 478); c.lineTo(96, 540); c.lineTo(156, 540); c.closePath(); c.stroke();
   c.fillStyle = '#5c636b'; c.textAlign = 'left';
-  c.font = '600 48px Arial, sans-serif'; c.fillText('BD Nexiva™ Diffusics™', 130, 104);
+  c.font = '600 48px Arial, sans-serif'; c.fillText('BeeDee Nexivo Diffuzics', 130, 104);
   c.font = '24px Arial, sans-serif'; c.fillText('Closed IV Catheter System.', 130, 142);
   // the line drawing: the catheter in its box
   c.strokeStyle = '#6c737b'; c.lineWidth = 3; c.strokeRect(130, 166, 190, 168);
@@ -928,7 +928,7 @@ function paintLid() {
   for (let i = 0; i < 7; i++) c.fillRect(350, 176 + i * 22, 470 - (i % 3) * 70, 8);
   // the port, drawn
   c.fillStyle = '#7b838c'; c.beginPath(); c.roundRect(660, 300, 220, 46, 18); c.fill();
-  c.fillStyle = '#f8fafb'; c.font = 'bold 20px Arial, sans-serif'; c.fillText('BD Diffusics', 705, 330);
+  c.fillStyle = '#f8fafb'; c.font = 'bold 20px Arial, sans-serif'; c.fillText('BeeDee Diffuzics', 705, 330);
   // the gauge band
   c.fillStyle = gauge.pack; c.fillRect(70, 392, W - 100, 66);
   c.fillStyle = '#29505d'; c.font = 'bold 50px Arial, sans-serif'; c.fillText(gauge.label, 130, 443);
@@ -1593,7 +1593,7 @@ function onDown(e, canvas, cam) {
   if (job === 'iv' && tool !== 'catheter') setTool('catheter');
   if (job) { prepDown(e, canvas, cam); return; }
   if (tool === 'pad') { ptr.kind = 'scrub'; return; }
-  if (tool === 'tegaderm') {
+  if (tool === 'teggaderm') {
     const h = hitPatch(e, canvas, cam); if (!h || !A.mark) return;
     const off = Math.hypot(h.a - A.mark.a, h.l - A.mark.l) * 10;
     const r = IV.placeDressing(A, off, dressingCovers(h)); if (!r.ok) return toast(r.why);
@@ -1981,7 +1981,7 @@ const TOOLS = [
     + '<path d="M20 11 L31 8.5 L26.5 19 Z" style="fill:var(--gc,#f08a9b)"/><line x1="26" y1="12.5" x2="38.5" y2="2.5" stroke="#6b737c" stroke-width="1.5"/>'
     + '<rect x="3.5" y="28.5" width="6" height="4" rx="1" fill="#1d2563"/>'
     + '<rect x="16.5" y="32.3" width="2.8" height="6.4" style="fill:var(--gc,#f08a9b)"/><rect x="19" y="32" width="14" height="7" rx="3.5" fill="#1d2563"/><rect x="33" y="33.5" width="5" height="4" rx="1.2" fill="#e6ecf1" stroke="#b9c3cc" stroke-width=".6"/>' },
-  { id: 'tegaderm', label: 'Tegaderm', svg: '<path d="M7 9h26a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H22v-7h-4v7H7a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z" fill="#f3efe4" stroke="#c9c2ad"/><rect x="12" y="12" width="16" height="10" rx="2" fill="#e3f0fb" stroke="#9fc0dc"/>' },
+  { id: 'teggaderm', label: 'Teggaderm', svg: '<path d="M7 9h26a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H22v-7h-4v7H7a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2z" fill="#f3efe4" stroke="#c9c2ad"/><rect x="12" y="12" width="16" height="10" rx="2" fill="#e3f0fb" stroke="#9fc0dc"/>' },
   { id: 'syringe', label: 'Flush', svg: '<g transform="rotate(-38 20 20)"><rect x="2" y="18.6" width="4" height="2.8" fill="#d5dde4"/><rect x="6" y="14.5" width="21" height="11" rx="1.5" fill="#f2f7fb" stroke="#9fb0bf"/><rect x="7.5" y="16" width="12.5" height="8" fill="#d6ecff"/>'
     + '<rect x="20" y="15.3" width="2.3" height="9.4" fill="#222"/><path d="M9 14.5v3M11 14.5v2M13 14.5v3M15 14.5v2M17 14.5v3M19 14.5v2" stroke="#3a4048" stroke-width=".8"/>'
     + '<rect x="27" y="11.5" width="1.7" height="17" rx=".6" fill="#c9d3dc"/><rect x="22.3" y="19" width="13.5" height="2" fill="#c9d3dc"/><rect x="35.5" y="14.5" width="2.2" height="11" rx="1" fill="#c9d3dc"/></g>' },
@@ -1997,7 +1997,7 @@ function setTool(id) {
   refresh();
 }
 // which tool, if any, the current step wants in the hand (for the Guided glow)
-const STEP_TOOL = { tourniquet: 'tourniquet', clean: 'pad', seal: 'catheter', align: 'catheter', dressing: 'tegaderm', syringe: 'syringe', cap: 'cap' };
+const STEP_TOOL = { tourniquet: 'tourniquet', clean: 'pad', seal: 'catheter', align: 'catheter', dressing: 'teggaderm', syringe: 'syringe', cap: 'cap' };
 function refresh() {
   if (!A) return;
   // (each step in this site's words: the hand's tourniquet goes above the wrist, its angle is shallower)

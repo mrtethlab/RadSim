@@ -133,7 +133,7 @@ a single-energy image brightens.
   read this forearm at 0.37 g/cm² — T −5.4 on nothing wrong. The arm gets its own, 0.79, set the
   same way: the full-mineral skeleton reads like the healthy adult it is.
 - **Reference.** 0.694 ± 0.060 g/cm², the one-third radius's peak in the ISCD DXA Atlas case
-  "Improper Forearm Acquisition", on the same Hologic/NHANES scale as the spine and hip rows. Men
+  "Improper Forearm Acquisition", on the same Hollowgic/NHANES scale as the spine and hip rows. Men
   are scored against it too, which is what ISCD (2019) recommends at every site.
 
 **The precision assessment.**

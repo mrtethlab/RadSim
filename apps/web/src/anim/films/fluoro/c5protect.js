@@ -13,7 +13,7 @@ import { Materials } from '../../../core/materials.js';
 import { staffPulse, scatterAngleFactor, SCATTER_K, BODY_H, skinEntranceMGy } from '../../../core/staffDose.js';
 import { akRate } from '../../../core/fluoroRate.js';
 import { panel, boxAt, boxLocal, recent } from './util.js';
-import { FLOOR_Y, PAT_HALF, OEC } from './suite.js';
+import { FLOOR_Y, PAT_HALF, OEK } from './suite.js';
 
 export function protectChapter(api, S) {
   const { px, sfx, span, lerp, rng } = api;
@@ -22,7 +22,7 @@ export function protectChapter(api, S) {
 
   // ---- the dose numbers: a minute of screening an adult abdomen (75 kV, 2.2 mA, 15 pps)
   const AK_MIN = akRate(75, 2.2, 15);                                // mGy/min at the reference point
-  const IRP_AREA = Math.PI * (OEC.FIELD / 2 * 45 / 99) ** 2;          // cm2 of the field at the reference point
+  const IRP_AREA = Math.PI * (OEK.FIELD / 2 * 45 / 99) ** 2;          // cm2 of the field at the reference point
   const DAP_MIN = AK_MIN * IRP_AREA / 1000 / 0.01;                    // µGy m2 per minute (Gy cm2 / 0.01)
   const entryOf = (over) => (over ? { point: [0, THICK, 0], dir: [0, -1, 0] } : { point: [0, 0, 0], dir: [0, 1, 0] });
   const staffDose = (op, over, prot = {}) => {
@@ -317,20 +317,20 @@ export function protectChapter(api, S) {
         // the table low (the patient near the tube), then raised up to the receptor
         const lift = t < 2 ? -13 : lerp(-13, 12, span(t, 2, 7));
         U.bed.position.y = lift;
-        const fsd = OEC.SRC_ISO - PAT_HALF + lift;                       // focal spot to the patient's back (cm)
-        const gap = OEC.SID - OEC.SRC_ISO - (PAT_HALF + lift);           // the patient's front to the receptor
-        const skin = skinEntranceMGy(AK_MIN, OEC.SRC_ISO - 15, fsd, true);
+        const fsd = OEK.SRC_ISO - PAT_HALF + lift;                       // focal spot to the patient's back (cm)
+        const gap = OEK.SID - OEK.SRC_ISO - (PAT_HALF + lift);           // the patient's front to the receptor
+        const skin = skinEntranceMGy(AK_MIN, OEK.SRC_ISO - 15, fsd, true);
         // the readouts: the skin's dose rate where the beam enters, the distances
-        const [sx, sy] = api.toPx(U.inC(14, -OEC.SRC_ISO + fsd, 0));
+        const [sx, sy] = api.toPx(U.inC(14, -OEK.SRC_ISO + fsd, 0));
         panel(api, sx, sy - 10, 54, 20);
         px.text(skin.toFixed(0), sx + 50, sy - 7, 'red', 1, 2, 'right');
         px.text('mGy/min', sx + 50, sy + 5, 'mid', 1, 1, 'right');
-        const [ax, ay] = api.toPx(U.inC(-14, -OEC.SRC_ISO + fsd / 2, 0));
+        const [ax, ay] = api.toPx(U.inC(-14, -OEK.SRC_ISO + fsd / 2, 0));
         panel(api, ax - 30, ay - 5, 30, 11); px.text(Math.round(fsd) + ' cm', ax - 3, ay - 2, 'orange', 1, 1, 'right');
-        const [gx, gy] = api.toPx(U.inC(-14, OEC.SID - OEC.SRC_ISO - gap / 2, 0));
+        const [gx, gy] = api.toPx(U.inC(-14, OEK.SID - OEK.SRC_ISO - gap / 2, 0));
         panel(api, gx - 30, gy - 5, 30, 11); px.text(Math.round(gap) + ' cm', gx - 3, gy - 2, 'cyan', 1, 1, 'right');
-        if (t > 2 && t < 9) api.mark(boxAt(api, U.inC(0, -OEC.SRC_ISO + fsd / 2, 0), [8, fsd / 2, 8]), 'orange', t);
-        else if (t >= 9) api.mark(boxAt(api, U.inC(0, OEC.SID - OEC.SRC_ISO - gap / 2, 0), [12, Math.max(2, gap / 2), 12]), 'cyan', t);
+        if (t > 2 && t < 9) api.mark(boxAt(api, U.inC(0, -OEK.SRC_ISO + fsd / 2, 0), [8, fsd / 2, 8]), 'orange', t);
+        else if (t >= 9) api.mark(boxAt(api, U.inC(0, OEK.SID - OEK.SRC_ISO - gap / 2, 0), [12, Math.max(2, gap / 2), 12]), 'cyan', t);
       },
       caption: [
         { from: 0.6, to: 9, text: 'The SID is fixed. Raise the table to bring the patient up to the receptor: the skin moves away from the focal spot, and the <b>skin dose</b> rate falls with the square of that distance.' },

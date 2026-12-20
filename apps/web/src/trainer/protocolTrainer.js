@@ -10,6 +10,11 @@
    CHECKING marks the protocol: the department's routine for this reason for exam
    (trainer/hospitalProtocols.js): views missing, views not needed.
 
+   THE ROUTINES ARE AN EXAMPLE. Every MRT program and healthcare institution writes its own
+   protocols, so the trainer says so as it opens (a notice the student dismisses), and the whole
+   set it marks against can be looked up at any time in its PROTOCOL MANUAL (the bar's button):
+   each exam's routines by indication, their views in order and where each is taken.
+
    DISABLED (Oct 2026): the ORDER-OF-PROJECTION judging (how much the room, the patient and the
    tube move between views, core/viewOrder.js, against the best order for the same views) and
    the SCORE tally in the bar were not up to the standard wanted, and are switched off by
@@ -28,7 +33,7 @@ import { judgeOrder, orderCost, stepChanges, TIERS } from '../core/viewOrder.js'
 const ORDER_SCORING = false;
 
 let H = null;                 // app hooks
-let P = null;                 // the session: { req, seed, region, list, checked, films, ticket, tally }
+let P = null;                 // the session: { req, seed, region, list, checked, films, ticket, tally, notice, manual }
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,15 +50,17 @@ export function protocolTrainerOnMode(mode) { if (P && mode !== 'xray') close();
 
 function open() {
   H.applyMode('xray');
-  P = { tally: { reqs: 0, protocol: 0, order: 0 }, ticket: 0 };
+  P = { tally: { reqs: 0, protocol: 0, order: 0 }, ticket: 0, notice: true, manual: false, mq: '' };
   document.body.classList.add('ptrainer');
   const el = $('ptrainer'); if (el) el.hidden = false;
+  document.addEventListener('keydown', onKey, true);
   newRequisition();
 }
 function close() {
   if (!P) return;
   P.ticket++;
   P = null;
+  document.removeEventListener('keydown', onKey, true);
   H.clearPathology?.();
   document.body.classList.remove('ptrainer');
   const el = $('ptrainer'); if (el) { el.hidden = true; el.innerHTML = ''; }
@@ -132,6 +139,7 @@ function render() {
     <div class="ptr-bar">
       <div class="ptr-title">Protocol Trainer</div>
       <div class="ptr-tally">${ORDER_SCORING && t.reqs ? `Protocols ${t.protocol}/${t.reqs} &middot; Orders ${t.order}/${t.reqs}` : ''}</div>
+      <button class="ptr-btn" id="ptrManual">Protocol manual</button>
       <button class="ptr-btn" id="ptrNew">New requisition</button>
       <button class="tr-x" id="ptrHome" title="Back to the home screen">&times;</button>
     </div>
@@ -139,11 +147,83 @@ function render() {
       <section class="ptr-req">${ordersHTML(P.req)}<div class="ptr-paper">${reqHTML(P.req, P.req.exams[P.order] || P.req.exams[0])}</div></section>
       <section class="ptr-work">${workHTML()}</section>
     </div>
-    <section class="ptr-films" id="ptrFilms">${filmsHTML()}</section>`;
+    <section class="ptr-films" id="ptrFilms">${filmsHTML()}</section>
+    ${P.notice ? noticeHTML() : ''}${P.manual ? manualHTML() : ''}`;
   $('ptrHome').onclick = () => H.applyMode('home');
   $('ptrNew').onclick = () => newRequisition();
+  $('ptrManual').onclick = () => { P.manual = true; render(); $('ptrMq')?.focus(); };
   wireWork(el);
+  wireModals(el);
   paintFilms();
+}
+
+/* ---------------------------------------------------------------- the notice and the manual */
+const EXAMPLE = 'Every MRT program and healthcare institution has its own protocols. The routines in this '
+  + 'trainer, and the answers it marks against, are one example department\'s protocoling, for practice: '
+  + 'follow your own program\'s or site\'s protocol manual.';
+function noticeHTML() {
+  return `<div class="ptr-modal" id="ptrNotice" role="dialog" aria-modal="true" aria-labelledby="ptrNoticeT">
+    <div class="ptr-card ptr-notice"><div class="ptr-ct" id="ptrNoticeT">Example protocoling</div>
+      <p>${esc(EXAMPLE)}</p>
+      <div class="ptr-acts"><button class="ptr-btn ptr-go" id="ptrNoticeOk">I understand</button></div></div></div>`;
+}
+// where a view is taken, in words (VIEW_META: the room set-up and the patient's posture)
+const ROOM_WORDS = { seated: 'seated at the flat bucky', wall: 'wall stand', table: 'table', detector: 'free detector' };
+function setupWords(name) {
+  const m = VIEW_META[name]; if (!m) return '';
+  const room = ROOM_WORDS[m.room] || m.room;
+  const pose = m.room === 'seated' || !m.posture || m.posture === 'seated' ? '' : `, ${m.posture}`;
+  return `${room}${pose}${m.xt ? ', horizontal beam' : ''}`;
+}
+function manualHTML() {
+  return `<div class="ptr-modal" id="ptrManualM" role="dialog" aria-modal="true" aria-labelledby="ptrManualT">
+    <div class="ptr-card ptr-manual">
+      <div class="ptr-mhead"><div class="ptr-ct" id="ptrManualT">Protocol manual</div>
+        <input id="ptrMq" class="ptr-mq" type="search" placeholder="Search an exam, indication or view" value="${esc(P.mq)}" spellcheck="false" autocomplete="off">
+        <button class="tr-x" id="ptrManualX" title="Close the manual">&times;</button></div>
+      <div class="ptr-mnote">${esc(EXAMPLE)}</div>
+      <div class="ptr-mbody" id="ptrMbody">${manualBody(P.mq)}</div></div></div>`;
+}
+/* The department's routines (hospitalProtocols.js), exam by exam in its own order: each
+   indication with its views in the order listed, and what may stand in for what. */
+function manualBody(q) {
+  const t = String(q || '').trim().toLowerCase();
+  const hit = (l) => !t || [l.exam, l.indication, ...l.views].some((s) => s.toLowerCase().includes(t));
+  const exams = [];
+  for (const l of HOSPITAL) {
+    if (!hit(l)) continue;
+    let e = exams.find((x) => x.exam === l.exam);
+    if (!e) exams.push(e = { exam: l.exam, lines: [] });
+    e.lines.push(l);
+  }
+  if (!exams.length) return '<div class="ptr-mnone">No routine matches.</div>';
+  return exams.map((e) => `<section class="ptr-mex"><h3>${esc(e.exam)}</h3>${e.lines.map((l) => {
+    const tags = [l.peds ? `Paediatric, ${l.peds[0]}-${l.peds[1]} y` : '', l.side === 'limb' ? 'Side as ordered' : ''].filter(Boolean);
+    const alt = (l.either || []).map((x) => `${x.slot}: ${x.of.join(' or ')}`);
+    const comb = (l.combine || []).map((id) => HOSPITAL.find((x) => x.id === id)).filter(Boolean)
+      .map((x) => `Ordered with ${x.exam}, the shared views are taken once`);
+    return `<div class="ptr-mline"><div class="ptr-mind">${esc(l.indication)}${tags.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
+      <ol>${l.views.map((v) => `<li>${esc(v)}${setupWords(v) ? ` <small>${esc(setupWords(v))}</small>` : ''}</li>`).join('')}</ol>
+      ${[...alt, ...comb].map((x) => `<div class="ptr-malt">${esc(x)}</div>`).join('')}</div>`;
+  }).join('')}</section>`).join('');
+}
+function wireModals(el) {
+  const ok = $('ptrNoticeOk');
+  if (ok) { ok.onclick = () => { P.notice = false; $('ptrNotice')?.remove(); }; ok.focus(); }
+  const x = $('ptrManualX'); if (x) x.onclick = () => { P.manual = false; $('ptrManualM')?.remove(); };
+  const mq = $('ptrMq');
+  if (mq) mq.oninput = () => { P.mq = mq.value; const b = $('ptrMbody'); if (b) b.innerHTML = manualBody(P.mq); };
+  const m = $('ptrManualM');
+  if (m) m.onclick = (e) => { if (e.target === m) { P.manual = false; m.remove(); } };   // a click beside the card
+}
+// Escape closes the manual, then the notice (nothing else hears it while one is open)
+function onKey(e) {
+  if (!P || e.key !== 'Escape') return;
+  const id = $('ptrManualM') ? 'ptrManualM' : $('ptrNotice') ? 'ptrNotice' : null;
+  if (!id) return;
+  e.preventDefault(); e.stopPropagation();
+  if (id === 'ptrManualM') P.manual = false; else P.notice = false;
+  $(id).remove();
 }
 
 /* SEVERAL ORDERS for one patient (a fall: the ankle, the leg, the knee and the femur) come as

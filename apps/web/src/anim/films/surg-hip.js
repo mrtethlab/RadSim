@@ -3,14 +3,14 @@
    thighs) supine, the right hip; an anterior approach to the lateral femoral head-neck junction,
    lateral to the femoral nerve, artery and vein.
 
-   Six chapters: the opening (the kit's: the tray, the betadine, the needle, the prep, the drape,
+   Six chapters: the opening (the kit's: the tray, the betterdine, the needle, the prep, the drape,
    the C-arm's cover; then the syringes drawn up); localizing (the AP, the C turned to the
    working view, the spare needle laid on the skin under spot images, the skin's lidocaine); the
    needle in (down the beam to bone, the 8-bit cross-section naming what it passes, a check from
    the other side); the
    arthrogram (contrast flowing away from the tip round the head and along the neck); the
    lidocaine and steroid (the syringe swapped, the contrast diluted; the needle out); the closing
-   (the kit's: sharps, re-packing, the betadine off, gauze and tape).
+   (the kit's: sharps, re-packing, the betterdine off, gauze and tape).
 
    Every point is in the patient's frame (kit.js): +x its RIGHT (lateral here), +y its FRONT, +z its
    head. The target and the entry are found at build time from the tissue crop (the first bone

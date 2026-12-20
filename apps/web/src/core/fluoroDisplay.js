@@ -138,7 +138,7 @@ export function edgeEnhance(lum, n, amount, tmp = null) {
   return lum;
 }
 
-/* WORKSTATION, the OEC's image swap between its two monitors. st: { held, ref, from } — held is
+/* WORKSTATION, the OEK's image swap between its two monitors. st: { held, ref, from } — held is
    the still the LIVE monitor shows in place of the live image (undefined: the live image itself;
    null: a swap brought over an empty reference, so black), ref the reference monitor's still,
    from the snapshot of the live image the first swap sent across. snap() takes that snapshot,

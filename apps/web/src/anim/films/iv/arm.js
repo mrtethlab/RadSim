@@ -293,7 +293,7 @@ export function makePainter(G, P) {
   }
   return { paint };
 }
-// the Tegaderm I.V. (iv.js paint): a cloth border, a clear window over the site, a notch at the
+// the Teggaderm I.V. (iv.js paint): a cloth border, a clear window over the site, a notch at the
 // hub's end; local x along the vein toward the heart
 function drawDressing(g, P, d) {
   const [dx, dy] = P.toPx(d.a, d.l);

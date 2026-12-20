@@ -999,7 +999,7 @@ export const FLUORO_STEPS = [
   {
     sel: '.bay',
     title: 'The screening room',
-    text: 'A GE OEC C-arm stands over the stretcher: tube under the patient, image '
+    text: 'A General Electrons OEK C-arm stands over the stretcher: tube under the patient, image '
       + 'intensifier above, the C posed by the machine&rsquo;s own joint chain, its monitor cart '
       + 'beside it and a colleague at the controls. Fluoroscopy is not a photograph — it is a '
       + 'chain of tiny exposures on a clock, and everything in this mode follows from that. Drag '
@@ -1049,7 +1049,7 @@ export const FLUORO_STEPS = [
   {
     sel: 'label:has(#flFpd)',
     title: 'Intensifier or flat panel',
-    text: 'The OEC 9800 carries a 9&Prime; image intensifier: a ROUND field in a black monitor, the '
+    text: 'The OEK 9800 carries a 9&Prime; image intensifier: a ROUND field in a black monitor, the '
       + 'drum at the top of the C. Tick <b>Flat panel detector</b> and a square panel takes its place '
       + '— watch the housing square off in the room — and the image fills the monitor edge to edge. '
       + 'The iris now closes as a square, and the dose meter knows it: the same field size '
@@ -1063,7 +1063,7 @@ export const FLUORO_STEPS = [
   {
     sel: '.grp:has(#flAutoBtn)',
     title: 'The control panel, and its ABC',
-    text: 'This is the OEC&rsquo;s own panel: the LCD reads kVp, the fluoro clock and mA, and a lamp '
+    text: 'This is the OEK&rsquo;s own panel: the LCD reads kVp, the fluoro clock and mA, and a lamp '
       + 'beside a key says it is on. The ABC is fluoroscopy&rsquo;s AEC: a closed loop that re-meters '
       + 'kV and mA on every pulse. Pan from lung to abdomen while screening and watch the LCD climb '
       + 'the machine&rsquo;s fluoro curve — and the image contrast fall as the kV takes it. Press '
@@ -1123,7 +1123,7 @@ export const FLUORO_STEPS = [
     },
   },
   {
-    sel: '.oecg:has(#flWorkstation)',
+    sel: '.oekg:has(#flWorkstation)',
     title: 'Save, workstation, mode',
     text: '<b>SAVE</b> files what is on the live monitor in the image directory (the DIRECTORY '
       + 'button under the pedal opens it) and exposes nobody — a FILM is a new exposure, a save '

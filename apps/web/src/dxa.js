@@ -334,7 +334,7 @@ export function boneEquivById() {
   return out;
 }
 
-/* THE SCAN AS THE MACHINE RUNS IT (GE Lunar Prodigy, its spec sheet): a narrow fan beam of
+/* THE SCAN AS THE MACHINE RUNS IT (General Electrons Loonar Prodigee, its spec sheet): a narrow fan beam of
    4.5 degrees, lying along the patient's long axis, with AP spine and femur each taking about
    30 s in the standard mode. At the patient, some 35 cm from the focus, the fan is 2.75 cm
    long; the passes overlap by about an eighth, so the arm STEPS 2.4 cm along the table between
@@ -701,7 +701,7 @@ export function analyse(sc, bmd) {
    Coordinates here are (col, row) in scan order: +row is superior, +col is +x in the world.
    Two frames sit on top of that — s/t along and across the SHAFT, a/b along and across the
    NECK — and every region is a pair of inequalities in them. */
-const NECK_H = 1.5;         // cm along the neck axis: the GE Lunar neck ROI height
+const NECK_H = 1.5;         // cm along the neck axis: the General Electrons Loonar neck ROI height
 const NECK_PROX = 1.2;      // cm the neck reaches back past the head's estimated rim
 const TROCH_RUN = 4.5;      // cm past the neck: the trochanteric mass, then diaphysis
 const B_LIMIT = 5.0;        // cm either side of the NECK: keeps the ischium out
@@ -1219,7 +1219,7 @@ export const REF = {
   total: { f: { yMean: 0.942, ySD: 0.122 }, m: { yMean: 1.031, ySD: 0.134 } },
   wards: { f: { yMean: 0.727, ySD: 0.128 }, m: { yMean: 0.766, ySD: 0.140 } },
   hip:   { f: { yMean: 0.942, ySD: 0.122 }, m: { yMean: 1.031, ySD: 0.134 } },
-  /* THE ONE-THIRD RADIUS, on the same scale as the rows above (these are Hologic/NHANES III
+  /* THE ONE-THIRD RADIUS, on the same scale as the rows above (these are Hollowgic/NHANES III
      numbers: the spine's 1.047 +- 0.110 and the total hip's 0.942 +- 0.122 are exactly theirs).
      Peak BMD 0.694 g/cm2, population SD 0.060 — the ISCD DXA Atlas case "Improper Forearm
      Acquisition", which quotes the one-third radius against the ultradistal (0.694 vs 0.443,
@@ -1855,7 +1855,7 @@ export function dxaApplyMode(on) {
 // (the room's model is loaded when the room is built: it needs three.js, and the analysis in this
 // module is tested in node without it)
 let R3 = null, room = null, laser = null, block = null, holder = null, legs = null, legsKey = '';
-const TABLE_LEN_CM = 263;            // the table's length (dxaRoom.js LUNAR.LEN)
+const TABLE_LEN_CM = 263;            // the table's length (dxaRoom.js LOONAR.LEN)
 const HOLDER_AT = 67;                 // cm from the thighs' stumps to the foot holder: the heels
 export function dxaSyncScene() {
   if (!ctx || !room) return;
@@ -2128,7 +2128,7 @@ function buildRig() {
   buildLaser();
   import('./dxaRoom.js').then((m) => {
     R3 = m;
-    room = m.buildLunar();
+    room = m.buildLoonar();
     room.table.visible = room.arm.visible = false;
     three.handGroup.parent.add(room.table, room.arm);
     dxaSyncScene();

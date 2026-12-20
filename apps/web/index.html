@@ -108,6 +108,23 @@
           </div>
         </div>
       </div>
+      <div class="home-card hc-fluoro" data-mode="fluoro">
+        <div class="hc-art"></div>
+        <div class="hc-body">
+          <div class="hc-name">Fluoroscopy</div>
+          <div class="hc-tag">Live pulsed fluoroscopy on a C-arm</div>
+          <div class="hc-desc">Pulsed screening on a General Electrons OEK C-arm: hold the pedal, choose a
+            pulse rate and see dose and noise trade off in real time. Last-image hold, a beam-on
+            timer and a C-arm you can orbit around the patient.</div>
+          <div class="hc-acts">
+            <button class="hc-open" data-mode="fluoro">Open</button>
+            <button class="hc-anim" data-anim="fluoro" title="Watch the whole process, start to finish, animated">Animation</button>
+            <button class="hc-surg" aria-haspopup="menu" title="Procedures under fluoroscopy, animated">Surgical Animations</button>
+            <button class="hc-tut" data-tut="fluoro" title="Walk through this mode control by control">&#9654; Tutorial</button>
+          </div>
+        </div>
+      </div>
+
       <div class="home-card hc-iv" data-mode="iv">
         <div class="hc-art"></div>
         <div class="hc-body">
@@ -120,23 +137,6 @@
           <div class="hc-acts">
             <button class="hc-open" data-mode="iv">Open</button>
             <button class="hc-anim" data-anim="iv" title="Watch the whole process, start to finish, animated">Animation</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="home-card hc-fluoro" data-mode="fluoro">
-        <div class="hc-art"></div>
-        <div class="hc-body">
-          <div class="hc-name">Fluoroscopy</div>
-          <div class="hc-tag">Live pulsed fluoroscopy on a C-arm</div>
-          <div class="hc-desc">Pulsed screening on a GE OEC C-arm: hold the pedal, choose a
-            pulse rate and see dose and noise trade off in real time. Last-image hold, a beam-on
-            timer and a C-arm you can orbit around the patient.</div>
-          <div class="hc-acts">
-            <button class="hc-open" data-mode="fluoro">Open</button>
-            <button class="hc-anim" data-anim="fluoro" title="Watch the whole process, start to finish, animated">Animation</button>
-            <button class="hc-surg" aria-haspopup="menu" title="Procedures under fluoroscopy, animated">Surgical Animations</button>
-            <button class="hc-tut" data-tut="fluoro" title="Walk through this mode control by control">&#9654; Tutorial</button>
           </div>
         </div>
       </div>
@@ -1111,8 +1111,8 @@
         <div class="bod">
           <div class="row"><div class="rl">CT system <small>vendor workflow</small></div></div>
           <div class="seg" id="ctVendorSeg">
-            <button data-vendor="ge" class="on">GE</button>
-            <button data-vendor="canon">Canon / Toshiba</button>
+            <button data-vendor="electrons" class="on">General Electrons</button>
+            <button data-vendor="cannon">Cannon / Toshibuzz</button>
           </div>
           <div class="note" id="ctVendorNote" style="margin-top:4px"></div>
           <div class="row" style="margin-top:12px"><div class="rl">Colour scheme</div></div>
@@ -1214,7 +1214,7 @@
 
       <!-- ============ FLUORO CONSOLE (Phase A: pulse loop — docs/fluoroscopy.md) ============ -->
       <div class="grp fl-only">
-        <div class="lab">Fluoroscopy · GE OEC</div>
+        <div class="lab">Fluoroscopy · General Electrons OEK</div>
         <div class="bod">
           <div class="flro">
             <div><div class="k">kV</div><div class="v" id="flKvV">70 kV</div></div>
@@ -1271,7 +1271,7 @@
           </div>
         </div>
       </div>
-      <!-- ============ OEC CONTROL PANEL (fl-only) — the OEC 9800's own membrane panel, as it
+      <!-- ============ OEK CONTROL PANEL (fl-only) — the OEK 9800's own membrane panel, as it
            sits on the C-arm: the LCD strip, then ORIENTATION, the mag selector and SAVE /
            WORKSTATION / MODE on the left, COLLIMATION, CONTRAST, GENERATOR and ALARM RESET to
            the right. Folded into two decks to fit the column; the left-to-right order is the
@@ -1279,8 +1279,8 @@
       <div class="grp fl-only">
         <div class="lab">Control panel</div>
         <div class="bod">
-          <div class="oec">
-            <svg class="oecdefs" aria-hidden="true" focusable="false"><defs>
+          <div class="oek">
+            <svg class="oekdefs" aria-hidden="true" focusable="false"><defs>
               <symbol id="oiRot" viewBox="0 0 24 24"><path d="M18.6 9.2A7.2 7.2 0 1 0 19.2 14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M20.8 4.6l-.4 6.6-6.2-2.3z" fill="currentColor"/></symbol>
               <symbol id="oiRotReset" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6.6 17.4L17.4 6.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
               <symbol id="oiMag" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="10" cy="10" r="2.6" fill="currentColor"/><path d="M14.8 14.8L20.5 20.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
@@ -1298,107 +1298,107 @@
               <symbol id="oiBell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 1.8H4.4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 20.4a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
               <symbol id="oiClock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5.4l3.4 2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
             </defs></svg>
-            <div class="oeclcd">
-              <div class="oeclcd-c"><span class="k">kVp</span><span class="v" id="flLcdKv">70</span></div>
-              <div class="oeclcd-c mid"><span class="k" id="flLcdMode">FLUORO</span><span class="v"><svg class="oi"><use href="#oiClock"/></svg><span id="flLcdClock">00:00</span></span></div>
-              <div class="oeclcd-c r"><span class="k">mA/mAs</span><span class="v" id="flLcdMa">2.0</span></div>
+            <div class="oeklcd">
+              <div class="oeklcd-c"><span class="k">kVp</span><span class="v" id="flLcdKv">70</span></div>
+              <div class="oeklcd-c mid"><span class="k" id="flLcdMode">FLUORO</span><span class="v"><svg class="oi"><use href="#oiClock"/></svg><span id="flLcdClock">00:00</span></span></div>
+              <div class="oeklcd-c r"><span class="k">mA/mAs</span><span class="v" id="flLcdMa">2.0</span></div>
             </div>
-            <div class="oecmem">
-              <div class="oecdeck">
-                <div class="oeccol">
-                  <div class="oecdeck">
-                    <div class="oecg">
-                      <div class="oecbox grn">
-                        <div class="oecpill h">
-                          <button class="oecb" id="flRotCCW" title="Rotate the image anticlockwise — tap to nudge, hold for a large turn (taken up at the next run)"><svg class="oi flipx"><use href="#oiRot"/></svg></button>
-                          <button class="oecb" id="flRotReset" title="Rotation reset — the image upright again"><svg class="oi"><use href="#oiRotReset"/></svg></button>
-                          <button class="oecb" id="flRotCW" title="Rotate the image clockwise — tap to nudge, hold for a large turn (taken up at the next run)"><svg class="oi"><use href="#oiRot"/></svg></button>
+            <div class="oekmem">
+              <div class="oekdeck">
+                <div class="oekcol">
+                  <div class="oekdeck">
+                    <div class="oekg">
+                      <div class="oekbox grn">
+                        <div class="oekpill h">
+                          <button class="oekb" id="flRotCCW" title="Rotate the image anticlockwise — tap to nudge, hold for a large turn (taken up at the next run)"><svg class="oi flipx"><use href="#oiRot"/></svg></button>
+                          <button class="oekb" id="flRotReset" title="Rotation reset — the image upright again"><svg class="oi"><use href="#oiRotReset"/></svg></button>
+                          <button class="oekb" id="flRotCW" title="Rotate the image clockwise — tap to nudge, hold for a large turn (taken up at the next run)"><svg class="oi"><use href="#oiRot"/></svg></button>
                         </div>
-                        <div class="oecrow">
-                          <span class="ledw"><button class="oecb rnd" id="flFlipH" title="Reverse the image left for right"><span class="orR orRh">R</span></button><i class="led"></i></span>
-                          <span class="ledw"><button class="oecb rnd" id="flFlipV" title="Flip the image top for bottom"><span class="orR orRv">R</span></button><i class="led"></i></span>
+                        <div class="oekrow">
+                          <span class="ledw"><button class="oekb rnd" id="flFlipH" title="Reverse the image left for right"><span class="orR orRh">R</span></button><i class="led"></i></span>
+                          <span class="ledw"><button class="oekb rnd" id="flFlipV" title="Flip the image top for bottom"><span class="orR orRv">R</span></button><i class="led"></i></span>
                         </div>
                       </div>
-                      <div class="oecl">Orientation</div>
+                      <div class="oekl">Orientation</div>
                     </div>
-                    <div class="oecg">
-                      <div class="oecbox grn narrow">
-                        <div class="oeclamps">
-                          <div class="oeclamp on" data-mag="0" title="Normal field"><span>NORM</span><i class="led"></i></div>
-                          <div class="oeclamp" data-mag="1" title="Magnification 1"><span>MAG 1</span><i class="led"></i></div>
-                          <div class="oeclamp" data-mag="2" title="Magnification 2"><span>MAG 2</span><i class="led"></i></div>
+                    <div class="oekg">
+                      <div class="oekbox grn narrow">
+                        <div class="oeklamps">
+                          <div class="oeklamp on" data-mag="0" title="Normal field"><span>NORM</span><i class="led"></i></div>
+                          <div class="oeklamp" data-mag="1" title="Magnification 1"><span>MAG 1</span><i class="led"></i></div>
+                          <div class="oeklamp" data-mag="2" title="Magnification 2"><span>MAG 2</span><i class="led"></i></div>
                         </div>
-                        <button class="oecb rnd" id="flMagCycle" title="Step the field: normal, MAG 1, MAG 2. A smaller field is sharper and costs dose rate."><svg class="oi"><use href="#oiMag"/></svg></button>
+                        <button class="oekb rnd" id="flMagCycle" title="Step the field: normal, MAG 1, MAG 2. A smaller field is sharper and costs dose rate."><svg class="oi"><use href="#oiMag"/></svg></button>
                       </div>
-                      <div class="oecl">&nbsp;</div>
+                      <div class="oekl">&nbsp;</div>
                     </div>
                   </div>
-                  <div class="oecg">
-                    <div class="oecbox blu oecrow sp">
-                      <div class="oeck"><span class="ledw"><button class="oecb rnd" id="flSave" title="Save the image on the monitor (the last image held) to the directory"><svg class="oi"><use href="#oiSave"/></svg></button><i class="led"></i></span><span>Save</span></div>
-                      <div class="oeck"><span class="ledw"><button class="oecb rnd" id="flWorkstation" title="Swap the images on the live and reference monitors (live screening takes the live monitor back)"><svg class="oi"><use href="#oiWs"/></svg></button><i class="led"></i></span><span>Workstation</span></div>
-                      <div class="oeck"><span class="ledw"><button class="oecb rnd" id="flModeBtn" title="Step the imaging mode: fluoro, DSA, roadmap (once a DSA run has made one)"><svg class="oi"><use href="#oiMode"/></svg></button><i class="led"></i></span><span>Mode</span></div>
+                  <div class="oekg">
+                    <div class="oekbox blu oekrow sp">
+                      <div class="oekk"><span class="ledw"><button class="oekb rnd" id="flSave" title="Save the image on the monitor (the last image held) to the directory"><svg class="oi"><use href="#oiSave"/></svg></button><i class="led"></i></span><span>Save</span></div>
+                      <div class="oekk"><span class="ledw"><button class="oekb rnd" id="flWorkstation" title="Swap the images on the live and reference monitors (live screening takes the live monitor back)"><svg class="oi"><use href="#oiWs"/></svg></button><i class="led"></i></span><span>Workstation</span></div>
+                      <div class="oekk"><span class="ledw"><button class="oekb rnd" id="flModeBtn" title="Step the imaging mode: fluoro, DSA, roadmap (once a DSA run has made one)"><svg class="oi"><use href="#oiMode"/></svg></button><i class="led"></i></span><span>Mode</span></div>
                     </div>
                   </div>
                 </div>
-                <div class="oecg">
-                  <div class="oecbox pur">
-                    <div class="oecpill h">
-                      <button class="oecb" id="flShutCCW" title="Rotate the shutters anticlockwise"><svg class="oi flipx"><use href="#oiColRot"/></svg></button>
-                      <button class="oecb" id="flShutCW" title="Rotate the shutters clockwise"><svg class="oi"><use href="#oiColRot"/></svg></button>
+                <div class="oekg">
+                  <div class="oekbox pur">
+                    <div class="oekpill h">
+                      <button class="oekb" id="flShutCCW" title="Rotate the shutters anticlockwise"><svg class="oi flipx"><use href="#oiColRot"/></svg></button>
+                      <button class="oekb" id="flShutCW" title="Rotate the shutters clockwise"><svg class="oi"><use href="#oiColRot"/></svg></button>
                     </div>
-                    <div class="oecrow">
-                      <div class="oecpill v">
-                        <button class="oecb" id="flIrisOpen" title="Open the iris"><svg class="oi"><use href="#oiIrisOpen"/></svg></button>
-                        <button class="oecb" id="flIrisClose" title="Close the iris — less field, less dose"><svg class="oi"><use href="#oiIrisClose"/></svg></button>
+                    <div class="oekrow">
+                      <div class="oekpill v">
+                        <button class="oekb" id="flIrisOpen" title="Open the iris"><svg class="oi"><use href="#oiIrisOpen"/></svg></button>
+                        <button class="oekb" id="flIrisClose" title="Close the iris — less field, less dose"><svg class="oi"><use href="#oiIrisClose"/></svg></button>
                       </div>
-                      <div class="oecpill v">
-                        <button class="oecb" id="flShutOpen" title="Open the shutters"><svg class="oi"><use href="#oiShutOpen"/></svg></button>
-                        <button class="oecb" id="flShutClose" title="Close the shutters onto the anatomy of interest"><svg class="oi"><use href="#oiShutClose"/></svg></button>
+                      <div class="oekpill v">
+                        <button class="oekb" id="flShutOpen" title="Open the shutters"><svg class="oi"><use href="#oiShutOpen"/></svg></button>
+                        <button class="oekb" id="flShutClose" title="Close the shutters onto the anatomy of interest"><svg class="oi"><use href="#oiShutClose"/></svg></button>
                       </div>
                     </div>
                   </div>
-                  <div class="oecl">Collimation</div>
+                  <div class="oekl">Collimation</div>
                 </div>
               </div>
-              <div class="oecdeck">
-                <div class="oecg">
-                  <div class="oecbox grn">
-                    <div class="oecpill v">
-                      <button class="oecb" id="flWinUp" title="Up: brighter (or more contrast)"><svg class="oi"><use href="#oiUp"/></svg></button>
-                      <button class="oecb" id="flWinSel" title="Brightness or contrast: which the arrows set"><svg class="oi"><use href="#oiSun"/></svg></button>
-                      <button class="oecb" id="flWinDn" title="Down: darker (or less contrast)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
+              <div class="oekdeck">
+                <div class="oekg">
+                  <div class="oekbox grn">
+                    <div class="oekpill v">
+                      <button class="oekb" id="flWinUp" title="Up: brighter (or more contrast)"><svg class="oi"><use href="#oiUp"/></svg></button>
+                      <button class="oekb" id="flWinSel" title="Brightness or contrast: which the arrows set"><svg class="oi"><use href="#oiSun"/></svg></button>
+                      <button class="oekb" id="flWinDn" title="Down: darker (or less contrast)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
                     </div>
-                    <span class="ledw"><button class="oecb rnd txt" id="flWinAuto" title="Automatic brightness and contrast on the display">AUTO</button><i class="led"></i></span>
+                    <span class="ledw"><button class="oekb rnd txt" id="flWinAuto" title="Automatic brightness and contrast on the display">AUTO</button><i class="led"></i></span>
                   </div>
-                  <div class="oecl">Contrast</div>
+                  <div class="oekl">Contrast</div>
                 </div>
-                <div class="oecg">
-                  <div class="oecbox pur">
-                    <div class="oecrow">
-                      <div class="oecpillw"><span>kVp</span><div class="oecpill v">
-                        <button class="oecb" id="flKvUp" title="kVp up (manual technique)"><svg class="oi"><use href="#oiUp"/></svg></button>
-                        <button class="oecb" id="flKvDn" title="kVp down (manual technique)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
+                <div class="oekg">
+                  <div class="oekbox pur">
+                    <div class="oekrow">
+                      <div class="oekpillw"><span>kVp</span><div class="oekpill v">
+                        <button class="oekb" id="flKvUp" title="kVp up (manual technique)"><svg class="oi"><use href="#oiUp"/></svg></button>
+                        <button class="oekb" id="flKvDn" title="kVp down (manual technique)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
                       </div></div>
-                      <div class="oecpillw"><span>mA/mAs</span><div class="oecpill v">
-                        <button class="oecb" id="flMaUp" title="mA up (manual technique)"><svg class="oi"><use href="#oiUp"/></svg></button>
-                        <button class="oecb" id="flMaDn" title="mA down (manual technique)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
+                      <div class="oekpillw"><span>mA/mAs</span><div class="oekpill v">
+                        <button class="oekb" id="flMaUp" title="mA up (manual technique)"><svg class="oi"><use href="#oiUp"/></svg></button>
+                        <button class="oekb" id="flMaDn" title="mA down (manual technique)"><svg class="oi flipy"><use href="#oiUp"/></svg></button>
                       </div></div>
-                      <span class="ledw"><button class="oecb rnd txt" id="flAutoBtn" title="Automatic brightness control: the machine chooses kV and mA every pulse">AUTO</button><i class="led"></i></span>
+                      <span class="ledw"><button class="oekb rnd txt" id="flAutoBtn" title="Automatic brightness control: the machine chooses kV and mA every pulse">AUTO</button><i class="led"></i></span>
                     </div>
-                    <div class="oecrow">
-                      <span class="ledw"><button class="oecb rnd txt" id="flPulseBtn" title="Pulsed fluoro: step the rate 30 (continuous) / 15 / 7.5 / 3 pps — lit while pulsed">PULSE</button><i class="led"></i></span>
-                      <span class="ledw"><button class="oecb rnd txt" id="flFilm" title="Digital spot film: one high-dose frame, straight to the directory">FILM</button><i class="led"></i></span>
-                      <span class="ledw"><button class="oecb rnd txt sm" id="flLowDose" title="Low dose: half the detector dose, and the noise to match">LOW<br>DOSE</button><i class="led"></i></span>
+                    <div class="oekrow">
+                      <span class="ledw"><button class="oekb rnd txt" id="flPulseBtn" title="Pulsed fluoro: step the rate 30 (continuous) / 15 / 7.5 / 3 pps — lit while pulsed">PULSE</button><i class="led"></i></span>
+                      <span class="ledw"><button class="oekb rnd txt" id="flFilm" title="Digital spot film: one high-dose frame, straight to the directory">FILM</button><i class="led"></i></span>
+                      <span class="ledw"><button class="oekb rnd txt sm" id="flLowDose" title="Low dose: half the detector dose, and the noise to match">LOW<br>DOSE</button><i class="led"></i></span>
                     </div>
                   </div>
-                  <div class="oecl">Generator</div>
+                  <div class="oekl">Generator</div>
                 </div>
-                <div class="oecg">
-                  <div class="oecbox grn">
-                    <span class="ledw"><button class="oecb rnd" id="flAlarmReset" title="Reset the five-minute fluoroscopy timer alarm"><svg class="oi"><use href="#oiBell"/></svg></button><i class="led"></i></span>
+                <div class="oekg">
+                  <div class="oekbox grn">
+                    <span class="ledw"><button class="oekb rnd" id="flAlarmReset" title="Reset the five-minute fluoroscopy timer alarm"><svg class="oi"><use href="#oiBell"/></svg></button><i class="led"></i></span>
                   </div>
-                  <div class="oecl">Alarm<br>reset</div>
+                  <div class="oekl">Alarm<br>reset</div>
                 </div>
               </div>
             </div>

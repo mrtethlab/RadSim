@@ -1,5 +1,5 @@
 /* ============================================================================
-   CT RIG, LEGACY: the first-generation GE Optima / Canon Aquilion gantry, panels and couch
+   CT RIG, LEGACY: the first-generation General Electrons Optimo / Cannon Aqualion gantry, panels and couch
    ============================================================================
    Kept as a backup when ctModel.js replaced it (the higher-fidelity covers, the rotor hidden
    inside the housing behind a translucent bore window). NOT wired up: nothing imports this file.
@@ -13,22 +13,22 @@
 
 // The old vendor palettes (vendorLook in ct.js before the rebuild).
 export function legacyVendorLook(v) {
-  if (v === 'ge') return {
-    v: 'ge', cover: 0xf4f6f8, shoulder: 0xb9c4d2, boreRim: 0x8ea3b5, boreRim2: 0xccd6df,
+  if (v === 'electrons') return {
+    v: 'electrons', cover: 0xf4f6f8, shoulder: 0xb9c4d2, boreRim: 0x8ea3b5, boreRim2: 0xccd6df,
     recess: 0x93a5bf, recessDark: 0x5e7488, panelFloor: 0xccd4dd, boreLiner: 0xeef2f5, trim: 0x9aabc0,
     baseTop: 0x59626e, baseBot: 0x3a424c, plinth: 33,
     panelFace: '#e7ebef', panelEdge: '#c2ccd6', led: '#08160e', ledText: '#57e089',
     btnFace: '#eef2f6', btn: '#3f7cae', screen1: '#0b2c48', screen2: '#124a72',
-    brand: 'GE', model: 'Optima', couchTop: 0xeceff2,
-    pedStyle: 'ge', pedLight: 0xdfe4e9, pedBase: 0x46525d, pedFoot: 0x232a31, redDot: 0xff4a3d,
+    brand: 'General Electrons', model: 'Optimo', couchTop: 0xeceff2,
+    pedStyle: 'electrons', pedLight: 0xdfe4e9, pedBase: 0x46525d, pedFoot: 0x232a31, redDot: 0xff4a3d,
   };
   return {
-    v: 'canon', cover: 0xf3f1ea, shoulder: 0xe6e3db, boreRim: 0xbcd2e0, boreRim2: 0xe1eaf0,
+    v: 'cannon', cover: 0xf3f1ea, shoulder: 0xe6e3db, boreRim: 0xbcd2e0, boreRim2: 0xe1eaf0,
     recess: 0xcbc7bd, recessDark: 0xb0aca2, panelFloor: 0xe8e4db, boreLiner: 0xf1efe8, trim: 0xe0ddd3,
     baseTop: 0xe0dcd3, baseBot: 0xcbc7bd, plinth: 0,
     panelFace: '#edebe4', panelEdge: '#d6d3c9', led: '#07130d', ledText: '#7fe0a0',
     btnFace: '#f2f0ea', btn: '#8fa9bd', screen1: '#0b2c48', screen2: '#134a74',
-    brand: 'Canon', model: 'Aquilion ONE', couchTop: 0xf1efe8,
+    brand: 'Cannon', model: 'Aqualion ONE', couchTop: 0xf1efe8,
     pedStyle: 'bellows', pedLight: 0xe6e2d9, pedBase: 0xdedad1, pedFoot: 0xbfbcb2, redDot: 0xff4a3d,
   };
 }
@@ -65,16 +65,16 @@ export function buildLegacyCTRig(THREE, look, env) {
     detArc.rotation.z = -Math.PI / 2 - Math.PI * 0.425; gantrySpin.add(detArc);
     gantrySpin.visible = false; gantry.add(gantrySpin);
   
-    // ---- exterior housing (Orbit PoV only) — proportioned to the GE Optima reference photo:
+    // ---- exterior housing (Orbit PoV only) — proportioned to the General Electrons Optimo reference photo:
     // machine ≈240 wide × 206 tall for the 70-unit bore; white cover with a blue-grey frame border ----
     gantryShell = new THREE.Group(); gantry.add(gantryShell);
     const BEV = 3, FACE_Z = FRONT_Z + BEV;                       // extrude front bevel → the TRUE front-face z
     const halfW = 114, topY = ISO_Y + 100, shoulderY = ISO_Y + 30, holeR = BORE_R + 3;
-    const topR = look.v === 'canon' ? 92 : 62;                   // Aquilion crown is much rounder than the Optima
-    const flare = look.v === 'canon' ? 16 : 6, botY = FLOOR_Y + (look.plinth || 0);
+    const topR = look.v === 'cannon' ? 92 : 62;                   // Aqualion crown is much rounder than the Optimo
+    const flare = look.v === 'cannon' ? 16 : 6, botY = FLOOR_Y + (look.plinth || 0);
     const silhouette = (grow) => {                                // rounded-arch outline, offset outward by `grow`
-      if (look.v === 'canon') {
-        // Aquilion Prime SP, measured from the reference: ONE BIG CIRCLE whose centre sits BELOW
+      if (look.v === 'cannon') {
+        // Aqualion Prime SP, measured from the reference: ONE BIG CIRCLE whose centre sits BELOW
         // the bore centre (≈260 mm), so the bore rides high in the disc, the crown is lower
         // (≈ISO_Y+75) and the floor chord is wide (≈±69) — the photo's stance.
         const R = 101 + grow, cy0 = ISO_Y - 26, b = botY - grow;
@@ -114,11 +114,11 @@ export function buildLegacyCTRig(THREE, look, env) {
     // the big WHITE DONUT moulding around the bore — ONE smooth lathe: outer seam → forward bulge →
     // bore throat → back flare that seals the cover hole from behind. The bore itself stays OPEN
     // (you see the couch through it): no grey collar, no cap, and no see-through gaps at any angle.
-    // GE: broad moulding. Canon Prime SP: a smaller donut leaving a wide FLAT face annulus between
+    // General Electrons: broad moulding. Cannon Prime SP: a smaller donut leaving a wide FLAT face annulus between
     // it and the blue ring (where the flush pads sit). The profile is parametric in the annulus
     // thickness A so both proportions come out right; the bulge flattens for thin annuli.
-    const DON_R = look.v === 'canon' ? 60 : 76;                  // ref: donut outer ≈ 0.47 of body width
-    const A = DON_R - BORE_R, D = Math.min(1, A / 30) * (look.v === 'canon' ? 0.25 : 1);   // canon: a SUBTLE swell (~1.4 u) so the pads sit flush on it
+    const DON_R = look.v === 'cannon' ? 60 : 76;                  // ref: donut outer ≈ 0.47 of body width
+    const A = DON_R - BORE_R, D = Math.min(1, A / 30) * (look.v === 'cannon' ? 0.25 : 1);   // cannon: a SUBTLE swell (~1.4 u) so the pads sit flush on it
     const prof = new THREE.SplineCurve([
       new THREE.Vector2(DON_R + 2, 1.5), new THREE.Vector2(DON_R - Math.min(6, A * 0.15), -3.2 * D),
       new THREE.Vector2(BORE_R + A * 0.56, -6.8 * D), new THREE.Vector2(BORE_R + A * 0.27, -5.4 * D),
@@ -133,10 +133,10 @@ export function buildLegacyCTRig(THREE, look, env) {
     // small grey tab at the top of the bore (ref)
     const tab = new THREE.Mesh(roundedBoxGeo(THREE, 16, 4, 3, 2), std(look.trim, 0.12, 0.45));
     tab.position.set(0, ISO_Y + BORE_R + 6, FACE_Z + 1.6); gantryShell.add(tab);
-    // Canon / Toshiba Aquilion signature details, laid out to the reference photo: the thin blue
+    // Cannon / Toshibuzz Aqualion signature details, laid out to the reference photo: the thin blue
     // ring hugs the donut seam, the tilted control pads ride the donut's upper flanks INSIDE the
     // ring, red stops sit above the pads, and the oval grips sit tangentially on the lower flanks.
-    if (look.v === 'canon') {
+    if (look.v === 'cannon') {
       const cy0 = ISO_Y - 26;                                    // the BODY circle's centre (below the bore)
       // signature blue ring — concentric with the BODY circle (not the bore), close to the disc's
       // outer edge (R 101), plus the faint tilt-section seam line just inside it
@@ -170,24 +170,24 @@ export function buildLegacyCTRig(THREE, look, env) {
       const slit = new THREE.Mesh(roundedBoxGeo(THREE, 1.4, 2.6, 1.0, 0.6), std(0x2b2f33, 0.2, 0.6));
       slit.position.set(0, ISO_Y + BORE_R + 6, FACE_Z + 3.2); gantryShell.add(slit);
     }
-    // top-centre console module — proud of the cover, flush with the top edge. GE: blue-grey housing
-    // with the big UI screen + mini readout. Canon: the reference's narrow WHITE housing with the
-    // blue screen on top, the red Canon wordmark beneath it, and a small speaker slot.
+    // top-centre console module — proud of the cover, flush with the top edge. General Electrons: blue-grey housing
+    // with the big UI screen + mini readout. Cannon: the reference's narrow WHITE housing with the
+    // blue screen on top, the red Cannon wordmark beneath it, and a small speaker slot.
     liveScr.top = mkScreen(THREE, 256, 200); drawTopScreen();          // LIVE console screen (both vendors)
     const scrMat = () => new THREE.MeshStandardMaterial({ map: liveScr.top.tex, emissive: 0xffffff, emissiveMap: liveScr.top.tex, emissiveIntensity: 0.9, roughness: 0.3 });
-    if (look.v === 'canon') {
+    if (look.v === 'cannon') {
       // Small module nested at the crown of the LOW-centred circle (ref: crown ≈ ISO_Y+75), with a
       // wedge fairing behind it so it reads as moulded into the body rather than floating.
-      const canonTop = ISO_Y + 75, modW = 22, modH = 26, modY = canonTop - modH / 2 + 1;
+      const cannonTop = ISO_Y + 75, modW = 22, modH = 26, modY = cannonTop - modH / 2 + 1;
       const wedge = new THREE.Mesh(roundedBoxGeo(THREE, 26, 18, 3, 7), std(look.cover, 0.05, 0.45));
-      wedge.position.set(0, canonTop - 7, FACE_Z + 0.2); gantryShell.add(wedge);
+      wedge.position.set(0, cannonTop - 7, FACE_Z + 0.2); gantryShell.add(wedge);
       const mod = new THREE.Mesh(roundedBoxGeo(THREE, modW, modH, 8, 4.5), std(look.cover, 0.05, 0.45));
       mod.position.set(0, modY, FACE_Z + 0.5); gantryShell.add(mod);
       const scrBez = new THREE.Mesh(roundedBoxGeo(THREE, 18.6, 14.6, 2, 1.4), std(0x27435f, 0.2, 0.4));
       scrBez.position.set(0, modY + 3.5, FACE_Z + 4.4); gantryShell.add(scrBez);
       const scrMesh = new THREE.Mesh(new THREE.PlaneGeometry(17, 13), scrMat());
       scrMesh.position.set(0, modY + 3.5, FACE_Z + 5.5); gantryShell.add(scrMesh);
-      const cb = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 3.4), new THREE.MeshBasicMaterial({ map: makeTextTex(THREE, 'Canon', '#cc0f2f'), transparent: true }));
+      const cb = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 3.4), new THREE.MeshBasicMaterial({ map: makeTextTex(THREE, 'Cannon', '#cc0f2f'), transparent: true }));
       cb.position.set(0, modY - 7.5, FACE_Z + 4.9); gantryShell.add(cb);
       const slot = new THREE.Mesh(roundedBoxGeo(THREE, 6, 0.9, 0.8, 0.4), std(0x8b949c, 0.2, 0.5));
       slot.position.set(0, modY - 11, FACE_Z + 4.8); gantryShell.add(slot);
@@ -216,30 +216,30 @@ export function buildLegacyCTRig(THREE, look, env) {
     // side control panels + patient-indicator pills — mounted ON the true front face (never buried)
     [-1, 1].forEach(s => {
       const panel = buildPanel(THREE, look, s);
-      // Aquilion: NO group rotation — the screen and key rows stay level with the floor; the layout
+      // Aqualion: NO group rotation — the screen and key rows stay level with the floor; the layout
       // inside buildPanel cascades diagonally around the bore (group origin = bore centre)
-      if (look.v === 'canon') { panel.position.set(0, ISO_Y, FACE_Z + 0.4); }
+      if (look.v === 'cannon') { panel.position.set(0, ISO_Y, FACE_Z + 0.4); }
       else { panel.position.set(s * 91, ISO_Y + 38, FACE_Z + 0.2); panel.rotation.z = -s * 0.10; }
       gantryShell.add(panel);
-      if (look.v === 'ge') {                                      // GE-only patient-indicator pills
+      if (look.v === 'electrons') {                                      // General Electrons-only patient-indicator pills
         const pill = new THREE.Mesh(roundedBoxGeo(THREE, 8, 4.5, 2, 2), std(0xffffff, 0.03, 0.5));
         pill.position.set(s * 70, ISO_Y + 58, FACE_Z + 0.8); gantryShell.add(pill);
         const picon = new THREE.Mesh(new THREE.CircleGeometry(1.2, 20), new THREE.MeshStandardMaterial({ color: 0xd9838f, emissive: 0xd9838f, emissiveIntensity: 0.4, roughness: 0.4 }));
         picon.position.set(s * 70, ISO_Y + 58, FACE_Z + 2); gantryShell.add(picon);
       }
     });
-    // badging: "Optima" wordmark (left) + GE roundel (right); Canon shows its wordmarks instead
+    // badging: "Optimo" wordmark (left) + General Electrons roundel (right); Cannon shows its wordmarks instead
     const badge = (tex, w, h, x, y) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
       m.position.set(x, y, FACE_Z + 0.3); gantryShell.add(m);
     };
-    if (look.v === 'ge') {
+    if (look.v === 'electrons') {
       badge(makeTextTex(THREE, look.model), 28, 10, -72, ISO_Y + 72);
-      badge(makeGELogoTex(THREE), 10, 10, 70, ISO_Y + 72);
+      badge(makeElectronsLogoTex(THREE), 10, 10, 70, ISO_Y + 72);
     } else {
-      // two-line "ONE / Aquilion" wordmark on the FLAT face annulus (it previously intersected the
+      // two-line "ONE / Aqualion" wordmark on the FLAT face annulus (it previously intersected the
       // donut bulge, which sliced the text — that was the "clipping")
-      const wm = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshBasicMaterial({ map: makeAquilionTex(THREE), transparent: true }));
+      const wm = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshBasicMaterial({ map: makeAqualionTex(THREE), transparent: true }));
       wm.position.set(-31, ISO_Y + 52, FACE_Z + 2.5); gantryShell.add(wm);   // upper-left, fully INSIDE the edge ring (no clipping)
     }
     // dark slate base plinth (full width, slightly stepped — ref)
@@ -268,20 +268,20 @@ export function buildLegacyCTRig(THREE, look, env) {
     shape.holes.push(new THREE.Path(pts));
   }
   // One control panel — matches the reference: a white rounded tray on a grey outline plate, two
-  // small green readouts along the top, and a ring of small flat BLUE keys below (GE); Canon keeps
+  // small green readouts along the top, and a ring of small flat BLUE keys below (General Electrons); Cannon keeps
   // a green readout + key rows. Surface-mounted on the true front face — nothing buried or cut out.
   function buildPanel(THREE, look, side) {
-    side = side || 1;                                              // −1 = left pad, +1 = right (canon mirrors its layout)
+    side = side || 1;                                              // −1 = left pad, +1 = right (cannon mirrors its layout)
     const S = (c, m, r) => stdMat(THREE, c, m, r);
     const gp = new THREE.Group();
     // smooth DOMED keys (squashed spheres half-sunk in the face — no sharp cylinder edges); lit
-    // keys (canon's cyan motion buttons) get a soft emissive glow
+    // keys (cannon's cyan motion buttons) get a soft emissive glow
     const dome = (r) => { const gg = new THREE.SphereGeometry(r, 28, 18); gg.scale(1, 1, 0.5); return gg; };
     const key = (x, y, r, color, glow) => {
       const m = new THREE.Mesh(dome(r), new THREE.MeshStandardMaterial({ color: color || look.btn, metalness: 0.08, roughness: 0.32, emissive: glow || 0x000000, emissiveIntensity: glow ? 0.5 : 0 }));
       m.position.set(x, y, 1.7); gp.add(m);
     };
-    if (look.v === 'ge') {
+    if (look.v === 'electrons') {
       const back = new THREE.Mesh(roundedBoxGeo(THREE, 25, 29, 2, 7), S(look.shoulder, 0.08, 0.5));
       gp.add(back);                                                 // grey outline plate
       const face = new THREE.Mesh(roundedBoxGeo(THREE, 23, 27, 2.2, 6), S(look.cover, 0.04, 0.5));
@@ -302,7 +302,7 @@ export function buildLegacyCTRig(THREE, look, env) {
       key(0, -4.5, 1.7);                                            // blue key ring + centre key (ref keypad)
       key(9.2, -1.5, 0.8); key(9.2, -7.5, 0.8);                     // two small side keys
     } else {
-      // Canon Aquilion pad — NO plate at all: the screen and keys mount DIRECTLY on the gantry face
+      // Cannon Aqualion pad — NO plate at all: the screen and keys mount DIRECTLY on the gantry face
       // (perfectly flush, nothing to clip). The screen and every key row stay HORIZONTAL (parallel
       // to the floor); only the CLUSTER cascades diagonally down around the bore rim, hugging its
       // upper corner like the reference. Group origin = bore centre; `side` mirrors the layout.
@@ -338,15 +338,15 @@ export function buildLegacyCTRig(THREE, look, env) {
     }
     return gp;
   }
-  // Badge text (Optima / GE / Canon wordmarks) on a transparent plane.
+  // Badge text (Optimo / General Electrons / Cannon wordmarks) on a transparent plane.
   function makeTextTex(THREE, txt, color) {
     const W = 256, H = 96, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H); g.fillStyle = color || '#6b7788'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = 'italic bold 60px Arial'; g.fillText(txt, W / 2, H / 2 + 3);
     return canvasTex(THREE, cv);
   }
-  // GE-style console UI for the top module screen (numbers row / patient line / soft keys — ref).
-  function makeGEUITex(THREE) {
+  // General Electrons-style console UI for the top module screen (numbers row / patient line / soft keys — ref).
+  function makeElectronsUITex(THREE) {
     const W = 256, H = 200, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.fillStyle = '#24313e'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#31414f'; g.fillRect(0, 0, W, 26);
@@ -369,20 +369,22 @@ export function buildLegacyCTRig(THREE, look, env) {
     g.fillRect(8, 12, 10, 16); g.fillStyle = '#0c1810'; g.fillRect(11, 16, 4, 8);   // tiny icon block
     return canvasTex(THREE, cv);
   }
-  // Canon's two-line "ONE / Aquilion" wordmark on a transparent plane (sized to fit — never clips).
-  function makeAquilionTex(THREE) {
+  // Cannon's two-line "ONE / Aqualion" wordmark on a transparent plane (sized to fit — never clips).
+  function makeAqualionTex(THREE) {
     const W = 256, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H); g.fillStyle = '#6f88ad'; g.textAlign = 'center';
     g.font = 'bold 36px Arial'; g.fillText('ONE', W / 2 + 34, 46);
-    g.font = 'italic bold 44px Arial'; g.fillText('Aquilion', W / 2, 96);
+    g.font = 'italic bold 44px Arial'; g.fillText('Aqualion', W / 2, 96);
     return canvasTex(THREE, cv);
   }
-  // GE roundel badge (circle + monogram) on a transparent plane.
-  function makeGELogoTex(THREE) {
+  // General Electrons roundel badge (a ring round an atom: the nucleus and three electron orbits) on a transparent plane.
+  function makeElectronsLogoTex(THREE) {
     const Wc = 128, cv = document.createElement('canvas'); cv.width = cv.height = Wc; const g = cv.getContext('2d');
     g.clearRect(0, 0, Wc, Wc); g.strokeStyle = '#5b7ca6'; g.fillStyle = '#5b7ca6';
     g.lineWidth = 7; g.beginPath(); g.arc(Wc / 2, Wc / 2, 52, 0, Math.PI * 2); g.stroke();
-    g.font = 'italic bold 52px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('GE', Wc / 2, Wc / 2 + 4);
+    g.lineWidth = 3.5;
+    for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(Wc / 2, Wc / 2, 36, 13, k * Math.PI / 3, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.arc(Wc / 2, Wc / 2, 6, 0, Math.PI * 2); g.fill();
     return canvasTex(THREE, cv);
   }
   // A recessed emissive screen (real content) inside a rounded 3D bezel.
@@ -427,7 +429,7 @@ export function buildLegacyCTRig(THREE, look, env) {
     couch.visible = false;
   
     // ---- static base (Orbit PoV only, positioned in ctSyncScene): the reference's foot-end head
-    // module (white wing the pallet slides through + grey handle plate + chrome arch + GE roundel),
+    // module (white wing the pallet slides through + grey handle plate + chrome arch + General Electrons roundel),
     // on a pedestal column and a dark floor base ----
     const foot = FLOOR_Y;
     // Layout derived from the vendor spec: the base slab covers the cradle-foot travel band, and
@@ -438,8 +440,8 @@ export function buildLegacyCTRig(THREE, look, env) {
     const wingZ = footLocal + thU - 90;                            // module centre: foot parks at its far edge
     const zLo = footLocal - thU - 100, zHi = footLocal + thU - 82; // slab span under the foot travel
     const slabLen = zHi - zLo, slabZ = (zLo + zHi) / 2, baseZ = wingZ - 44;
-    const wingCol = look.v === 'canon' ? 0xc9c6bf : look.couchTop;   // Aquilion's head module is grey
-    const plateCol = look.v === 'canon' ? 0xb2afa8 : look.trim;
+    const wingCol = look.v === 'cannon' ? 0xc9c6bf : look.couchTop;   // Aqualion's head module is grey
+    const plateCol = look.v === 'cannon' ? 0xb2afa8 : look.trim;
     const slab = new THREE.Mesh(roundedBoxGeo(THREE, 50, 8, slabLen, 3), std(look.couchTop, 0.06, 0.55));
     slab.position.set(0, -10, slabZ); couchBase.add(slab);
     const wing = new THREE.Mesh(roundedBoxGeo(THREE, 62, 18, 16, 6), std(wingCol, 0.05, 0.5));
@@ -448,12 +450,12 @@ export function buildLegacyCTRig(THREE, look, env) {
     plate.position.set(0, 12, wingZ - 1); couchBase.add(plate);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(14, 1.8, 24, 72, Math.PI), std(0xcdd4da, 0.55, 0.28));
     handle.position.set(0, 16, wingZ - 1); couchBase.add(handle);
-    if (look.v === 'ge') {
-      const lg = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: makeGELogoTex(THREE), transparent: true }));
+    if (look.v === 'electrons') {
+      const lg = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: makeElectronsLogoTex(THREE), transparent: true }));
       lg.position.set(0, 12, wingZ + 6.5); couchBase.add(lg);
     }
     if (look.pedStyle === 'bellows') {
-      // Canon / Toshiba: accordion bellows column + round foot
+      // Cannon / Toshibuzz: accordion bellows column + round foot
       const colTop = -8, colBot = foot + 14, colH = colTop - colBot, n = 10;
       const core = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, colH, 48), std(look.pedLight, 0.12, 0.55));
       core.position.set(0, (colTop + colBot) / 2, baseZ); couchBase.add(core);
@@ -463,13 +465,13 @@ export function buildLegacyCTRig(THREE, look, env) {
       }
       const base = new THREE.Mesh(new THREE.CylinderGeometry(17, 20, 8, 56), std(look.pedFoot, 0.18, 0.55));
       base.position.set(0, foot + 6, baseZ); couchBase.add(base);
-      // floor rails either side of the base (Aquilion reference)
+      // floor rails either side of the base (Aqualion reference)
       [-1, 1].forEach(s => {
         const rail = new THREE.Mesh(roundedBoxGeo(THREE, 6, 4, 70, 2), std(look.pedFoot, 0.15, 0.55));
         rail.position.set(s * 26, foot + 2, baseZ); couchBase.add(rail);
       });
     } else {
-      // GE: white pedestal box on a dark slate base with a light front cap (ref)
+      // General Electrons: white pedestal box on a dark slate base with a light front cap (ref)
       const col = new THREE.Mesh(roundedBoxGeo(THREE, 34, 70, 60, 6), std(look.pedLight, 0.08, 0.5));
       col.position.set(0, -42, baseZ); couchBase.add(col);
       const base = new THREE.Mesh(roundedBoxGeo(THREE, 50, 18, 84, 6), std(look.pedFoot, 0.2, 0.5));

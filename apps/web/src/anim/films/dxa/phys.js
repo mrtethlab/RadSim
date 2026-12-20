@@ -6,7 +6,7 @@ import { tungstenSpectrum } from '../../kit/micro.js';
 
 export const CE_EDGE = 40.44;        // keV: cerium's K-shell binding energy
 export const CE_KA = 34.7;           // keV: cerium's K-alpha line (an L electron filling the K hole)
-export const KV = 76;                // kV: the source's constant potential (GE Lunar)
+export const KV = 76;                // kV: the source's constant potential (General Electrons Loonar)
 export const CE_RHOT = 0.2;          // g/cm2 of cerium in the beam (about 0.3 mm)
 export const THRESH = 53;            // keV: where the detector splits its counts, between the peaks
 

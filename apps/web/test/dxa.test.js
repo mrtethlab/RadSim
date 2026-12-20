@@ -224,7 +224,7 @@ test('femur: regions measure as area x mean density, and Total area is the sum',
   for (const r of m) assert.ok(Math.abs(r.bmcRaw / r.area - r.bmdRaw) < 1e-9, `${r.label} BMD = BMC / area`);
 });
 
-test('the scan runs as the Lunar does: 2.4 cm steps between passes, 30 s a site', () => {
+test('the scan runs as the Loonar does: 2.4 cm steps between passes, 30 s a site', () => {
   for (const r of ['spine', 'hipL', 'hipR']) {
     const p = scanPlan(r);
     assert.ok(Math.abs(p.passes * p.passS - 30) < 1e-9, `${r}: ${p.passes} passes of ${p.passS} s`);

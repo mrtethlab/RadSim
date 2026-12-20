@@ -43,7 +43,7 @@
     { "id": "clamp1", "title": "Close the clamp", "do": "Before opening the system.", "keys": [["Click", "clamp"]], "critical": true },
     { "id": "portcap", "title": "Remove the port cap", "do": "", "keys": [["Click", "port cap"]] },
     { "id": "tqoff", "title": "Release the tourniquet", "do": "", "keys": [["Click", "tourniquet"]], "critical": true },
-    { "id": "dressing", "title": "Apply Tegaderm", "do": "Window over the site, then press each edge.", "keys": [["Tool", "Tegaderm"], ["Click", "site, then edges"]] },
+    { "id": "dressing", "title": "Apply Teggaderm", "do": "Window over the site, then press each edge.", "keys": [["Tool", "Teggaderm"], ["Click", "site, then edges"]] },
     { "id": "syringe", "title": "Attach the flush", "do": "", "keys": [["Tool", "syringe"], ["Click", "port"], ["Q / E", "twist"]] },
     { "id": "clamp2", "title": "Open the clamp", "do": "", "keys": [["Click", "clamp"]] },
     { "id": "flush", "title": "Flush", "do": "Pull back for blood, then push 10 mL steadily, {minRate}-{rate} mL/s. Stop if it swells.", "keys": [["Left-drag ↓", "pull back"], ["Left-drag ↑", "push"]] },

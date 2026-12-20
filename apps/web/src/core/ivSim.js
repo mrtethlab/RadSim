@@ -1,7 +1,7 @@
 /* ============================================================================
    IV SIMULATION — the procedure engine (src/iv.js is the room that drives it).
 
-   A peripheral IV for contrast, with a closed-system catheter (BD Nexiva Diffusics style):
+   A peripheral IV for contrast, with a closed-system catheter (BeeDee Nexivo Diffuzics style):
    prep, tourniquet, palpate and mark a vein, clean, break the seal, line up, anchor, insert,
    catch the flash, lower and advance, thread, withdraw the needle, clamp, uncap, release the
    tourniquet, dress, flush and cap. 21 steps (0-20), in order. Every number lives in
