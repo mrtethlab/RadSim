@@ -15,7 +15,8 @@
               scan at the same technique, and why CTDIvol is not the patient's dose.
    DLP      — CTDIvol x the IRRADIATED length, which is longer than the planned range: a
               helical scan has to overrun each end to interpolate the first and last slice,
-              about one rotation's table feed in all.
+              about one rotation's table feed in all. A wide-cone axial rotation irradiates
+              its collimation (axialDose).
    E        — DLP x a body-region k-factor (mSv per mGy·cm, adult). A population estimate for
               comparing protocols, never a patient's dose.
 
@@ -79,6 +80,17 @@ export function monitorDose(g, scans, subject, widthMM = g.beamColl) {
   const d = perScan * scans;
   return { phantom, ctdiVol: ctdi, perScanDLP: perScan, scans, dlp: d,
            effMAs: effectiveMAs(g.ma, g.rotSpeed, 1), effective: effectiveDose(d, subject) };
+}
+/* A WIDE-CONE AXIAL group (core/ctAxial.js) is one rotation with the couch standing still. No
+   feed, so pitch does not enter: CTDIvol is CTDIw, a pitch-equivalent of 1. The length
+   irradiated is the cone's width at the isocentre — the beam collimation, not the planned range
+   inside it — and there is no helical overrun to add, so the DLP is CTDIvol x that width. */
+export function axialDose(g, { coverageMM = g.beamColl, subject } = {}) {
+  const phantom = phantomFor(g.sfovMM);
+  const ctdi = ctdiVol({ kv: g.kv, ma: g.ma, rotS: g.rotSpeed, pitch: 1, phantom });
+  const d = ctdi * coverageMM / 10;
+  return { phantom, ctdiVol: ctdi, dlp: d, effMAs: effectiveMAs(g.ma, g.rotSpeed, 1),
+           effective: effectiveDose(d, subject) };
 }
 // everything the console shows for one scan group
 export function groupDose(g, { scanLenMM, feedMMPerRot, subject }) {

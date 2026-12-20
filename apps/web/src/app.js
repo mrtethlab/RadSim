@@ -1286,6 +1286,7 @@ const S = {
     scanLen:300,               // mm scout/scan length (top→bottom of the scout)
     scanStart:0,               // mm; table position (landmark-relative) of the scout's superior edge — set by the protocol
     protocol:'whole',          // selected CT protocol id (sets scanStart/scanLen + isocentre landmark)
+    scanType:'helical',        // scout planner: 'helical' (topograms) | 'axial' (wide cone, 16 cm at the landmark) — see ct.js
     scoutFovMM:180,            // scout/scan field of view (mm) — adapts to the subject (hand 180 / chest ~460)
     scoutKv:80,                // scout topogram technique (kV) — default source
     scoutMa:20,                // scout topogram technique (mA)
