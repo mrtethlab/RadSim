@@ -5,7 +5,7 @@ import { setOpacity } from '../../kit/stage.js';
 import { makeParticles, drawParticles, coneDir } from '../../kit/flux.js';
 import { keVColor, tungstenSpectrum } from '../../kit/micro.js';
 import { boxAt, boxLocal } from './util.js';
-import { ISO, OEC } from './suite.js';
+import { ISO, OEK } from './suite.js';
 
 export function carmChapter(api, S) {
   const { px, sfx, span } = api;
@@ -23,7 +23,7 @@ export function carmChapter(api, S) {
   // photons up out of the focal spot: an 80 kV spectrum, a cone just filling the field; a loop of P seconds
   const P = 4, spec = tungstenSpectrum(80, 0.35);
   const sampleE = (r) => { for (let k = 0; k < 200; k++) { const E = 15 + r() * 65; if (r() < spec(E)) return E; } return 50; };
-  const focal = () => U.inC(0, -OEC.SRC_ISO, 0);
+  const focal = () => U.inC(0, -OEK.SRC_ISO, 0);
   const beamUp = makeParticles(420, 61, (i, r) => ({ i, t0: (i / 420) * P, from: [0, 0, 0], dir: coneDir(r, [0, 1, 0], 0.11), v: 60, end: 22 + r() * 30, E: sampleE(r) }));
   const drawBeamUp = (t) => {
     const f = focal();

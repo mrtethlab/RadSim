@@ -3,7 +3,7 @@
 
    A DXA study's deliverable is not the picture, it is the page: a referrer never
    sees the scan, they see a number, a T-score, and a curve with the patient's dot
-   on it. This module builds that page in the shape of the GE Lunar iDXA printout
+   on it. This module builds that page in the shape of the General Electrons Loonar iDexa printout
    the mode is modelled on — header block, the image with the analysed regions
    outlined, BMD-against-age with the WHO bands behind it, the densitometry table,
    the trend chart and trend table, and the small print at the bottom.

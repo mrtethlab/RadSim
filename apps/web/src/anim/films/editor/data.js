@@ -185,7 +185,7 @@ export async function loadData() {
   D.ray.meanIn = spectrum.meanE;
   D.ray.meanOut = D.ray.bins.reduce((s, b) => s + b.w * b.T * b.E, 0) / D.ray.Ttot;
 
-  // ---- the C-arm's view (fluoro.js's OEC: SID 99, the focal spot 60 cm under the isocentre),
+  // ---- the C-arm's view (fluoro.js's OEK: SID 99, the focal spot 60 cm under the isocentre),
   // the isocentre at the kidneys, the tube under the table: a PA view, drawn as seen from above
   const isoY = room.centre[1] - 1.5;
   const fl = await AttenuationEngine.project({ phantom, source: [0, isoY - 60, 0], detCenter: [0, isoY + 39, 0], detU: [-1, 0, 0], detV: [0, 0, -1],

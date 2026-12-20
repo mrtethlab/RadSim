@@ -1,7 +1,7 @@
 /* ============================================================================
    FLUOROSCOPY ROOM: the mobile C-arm and its monitor cart
    ============================================================================
-   Modelled after a GE OEC 9800 / Elite: off-white shells with lavender-grey trim, a 9" image
+   Modelled after a General Electrons OEK 9800 / Elite: off-white shells with lavender-grey trim, a 9" image
    intensifier (or, setReceptor, a square flat panel) over the patient, the tube and collimator housing under the table, the C sliding
    through its holder, the holder turning on a hub at the end of the cross-arm, the cross-arm
    on a telescoping column over the cart. The monitor cart (the workstation) stands apart with
@@ -162,8 +162,8 @@ export function buildCarm(SID, SRC_ISO) {
   C.add(fpd);
   C.add(mesh(rbox(40, 22, 36, 6), M.shell, 2, DET + 32, 0));                                   // the cap
   C.add(mesh(rbox(41, 1.2, 37, 0.5), M.lav, 2, DET + 21.4, 0));
-  const oec = decal(badge('OEC'), 14, 5.2); oec.position.set(22.1, DET + 34, 0); oec.rotation.y = Math.PI / 2;
-  C.add(oec);
+  const oek = decal(badge('OEK'), 14, 5.2); oek.position.set(22.1, DET + 34, 0); oek.rotation.y = Math.PI / 2;
+  C.add(oek);
   // the tube and collimator housing under the patient: the focal spot SRC_ISO below the
   // isocentre, the housing reaching forward of the beam with its grille at the front
   const tubeH = new THREE.Group();
@@ -246,7 +246,7 @@ export function buildCarm(SID, SRC_ISO) {
   for (const s of [-1, 1]) {
     const e = decal(emblem(), 34, 34); e.position.set(cartX0 + 30, 14 + cartH / 2 - 4, s * (w + 0.05)); e.rotation.y = s > 0 ? 0 : Math.PI;
     BASE.add(e);
-    const plate = decal(badge('OEC 9800', 320, 80, '#8e8cae'), 22, 5.5); plate.position.set(cartX0 + 64, 14 + cartH - 18, s * (w + 0.05)); plate.rotation.y = s > 0 ? 0 : Math.PI;
+    const plate = decal(badge('OEK 9800', 320, 80, '#8e8cae'), 22, 5.5); plate.position.set(cartX0 + 64, 14 + cartH - 18, s * (w + 0.05)); plate.rotation.y = s > 0 ? 0 : Math.PI;
     BASE.add(plate);
   }
   // the push handle at the back

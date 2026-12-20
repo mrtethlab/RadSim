@@ -6,9 +6,25 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-20
+
+### Protocol manual, example-protocoling notice, generic brand names — PR pending
+- **Protocol Trainer:**
+  - Opening the trainer shows a notice: every MRT program and healthcare institution has its own protocols, and the trainer's routines are one example department's, for practice. The student dismisses it with "I understand" (or Escape).
+  - A **Protocol manual** button in the bar opens the whole set the trainer marks against (`trainer/hospitalProtocols.js`): each exam's routines by indication, their views in order with where each is taken (seated at the flat bucky, wall stand, table, free detector; posture; horizontal beam), paediatric ages, alternatives ("SI or IS axial") and shared views. It can be searched by exam, indication or view, keeps the search between openings, and repeats the example-protocoling note at its head.
+- **Home screen:** Fluoroscopy now comes before IV Placement.
+- **Brands:** every real equipment and product name is replaced by a playful stand-in:
+  - GE: General Electrons, with OEC as OEK, Optima as Optimo, Lunar Prodigy / iDXA as Loonar Prodigee / iDexa. The CT gantry's GE monogram is now a ring round an atom.
+  - Canon / Toshiba: Cannon / Toshibuzz, Aquilion as Aqualion.
+  - Siemens Artis: Seamens Artsy. Hologic: Hollowgic. Fuji MUSICA, Agfa: Fujee MOOSICA, Agfah.
+  - 3M Tegaderm: Teggaderm. Betadine: Betterdine. BD Nexiva Diffusics / PosiFlush: BeeDee Nexivo Diffuzics / PosiFlusher, with the ™ marks removed.
+  - In labels, the 3D artwork, tutorials, comments, identifiers (the CT vendor keys `electrons` / `cannon`, the `theme-electrons` / `theme-cannon` palettes, the OEK panel's `oek*` classes) and the docs. `scripts/segment_oec.py` is now `segment_oek.py`.
+  - A test (`test/brands.test.js`) fails if a real brand name comes back into the app's source.
+- Checked: `npm test`; the notice, the manual (search, Escape, clicking beside it) in the app; the CT vendor toggle and vendor palettes for both machines, with their gantries photographed; fluoroscopy, DXA and IV opened with no errors.
+
 ## 2026-11-18
 
-### GitHub Pages taken down, the requisition marked fake, the Order of Operations Trainer removed — PR #96
+### GitHub Pages taken down, the requisition marked fake, the Order of Operations Trainer removed — [#96](https://github.com/mrtethlab/RadSim/pull/96)
 - **GitHub Pages is taken down.** The site was unpublished (the Pages API's DELETE), the "Deploy to GitHub Pages" workflow disabled and its file (`.github/workflows/deploy.yml`) removed. The README no longer links to a live site. The repository stays; the tests still run on every pull request and push to `main`.
 - **The Protocol Trainer's requisition says it is fake:**
   - FAKE REQUISITION in big, semi-transparent red across the whole sheet, over the boxes.
@@ -77,8 +93,8 @@ Every default projection was exposed in the app with the field opened to the rec
 ### Surgical Animations — PR #93
 A new "Surgical Animations" button on the fluoroscopy card opens four procedure films: lumbar puncture, hip joint injection, epidural and radiofrequency ablation.
 - **The kit** (`anim/films/surg/`): the procedure room, the sterile opening and closing, the C-arm, the monitor, the needles and the cross-section, shared by all four films.
-  - **The opening:** tray, betadine poured, the needle dropped on the field, prep, drape, the C-arm's cover, and the grounding pad for RFA.
-  - **The closing:** sharps, the tools re-packed for sterilisation, the betadine cleaned off, gauze and tape.
+  - **The opening:** tray, betterdine poured, the needle dropped on the field, prep, drape, the C-arm's cover, and the grounding pad for RFA.
+  - **The closing:** sharps, the tools re-packed for sterilisation, the betterdine cleaned off, gauze and tape.
   - **The C-arm and monitor:** the C-arm, with the monitor following its pose from precomputed DRR sheets (`public/anim/surg*`). The child's lumbar, sacral and cervical spine come from `build_anim_images.py surg`, and the adult's right hip.
   - **On screen:** the fluoro inset is drawn at screen resolution under the 8-bit layer. The 8-bit cross-section of the tissues along the needle names the tip's layer.
 - **Lumbar puncture** (child, prone): the endplates squared on the AP and the levels counted; a locator needle and spot image; lidocaine. The spinal needle goes in at L3-L4, switching between AP and lateral (layers: ligaments, flavum, epidural fat, dura, CSF). CSF drips into four tubes, then an intrathecal drug, the stylet back in before the needle comes out.
@@ -136,8 +152,8 @@ This PR carries the elbow section below, and these:
 - **The Protocol Trainer's films** are drawn through the window of their own exposure. They had been drawn through the viewer's curve, seeded from whatever image the room last hung, and came out white or faint.
 - **Exposures** recalibrated wherever a change moved them.
 - **CT scanners rebuilt** (`ctModel.js`; the old builders are kept, unwired, in `ctRigLegacy.js`):
-  - GE Optima CT660: a white face dished round the bore with a slim grey lip, a blue-grey body and a dark plinth, the blue gantry LCD in its tapering module, round keypads with the live timer, the Optima and GE badges. The table is a white cradle and pad on a dark tapered pedestal, with a handle at its foot.
-  - Canon Aquilion Precision: a round drum on two ear stands with a light blue-grey ring round its face, angled panels with the live read-out and lit blue keys, the crown LCD, red indicator lights. The table stands on a white bellows column.
+  - General Electrons Optimo CT660: a white face dished round the bore with a slim grey lip, a blue-grey body and a dark plinth, the blue gantry LCD in its tapering module, round keypads with the live timer, the Optimo and General Electrons badges. The table is a white cradle and pad on a dark tapered pedestal, with a handle at its foot.
+  - Cannon Aqualion Precision: a round drum on two ear stands with a light blue-grey ring round its face, angled panels with the live read-out and lit blue keys, the crown LCD, red indicator lights. The table stands on a white bellows column.
   - The tube and detector arc turn inside the housing, in a dark cavity behind a translucent window in the bore. They used to swing in the bore beside the patient.
   - The table body now rises and falls with the couch top. The AP and Lat PoV buttons hide the housing at once.
   - About 58,000 triangles a machine, down from about 400,000.
@@ -323,7 +339,7 @@ An **Animation** button on each mode's card opens a film of that mode's whole pr
 - **Fluoroscopy** (40): the C-arm; image intensifier physics and gains, magnification, the flat panel; pulsing, ABC, noise, recursive filter, LIH; collimation, DAP, barium, DSA, roadmap; staff scatter and protection.
 - **Mammography** (40): Mo/Rh/W targets and K-edge filters, compression, CC/MLO, low-kV contrast, calcifications, grid, a-Se direct detector; images from the app's own projector; tomosynthesis.
 - **Ultrasound** (40): piezoelectric probe, waves in a particle field, impedance, reflection, attenuation; A/B-mode, beamforming, TGC; resolution and artefacts; M-mode and Doppler; B-mode frames from the app's scan code.
-- **DXA** (30): the Lunar scanner, K-edge dual energy, the two-equation solve on the app's own scan; ROIs, T/Z scores, LSC, the report.
+- **DXA** (30): the Loonar scanner, K-edge dual energy, the two-equation solve on the app's own scan; ROIs, T/Z scores, LSC, the report.
 - **IV placement** (34): anatomy, flow and gauge, tourniquet, antisepsis; the insertion from the app's own IV simulation; securing, complications, contrast through a power injector.
 - **Model editor** (22): from CT slices to a voxel model, materials and μ(E), painting, and the same voxels imaged by x-ray, CT, fluoroscopy and ultrasound.
 
@@ -331,7 +347,7 @@ An **Animation** button on each mode's card opens a film of that mode's whole pr
 
 **Checked:** every film in the app, every step opened with no errors (loads 0.5–2.7 s); `npm test` 285 pass; build passes.
 
-### Bones only, the fingers curl, the OEC 9800's panel — [#87](https://github.com/mrtethlab/RadSim/pull/87)
+### Bones only, the fingers curl, the OEK 9800's panel — [#87](https://github.com/mrtethlab/RadSim/pull/87)
 **Bones only.** A checkbox under the model hides everything but the skeleton in the 3D room (never the image).
 - *The mesh* (`build_bone_mesh.py`, `<name>_bone.glb`) is cut from the shipped material volume, in the frame of every other mesh of the model, from the bone materials only. Cartilage is left out, so the joint spaces stay open. Each bone is closed by itself over 2 mm, never into cartilage or another bone, so a thin cortex's marrow no longer leaves the carpus as lace; crumbs are dropped. CAP, the chest and the head and neck keep only their segmentation's bones (`bone_labels.py` makes their label grids again and checks them against the shipped volume): enhanced vessels, calcified walls, the face's and neck's dense soft tissue and what filled the mouth are bone-dense but stay out of the bone view (they are still in the film). The postmortem models, which no segmentation covers reliably (TotalSegmentator found a fraction of z045's spine), lose what is not bone by shape: a piece under 0.3 solid (body-bag folds, tubes, strands) is dropped.
 - *Posing* follows the volume's own rule for bone (`forwardBone`): rigid past a joint's plane, the patella by its rider, a digit by its share read inside the bone at its rest place. A triangle across two pieces is left out while bent.
@@ -351,7 +367,7 @@ An **Animation** button on each mode's card opens a film of that mode's whole pr
 - The tabs show their feature at work: chevrons running down, blue for saline, green for iodine, grey idle, yellow for barium, red for palpation.
 
 **Fluoroscopy.**
-- *Control panel:* the OEC 9800's own buttons and functions.
+- *Control panel:* the OEK 9800's own buttons and functions.
 - *Flat-panel option:* a square receptor on the C-arm, and square monitors so its image fills them.
 - *Layout:* one set of monitors (the docked viewer stands down while they are up); the C-arm window under the console; the grey notes gone.
 - *Motion* is off by default; its window sits under Object · rotate / tilt.
@@ -434,7 +450,7 @@ At the table the SID is 100 cm against a 115 cm grid focus, so large fields show
 
 **Checked:** in the app (bucky tracking at the table and wall, the panning top, shadows over the base, AEC on the skin, collimator rotation, SID limits, an exposure with the bucky moved); `npm test`: 194 pass.
 
-### DXA: patient intake, a guided spine and hip exam, the Lunar table — [#81](https://github.com/mrtethlab/RadSim/pull/81)
+### DXA: patient intake, a guided spine and hip exam, the Loonar table — [#81](https://github.com/mrtethlab/RadSim/pull/81)
 Bone densitometry gains an exam to work through, beside free scanning, and moves ahead of Mammography on the home page.
 - **Intake** (`dxaIntake.js`): a generated patient's questionnaire, each answer hidden until it is asked. The student accepts or delays; the scan must wait for possible pregnancy, barium within 14 days, iodinated contrast or nuclear medicine within 7, calcium taken today, or weight over the 159 kg table limit. Risk factors are never a reason to delay.
 - **Exam** (`dxaExam.js`):
@@ -443,8 +459,8 @@ Bone densitometry gains an exam to work through, beside free scanning, and moves
 
   SCAN says what is still missing.
 - **Results:** the answers drive the bone (menopause age, steroids, aromatase inhibitor or ADT, fragility fracture, smoking, low BMI). The report carries the history and is read on the lowest T-score.
-- **Room** (`dxaRoom.js`): a modelled Lunar Prodigy-style table (263 cm) with its pad, travelling arm, knee block and foot holder. The two photogrammetry tables (7 MB) are gone.
-- **Scan:** timed to the Prodigy spec (4.5° fan, 30 s per region). The arm steps 2.4 cm between overlapping passes and the image builds pass by pass; ×5 fast-forward for practice.
+- **Room** (`dxaRoom.js`): a modelled Loonar Prodigee-style table (263 cm) with its pad, travelling arm, knee block and foot holder. The two photogrammetry tables (7 MB) are gone.
+- **Scan:** timed to the Prodigee spec (4.5° fan, 30 s per region). The arm steps 2.4 cm between overlapping passes and the image builds pass by pass; ×5 fast-forward for practice.
 - **Fixes:** the landmarks follow the patient along the table, and the laser is read in the table's frame.
 
 **Checked:** the full exam in the app, every gate and the delay feedback; `npm test`: 194 pass, with new tests on the delay rules, the bone model and the scan plan.
@@ -452,7 +468,7 @@ Bone densitometry gains an exam to work through, beside free scanning, and moves
 ### Fluoroscopy: joints, a modelled C-arm, a monitor cart — [#80](https://github.com/mrtethlab/RadSim/pull/80)
 **Joints in fluoroscopy.** Every joint slider (knee, ankle, elbow, wrist, neck, jaw) now works in fluoroscopy. The pose is made in the posing workers and handed to the pulse workers before their next pulse (`fluoro.js` `syncPose`); until then the monitor keeps the last pose. Fluoroscopy never poses on the main thread.
 
-**The C-arm.** The dark photogrammetry scan, with its loose fragments, is replaced by a modelled machine after the GE OEC 9800 / Elite (`carm.js`). Each part is posed by the machine's own joint chain, so nothing separates through orbital, tilt, flip-flop, lift, extend or wig-wag.
+**The C-arm.** The dark photogrammetry scan, with its loose fragments, is replaced by a modelled machine after the General Electrons OEK 9800 / Elite (`carm.js`). Each part is posed by the machine's own joint chain, so nothing separates through orbital, tilt, flip-flop, lift, extend or wig-wag.
 - tilt now sits outside orbital, as on the real machine (`core/carmPose.js`), with a test holding the beam formula to the chain;
 - orbital is ±95° (it was ±115°), so the C never leaves its holder;
 - the column stands 125 cm from the beam axis; in the scan it stood inside the C.
@@ -516,10 +532,10 @@ Changes to the IV mode from its first review.
 - *Fishing:* with the needle in the skin but short of the vein, Q/E turns it about the entry point, and it can be pulled back and advanced again.
 - *Side-wall entry:* with traction held the vein stays put; without it the vein rolls off as fast as it is pushed.
 - *Across the vein* is judged where the vein is punctured, so fishing can correct a bad entry. Traction is needed only until then.
-- *Kinder rules:* out-of-order steps cost points only when critical; the port cap can come off any time before the syringe; the Tegaderm passes when it covers the site and the catheter's wings.
+- *Kinder rules:* out-of-order steps cost points only when critical; the port cap can come off any time before the syringe; the Teggaderm passes when it covers the site and the catheter's wings.
 - *Bug fix:* a catheter already in the vein before the flash showed left the Flashback step unfinished and threading refused. Lowering the angle now completes it.
 
-**Look and feel.** A PosiFlush-style syringe in a tear-open sleeve, flushing half as sensitive to the mouse, glove fingertips, the angle as a number in Assessment, and, on harder difficulties, veins that come and go along their length so the path has to be found by touch. The camera eases between views.
+**Look and feel.** A PosiFlusher-style syringe in a tear-open sleeve, flushing half as sensitive to the mouse, glove fingertips, the angle as a number in Assessment, and, on harder difficulties, veins that come and go along their length so the path has to be found by touch. The camera eases between views.
 
 **Checked:** `npm test`: 182 pass; the fishing and flashback tests fail with the old behaviour back. The procedure was run in the browser.
 
@@ -890,4 +906,4 @@ as open in `SUMMARY.md`.
 
 ## 2026-08 — Bone densitometry — [#27](https://github.com/mrtethlab/RadSim/pull/27)
 The DXA mode: a scanned densitometer room, lumbar L1–L4 and proximal-femur analysis, and a
-GE Lunar-style report.
+General Electrons Loonar-style report.

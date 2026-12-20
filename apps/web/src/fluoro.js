@@ -1,6 +1,6 @@
 /* ============================================================================
    FLUOROSCOPY MODE — Phase A: the pulse loop (docs/fluoroscopy.md)
-   A GE OEC portable C-arm around the subject, a foot pedal, four authentic pulse rates,
+   A General Electrons OEK portable C-arm around the subject, a foot pedal, four authentic pulse rates,
    and a worker raycaster. The simulation frame rate IS the pulse rate: 3 pps genuinely
    updates three times a second and feels exactly that jerky, and a pulse that arrives
    while the previous one is still rendering is DROPPED and counted, never queued —
@@ -130,9 +130,9 @@ let rig = null, stretcher = null, carm = null, tower = null;
 let pendShown = false;   // the orientation pad's triangle: pending rotation being dialled in
 let shutTouched = 0;     // when collimation was last moved — the leaf wires linger after
 
-// GE OEC geometry, datasheet-rounded (cm): fixed SID, source under the patient at 0°. The
+// General Electrons OEK geometry, datasheet-rounded (cm): fixed SID, source under the patient at 0°. The
 // column's axis to the beam's (wig-wag's arc radius) is the C-arm model's (carm.js CARM.LARM).
-const OEC = { SID: 99, SRC_ISO: 60, FIELD: 23 };
+const OEK = { SID: 99, SRC_ISO: 60, FIELD: 23 };
 // the orbital travel: the C slides through its holder until the holder's shoe nears the C's end
 // (carm.js: a 220-degree C in a 28-degree shoe keeps hold to 96); both laterals are inside it
 const ORB_MAX = 95;
@@ -195,8 +195,8 @@ function isoPoint() {
 }
 function beamFrame() {
   const dir = beamDir(), iso = isoPoint();
-  const src = [iso[0] - dir[0] * OEC.SRC_ISO, iso[1] - dir[1] * OEC.SRC_ISO, iso[2] - dir[2] * OEC.SRC_ISO];
-  const dc = OEC.SID - OEC.SRC_ISO;
+  const src = [iso[0] - dir[0] * OEK.SRC_ISO, iso[1] - dir[1] * OEK.SRC_ISO, iso[2] - dir[2] * OEK.SRC_ISO];
+  const dc = OEK.SID - OEK.SRC_ISO;
   const detC = [iso[0] + dir[0] * dc, iso[1] + dir[1] * dc, iso[2] + dir[2] * dc];
   let u = cross(dir, [0, 0, 1]);
   if (Math.hypot(u[0], u[1], u[2]) < 1e-6) u = [1, 0, 0];
@@ -209,7 +209,7 @@ function beamFrame() {
      untouched and the display controls stay at neutral, which is what "reset orientation"
      should hand you. */
   const v = norm(cross(dir, u));
-  return { src, detC, detU: u, detV: v, half: OEC.FIELD / 2 };
+  return { src, detC, detU: u, detV: v, half: OEK.FIELD / 2 };
 }
 
 /* ---- the worker ---------------------------------------------------------- */
@@ -335,7 +335,7 @@ function photonsPerPulse(film = false) {
 /* ---- ABC: the fluoroscopic sibling of the AEC ----------------------------------------
    A per-pulse closed loop on the detector's central ROI, driving technique along the
    machine's FLUORO CURVE — one parameter q from (50 kV, 0.5 mA) to (110 kV, 10 mA),
-   kV-weighted first the way GE tunes it. Pan from lung to abdomen and q climbs until the
+   kV-weighted first the way General Electrons tunes it. Pan from lung to abdomen and q climbs until the
    detector sees its target again; park over the spine and watch the kV take the contrast
    with it. That trade IS the lesson, and it is why the console shows kV/mA moving on
    their own. */
@@ -367,7 +367,7 @@ function abcApply() {
    kV alone, and a big patient gets a darker, noisier image instead of an illegal rate. Fewer
    pulses per second buy more mA per pulse under the same ceiling. Recorded modes (spot film,
    DSA) are exempt and never pass through here. */
-const magFactor = () => Math.pow(OEC.FIELD / fieldCm(), 2);
+const magFactor = () => Math.pow(OEK.FIELD / fieldCm(), 2);
 function limitMa(want) {
   const ceil = Math.floor(maCeiling(F.kv, F.pps, magFactor()) * 10) / 10;
   F.rateLimited = want > ceil;
@@ -421,7 +421,7 @@ function dosePulse(film = false) {
   F.dapUGym2 += dap;
   // the patient's skin at the real entrance, and the scatter that reaches the operator from it
   const e = entranceNow();
-  F.skinMGy += skinEntranceMGy(ak, OEC.SRC_ISO - IRP_CM, e.fsd, e.dir[1] > 0.3);
+  F.skinMGy += skinEntranceMGy(ak, OEK.SRC_ISO - IRP_CM, e.fsd, e.dir[1] > 0.3);
   const acc = staffPulse({ dapUGym2: dap, entry: e.point, beamDir: e.dir, op: operatorAt(),
     floorY: FLOOR_Y, tableTopY: TABLE_TOP_Y, prot: F.prot });
   for (const kk of Object.keys(F.staff)) F.staff[kk] += acc[kk] || 0;
@@ -440,7 +440,7 @@ function entranceNow() {
     S.objRot.x, S.objRot.y, S.objRot.z, S.subject, workerPose].join('|');
   if (key !== entryKey) {
     entryKey = key;
-    const fsd = ctx.skinEntry ? ctx.skinEntry(g.src, dir, OEC.SID) : null;
+    const fsd = ctx.skinEntry ? ctx.skinEntry(g.src, dir, OEK.SID) : null;
     entryVal = { fsd, dir, point: fsd ? [g.src[0] + dir[0] * fsd, g.src[1] + dir[1] * fsd, g.src[2] + dir[2] * fsd] : null };
   }
   return entryVal;
@@ -863,7 +863,7 @@ function openDirectory(on) {
 }
 
 /* ---- the two screens --------------------------------------------------------
-   One live, one to study. WORKSTATION is the OEC's image swap (core/fluoroDisplay.js wsSwap):
+   One live, one to study. WORKSTATION is the OEK's image swap (core/fluoroDisplay.js wsSwap):
    the image on the live monitor goes to the reference monitor and the reference comes over to
    the live one, held there until the pedal goes down — live screening always takes the live
    monitor back. Press it again and they change back. */
@@ -983,7 +983,7 @@ function screenToPatient(dxPx, dyPx, cv) {
   if (F.flipV) y = -y;
   const d = Math.min(2, window.devicePixelRatio || 1);
   const sPx = frameSide(cv.width, cv.height) / d;                // the frame's size on screen
-  const cmPerPx = fieldCm() / sPx / (OEC.SID / OEC.SRC_ISO);
+  const cmPerPx = fieldCm() / sPx / (OEK.SID / OEK.SRC_ISO);
   const { detU, detV } = beamFrame();
   // image columns run along +u, rows along +v (row 0 is -v, at the top)
   return [(x * detU[0] + y * detV[0]) * cmPerPx, (x * detU[2] + y * detV[2]) * cmPerPx,
@@ -1103,7 +1103,7 @@ function arrowKeys(e) {
   if (!live) return;
   const d = Math.min(2, window.devicePixelRatio || 1);
   const sPx = frameSide(live.width, live.height) / d;
-  const px = sPx / fieldCm() * (OEC.SID / OEC.SRC_ISO);          // display px per cm of table
+  const px = sPx / fieldCm() * (OEK.SID / OEK.SRC_ISO);          // display px per cm of table
   const [dx, dz, dy] = screenToPatient(dir[0] * px, dir[1] * px, live);
   floatPatient(dx, dz, dy);
 }
@@ -1240,7 +1240,7 @@ function syncLeds() {
   led('flWinAuto', F.winAuto); led('flAutoBtn', F.abc);
   led('flPulseBtn', F.pps < 30); led('flFilm', filmBusy); led('flLowDose', F.lowDose);
   led('flAlarmReset', F.alarm); led('flWorkstation', swapped()); led('flModeBtn', dsaOn || roadOn);
-  document.querySelectorAll('.oeclamp').forEach((l) => l.classList.toggle('on', +l.dataset.mag === F.mag));
+  document.querySelectorAll('.oeklamp').forEach((l) => l.classList.toggle('on', +l.dataset.mag === F.mag));
 }
 // a lamp that only acknowledges (SAVE): lit for a moment
 function flashLed(id) {
@@ -1269,17 +1269,17 @@ function buildStretcher(THREE) {
 function buildRig() {
   const { THREE, three } = ctx;
   rig = new THREE.Group();
-  // With the OEC's own C now articulating (below), the indicator shrinks to the one thing
+  // With the OEK's own C now articulating (below), the indicator shrinks to the one thing
   // the mesh cannot show: the invisible beam itself — a faint cyan line from tube to II.
   const glow = new THREE.MeshBasicMaterial({ color: 0x35c6d6, transparent: true, opacity: 0.16,
     depthWrite: false });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, OEC.SID, 14), glow);
-  beam.position.set(0, (OEC.SID - 2 * OEC.SRC_ISO) / 2, 0);   // source below iso, II above
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, OEK.SID, 14), glow);
+  beam.position.set(0, (OEK.SID - 2 * OEK.SRC_ISO) / 2, 0);   // source below iso, II above
   rig.add(beam);
   rig.visible = false;
   three.handGroup.parent.add(rig);
   // The machine (carm.js): base, column, cross-arm, holder and C, each posed below
-  carm = buildCarm(OEC.SID, OEC.SRC_ISO);
+  carm = buildCarm(OEK.SID, OEK.SRC_ISO);
   for (const g of Object.values(carm)) { g.visible = false; rig.parent.add(g); }
   // the table the subject lies on: a carbon-fibre top on a white frame, cantilevered from a
   // pedestal at the foot so the C can reach under it (the x-ray placement lies flat at y≈0)
@@ -1661,7 +1661,7 @@ export function initFluoro(context) {
   slide('flKv', 'kv'); slide('flMa', 'ma'); slide('flOrb', 'orbital'); slide('flTilt', 'tilt');
   slide('flLift', 'lift'); slide('flExt', 'ext'); slide('flWig', 'wig');
   // ================= THE CONTROL PANEL =================
-  // The OEC 9800's own membrane panel, key for key. The rule it is arranged around: ORIENTATION
+  // The OEK 9800's own membrane panel, key for key. The rule it is arranged around: ORIENTATION
   // and CONTRAST are electronic — the display turns and brightens and the beam does nothing —
   // while the mag selector, COLLIMATION and the GENERATOR are in the beam, and change the dose.
   const panelSync = () => {
@@ -1686,7 +1686,7 @@ export function initFluoro(context) {
   $('flInvert')?.addEventListener('change', (e) => { F.invert = e.target.checked; redrawLast(); });
   // ---- the mag selector: NORM / MAG 1 / MAG 2, the lamps say which; the key steps it ----
   $('flMagCycle')?.addEventListener('click', () => { F.mag = (F.mag + 1) % 3; panelSync(); });
-  document.querySelectorAll('.oeclamp').forEach((l) => {
+  document.querySelectorAll('.oeklamp').forEach((l) => {
     l.addEventListener('click', () => { F.mag = +l.dataset.mag; panelSync(); });
   });
   // ---- COLLIMATION: an iris and a rotatable pair of shutters, both in the beam ----

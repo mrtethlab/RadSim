@@ -28,7 +28,7 @@ export async function build(api) {
   const ii = buildII(suite);
 
   // the x-ray film's tube insert, in the C-arm's housing under the table: turned so its beam goes
-  // up the C, its focal spot on the C's (the beam's apex), small enough to sit in the OEC's housing
+  // up the C, its focal spot on the C's (the beam's apex), small enough to sit in the OEK's housing
   const T = buildTubeInsert();
   T.g.scale.setScalar(0.7);
   T.g.rotation.z = Math.PI;

@@ -1,5 +1,5 @@
 /* THE KIT'S DEMONSTRATION: the kit end to end, as the lumbar puncture film's placeholder plays it.
-   The opening (the tray, the betadine, the needle, the prep, the drape, the C-arm's cover); the C
+   The opening (the tray, the betterdine, the needle, the prep, the drape, the C-arm's cover); the C
    turned from AP into the left oblique with the monitor following it; a needle advanced to the
    left L4 medial branch with the live image and the cross-section; the closing. */
 import { VIEWS, LANDMARKS } from './kit.js';

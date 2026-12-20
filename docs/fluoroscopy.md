@@ -12,7 +12,7 @@ in §7; deviations from plan are noted where they happened, with reasons.
 
 Decisions taken (2026-08-12, with ML):
 - Barium studies **move to fluoroscopy**; the x-ray BARIUM panel stays unchanged for now.
-- **GE OEC C-arm first**; the Siemens Artis Zee table follows on the same beam plumbing.
+- **General Electrons OEK C-arm first**; the Seamens Artsy Zee table follows on the same beam plumbing.
 - **Authentic pulse rates on a modest image** — all four rates run at true frequency.
 - Plan reviewed before implementation begins.
 
@@ -23,7 +23,7 @@ Decisions taken (2026-08-12, with ML):
 One `S.fluoro.machine` toggle, two three.js rigs (the CT gantry pattern), one shared beam
 model. Specs from datasheets, rounded; both are teaching geometry, not CAD.
 
-| | **GE OEC (portable C-arm)** | **Siemens Artis Zee (table)** |
+| | **General Electrons OEK (portable C-arm)** | **Seamens Artsy Zee (table)** |
 | --- | --- | --- |
 | Build order | **first** | second |
 | Detector | 23 cm circular II field (9") | 30×38 cm flat detector |
@@ -35,7 +35,7 @@ model. Specs from datasheets, rounded; both are teaching geometry, not CAD.
 The patient stays where they are and the *machine* moves — the inverse of x-ray mode's
 object-rotate model. Existing `tubeFrame()` geometry generalises: the C-arm defines
 source/detector positions from its joint angles; the raycast is unchanged once the frame is
-built. The subject lies on a stretcher (OEC) or the Artis table; the Object rotate/tilt
+built. The subject lies on a stretcher (OEK) or the Artsy table; the Object rotate/tilt
 sliders still work (a decubitus swallow needs them, and `giSetPose` already listens).
 
 ## 2. The image chain
@@ -52,20 +52,20 @@ camera — it is a chain of tiny exposures.
   the 30→7.5 pps saving visible, which is the single highest-yield habit the mode can teach.
 - **ABC (automatic brightness control)**: per-pulse closed loop on the detector ROI mean —
   the fluoroscopic sibling of the AEC. Pan from lung to abdomen and watch kV/mA climb along
-  a characteristic curve (kV-priority, as GE tunes it); park over the spine and see contrast
+  a characteristic curve (kV-priority, as General Electrons tunes it); park over the spine and see contrast
   fall as kV rises. Manual override available, as on the real console.
 - **Noise per pulse**: fluoro runs at ~1/1000 of radiographic mAs per frame, so quantum
   mottle dominates. The existing Poisson noise model applies per-pulse fluence — low pulse
   rate + low dose = the authentically ugly image. This is also what buys the render budget
   (§4): nobody can see resolution that noise has already destroyed.
-- **Collimation**: circular iris (OEC) / rectangular shutters (Artis), live on screen.
+- **Collimation**: circular iris (OEK) / rectangular shutters (Artsy), live on screen.
 - **Dose accounting**: fluoro timer with the mandated 5-minute alarm, cumulative air kerma
   and DAP estimated from technique via the existing spectrum fluence — the numbers an
   operator is examined on.
-- **Mag modes** (OEC 9"/6"/4.5"): smaller field, sharper image, higher dose rate — classic
+- **Mag modes** (OEK 9"/6"/4.5"): smaller field, sharper image, higher dose rate — classic
   trade-off, cheap to implement (field crop + technique bump). Phase B stretch.
 
-### Vascular package (Artis-flavoured, works on both)
+### Vascular package (Artsy-flavoured, works on both)
 
 - **DSA**: pedal-start grabs a mask frame; subsequent frames display log-subtracted, so
   only iodine survives. Runs the existing per-site contrast timelines — inject femoral,
@@ -91,10 +91,10 @@ on the shared tracer cost 5× the raycast (9M uninlinable closure calls per ches
 the worker carries its own specialised DDA with the warp inlined and `VoxelPhantom.trace`
 stays pristine for x-ray/CT; sampling resolution is governed by a drop-rate tier controller
 (192→112 px) because no single constant serves both a hand and an animated chest; and ML's
-photogrammetry OEC (public/models/rigs/oec_rig.glb, 1.2 MB from the 8.6 MB OBJ) stands in
+photogrammetry OEK (public/models/rigs/oek_rig.glb, 1.2 MB from the 8.6 MB OBJ) stands in
 the room with its C-throat aligned to the isocentre from orthographic mesh analysis — its
 beam housings sit 96 cm apart, the real machine's SID to within 3 cm. The scan's 821 fused
-fragments were segmented geometrically (`scripts/segment_oec.py`) into FOUR nodes: the
+fragments were segmented geometrically (`scripts/segment_oek.py`) into FOUR nodes: the
 C + tube + II (annulus about the throat centre plus beam-axis fences), the boom arm (the
 horizontal member reaching the flip-flop hub, carrying the upper rear handle pair), the
 telescoping column, and the static cart (which keeps the lower handle pair). The machine's
@@ -164,12 +164,12 @@ audits, x-ray and CT modes, the preset pipeline, the mobile pager architecture, 
 
 | Phase | Scope | Exit test |
 | --- | --- | --- |
-| **A — pulse loop** ✅ | fluoro mode shell, OEC scene, pedal, 4 pulse rates, worker raycaster, **budget measurements** | screen the hand at all four rates; measured ms/pulse table in this doc |
+| **A — pulse loop** ✅ | fluoro mode shell, OEK scene, pedal, 4 pulse rates, worker raycaster, **budget measurements** | screen the hand at all four rates; measured ms/pulse table in this doc |
 | **B — image chain** ✅ | ABC loop + manual override, LIH, per-pulse noise, collimation, dose/timer/5-min alarm; mag modes | **passed**: lung 67 kV/1.1 mA → abdomen 110 kV/10 mA (rails, as real machines do on thick views); dose rate ×4.0 from 7.5→30 pps; iris halving cuts DAP/AK exactly 4.0×; alarm fires at 300 s and clears on reset |
-| **C — animation** ✅ | tracer warps, lung µ modulation; breathing + heartbeat (chest/CAP), swallow, stomach peristalsis; breath-hold; the real OEC mesh in the room | **passed**: with a fixed noise seed, breath-hold gives bit-identical frames (Δ = 0.00) while breathing/heartbeat/swallow each produce strong frame-to-frame differences; animated chest delivers 58/61 pulses at 15 pps and 115/122 at 30 |
+| **C — animation** ✅ | tracer warps, lung µ modulation; breathing + heartbeat (chest/CAP), swallow, stomach peristalsis; breath-hold; the real OEK mesh in the room | **passed**: with a fixed noise seed, breath-hold gives bit-identical frames (Δ = 0.00) while breathing/heartbeat/swallow each produce strong frame-to-frame differences; animated chest delivers 58/61 pulses at 15 pps and 115/122 at 30 |
 | **D — barium** ✅ | BARIUM panel docked in fluoro (the same live-study flyout x-ray uses); Swallow button = bolus + wall wave together | **passed**: on CAP at fixed manual technique, a 12-minute study changes the live frames by 110 grey levels mean-abs (breathing alone moves 4–15), zero drops at 145 ms/pulse; a Swallow press pours a 15 mL sip into an oesophagus 11 minutes empty and the wave rides the same warped index, so the bolus follows the wall |
 | **E — vascular** ✅ | DSA (4-frame averaged mask, 60× acquisition dose on the meter, technique + tier locked), pixel-shift, remask, raw-peak roadmap overlay, per-site contrast in the pulses, MOTION OFF verification pose | **passed**, the whole gradient measured on CAP: motion off → subtraction flat at 6.7 grey mean-dev (the chain is exact); breath-hold → ~52 (the heart and gut keep moving — real abdominal DSA artifact); free breathing → ~80 (ruined); femoral iodine → 9 % of pixels saturate as vessels and the roadmap arms; the overlay darkens 12.8 % of the live field |
-| **F — Artis Zee** ✂ | second rig, table float/height, rectangular FD, SID travel | **dropped** (2026-08-13, ML): the OEC covers the teaching brief; the beam plumbing stays rig-agnostic if a table machine ever earns its way back |
+| **F — Artsy Zee** ✂ | second rig, table float/height, rectangular FD, SID travel | **dropped** (2026-08-13, ML): the OEK covers the teaching brief; the beam plumbing stays rig-agnostic if a table machine ever earns its way back |
 | **G — polish** ✅ | recording + cine loops, tutorial, mobile pass, home card graduation | **passed**: armed, every pedal run captures (DSA runs record themselves) — loops play on the monitor and download as .webm; 13-step fluoro tutorial walks pedal → pulse rate → ABC → C-arm → iris → orientation → motion → DSA → cine → dose, every goal achievable; mobile pool-of-1 renders all console groups and pulses at 59 ms |
 
 ## 7.1 Phase A measurements (hand, desktop, 4 s holds)
@@ -191,7 +191,7 @@ discarded, never drawn over a newer one. Mobile keeps a pool of one.
 ## 8. Open questions (small, non-blocking)
 
 1. Pulse beep / alarm audio — use the existing Sound options pattern?
-2. Grid on the OEC (real ones have removable grids) — worth a toggle, or noise enough?
+2. Grid on the OEK (real ones have removable grids) — worth a toggle, or noise enough?
 3. Dose display units — air kerma mGy + DAP µGy·m², or simplify to one number for v1?
 
 ## Breathing, refined against a real chest fluoroscopy run
@@ -269,7 +269,7 @@ the same envelope.
 
 The ortho C-arm's commonest job, as a case on the Foot (`core/fracture.js`, the ANKLE ORIF
 panel). START CASE loads the Foot, breaks its fibula, floats the ankle to the isocentre and
-lifts the leg on a radiolucent bump (the height offset): the OEC cannot drop its isocentre
+lifts the leg on a radiolucent bump (the height offset): the OEK cannot drop its isocentre
 below its own column, so without the bump a horizontal beam passes under the ankle — which is
 why every ankle list keeps one on the trolley. The views move the C alone, as they do under
 the drapes: **AP** square to the table, **MORTISE** turned toward the lateral side until the
@@ -384,9 +384,9 @@ real behaviour. In the room the femoral preset (a venous injection: IVC 33 mgI/m
 iliac arteries 11 at 55 s) only arms the roadmap at a manual ~66 kV, and the pelvic roadmap at
 that dose is noisy; the wire still reads black inside the white vessel.
 
-## The OEC 9800 panel, a flat panel, and one set of monitors
+## The OEK 9800 panel, a flat panel, and one set of monitors
 
-**The control panel is the machine's.** The console's button grid is rebuilt as the OEC 9800's
+**The control panel is the machine's.** The console's button grid is rebuilt as the OEK 9800's
 membrane panel: a dark LCD strip (kVp, the mode name over the fluoro clock, mA/mAs), then grey
 group boxes with white labels under them and an LED beside every key that has a state. Folded
 into two decks to fit the column, in the machine's left-to-right order: ORIENTATION (rotate

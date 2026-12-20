@@ -1191,8 +1191,8 @@ const S = {
            route:'oral', volumeMl:150, concPct:100, erect:false,
            // double contrast: gas volume in mL (0 = single contrast) and its own LUT
            gasMl:0, gasLut:null },
-  // ---- fluoroscopy (docs/fluoroscopy.md): the OEC C-arm and its pulse loop ----
-  fluoro:{ machine:'oec', pps:15, kv:70, ma:2.0, pedal:false, lih:false,
+  // ---- fluoroscopy (docs/fluoroscopy.md): the OEK C-arm and its pulse loop ----
+  fluoro:{ machine:'oek', pps:15, kv:70, ma:2.0, pedal:false, lih:false,
            beamS:0, pulses:0, dropped:0, msAvg:0, orbital:0, tilt:0,
            // column motions: lift raises the C (cm), extend slides the boom (cm),
            // wig-wag swivels it about the column axis (deg) — all move the isocentre
@@ -1209,7 +1209,7 @@ const S = {
            // electronic image orientation (display-space): accumulated rotation, flips,
            // and the pending rotation being dialled in for the NEXT run (the triangle)
            dispRot:0, flipH:false, flipV:false, pendRot:0, invert:false,
-           // The OEC control panel (docs/fluoroscopy.md §Console). Collimation is two
+           // The OEK control panel (docs/fluoroscopy.md §Console). Collimation is two
            // devices, not one: a circular IRIS and a rotatable pair of parallel SHUTTERS,
            // both in the beam and both saving dose. Brightness/contrast are display-side.
            shut:1.0, shutRot:0, bright:0, cont:1.0,
@@ -1328,12 +1328,12 @@ const S = {
     nextScanId:1,              // running id for stored scans
     viewer:{ scanId:null, slice:0, wl:60, ww:800 },   // cross-sectional (axial) viewer state (HU window/level)
     backend:'local',           // 'local' | 'python' — CT reconstruction engine
-    // Vendor workflow: 'ge' = off-centre DFOV by freely dragging the recon box (table never
-    // moves A/P–L/R after scout); 'canon' = box locked to isocentre + reposition chevrons that
+    // Vendor workflow: 'electrons' = off-centre DFOV by freely dragging the recon box (table never
+    // moves A/P–L/R after scout); 'cannon' = box locked to isocentre + reposition chevrons that
     // physically move the table to place the SFOV. Set under Interface options.
-    vendor:'ge',
+    vendor:'electrons',
     // Colour scheme: 'generic' (the default) = the app's own vendor-neutral scheme; 'vendor' = the
-    // CT interface adopts the selected vendor's console colours (GE light-blue / Canon dark-grey).
+    // CT interface adopts the selected vendor's console colours (General Electrons light-blue / Cannon dark-grey).
     // X-ray is never themed.
     colorSchema:'generic',
     detMode:'quick',           // 'quick' (128-ch preview) | 'realistic' (fixed 0.625mm DEL, 512² recon)
@@ -3453,7 +3453,7 @@ function computeRescale(sig,mask,nx,field){
 }
 
 /* ---- DR-style detail (edge) enhancement ------------------------------------
-   Real digital-radiography processing (Fuji MUSICA, Agfa, GE UNIQUE …) applies a
+   Real digital-radiography processing (Fujee MOOSICA, Agfah, General Electrons UNEEK …) applies a
    multi-frequency decomposition and boosts the mid-frequency structure band —
    bony edges, vessels, the vertebral endplates seen faintly through the heart —
    more than the fine quantum-mottle band, lifting low-contrast detail without
@@ -4232,7 +4232,7 @@ function wireBackendToggles(){
     updateDetWarn();
     ctApplyAcqMode();
   });
-  // Interface / vendor toggle (GE vs Canon/Toshiba) — changes the reposition workflow.
+  // Interface / vendor toggle (General Electrons vs Cannon/Toshibuzz) — changes the reposition workflow.
   $('ctVendorSeg')?.addEventListener('click',e=>{
     const b=e.target.closest('button'); if(!b) return;
     S.ct.vendor=b.dataset.vendor;
@@ -4261,9 +4261,9 @@ function updateSchemaNote(){
 // Describe the selected vendor workflow.
 function updateVendorNote(){
   const el=$('ctVendorNote'); if(!el) return;
-  el.innerHTML = S.ct.vendor==='ge'
-    ? 'GE: place the recon box anywhere by dragging — the DFOV is off-centred in software. The couch does not move mediolaterally / A-P after the scout.'
-    : 'Canon / Toshiba: the box is locked to the isocentre; use the reposition chevrons + TABLE button to physically move the couch (SFOV) into position.';
+  el.innerHTML = S.ct.vendor==='electrons'
+    ? 'General Electrons: place the recon box anywhere by dragging — the DFOV is off-centred in software. The couch does not move mediolaterally / A-P after the scout.'
+    : 'Cannon / Toshibuzz: the box is locked to the isocentre; use the reposition chevrons + TABLE button to physically move the couch (SFOV) into position.';
 }
 // Reflect S.ct.features onto the toggle checkboxes.
 function syncFeatureToggles(){

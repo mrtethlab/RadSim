@@ -80,7 +80,7 @@
      show(on)
 
    ---- STAGES ------------------------------------------------------------------------------
-   'room' (nothing done) 'tray' 'betadine' 'needle' 'pad' 'prep' 'drape' 'cover' 'procedure'
+   'room' (nothing done) 'tray' 'betterdine' 'needle' 'pad' 'prep' 'drape' 'cover' 'procedure'
    'sharps' 'repack' 'clean' 'dressing' 'done'. K.reset('procedure') is the room with the tray open,
    the cup poured, the needle on the tray, the pad on (rfa), the skin painted, the drape and the
    cover on: where a film's own chapters start. The opening's steps cover 'tray' to 'cover', the
@@ -157,7 +157,7 @@ export const LANDMARKS = {
     femoralHeadR: [8.9, -2.8, -27.2],         // its centre, r 2.2 (landmarks.json, in the films' frame)
   },
 };
-export const STAGES = ['room', 'tray', 'betadine', 'needle', 'pad', 'prep', 'drape', 'cover', 'procedure', 'sharps', 'repack', 'clean', 'dressing', 'done'];
+export const STAGES = ['room', 'tray', 'betterdine', 'needle', 'pad', 'prep', 'drape', 'cover', 'procedure', 'sharps', 'repack', 'clean', 'dressing', 'done'];
 
 export async function buildKit(api, { patient = 'child', region = patient === 'adult' ? 'hip' : 'lumbar', rfa = false } = {}) {
   const { scene, span, sfx } = api;
@@ -409,7 +409,7 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
     for (const g of made) g.visible = false;
     hands.left.group.visible = hands.right.group.visible = false;
     pack.open(past('tray') ? 1 : 0);
-    tray.fill(past('betadine') ? 1 : 0);
+    tray.fill(past('betterdine') ? 1 : 0);
     bottle.pour(0, bottleStand, bottleStand); bottle.g.position.set(...bottleStand);
     trayNeedle.g.visible = past('needle') && !past('sharps');
     place(trayNeedle.g, tray.spots.needle, [-1, 0, 0.05], [0, 1, 0]); trayNeedle.stylet(1);
@@ -451,8 +451,8 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
       ]),
     });
     steps.push({
-      title: 'Betadine into the cup', dur: 7, scale: '10 cm',
-      enter() { K.reset('betadine'); },
+      title: 'Betterdine into the cup', dur: 7, scale: '10 cm',
+      enter() { K.reset('betterdine'); },
       cam: [[0, T.pos, T.look, 38], [7, [T.pos[0] + 10, T.pos[1] - 8, T.pos[2] - 8], T.look, 34]],
       cues: [[2.3, () => K.sfx.pour(true)], [5.4, () => K.sfx.pour(false)]],
       frame(t) {

@@ -1,6 +1,6 @@
 /* SURGICAL ANIMATIONS: THE LUMBAR PUNCTURE, under fluoroscopy. The child prone, the lumbar region
    (the kit: films/surg/kit.js). Five chapters:
-     Opening     the kit's: the tray, the betadine, the spinal needle dropped on, the prep, the
+     Opening     the kit's: the tray, the betterdine, the spinal needle dropped on, the prep, the
                  drape, the C-arm's cover.
      Localizing  AP with the L3-L4 endplates squared; a spare locator needle laid on the skin and
                  one spot image; the mark; the lidocaine wheal and track.
@@ -11,7 +11,7 @@
                  (the layers named down the side).
      CSF         the stylet out, CSF dripping into four numbered tubes, an intrathecal drug given
                  slowly, the stylet back in and the needle out.
-     Closing     the kit's: sharps, re-packing, the betadine cleaned off, gauze and tape.
+     Closing     the kit's: sharps, re-packing, the betterdine cleaned off, gauze and tape.
 
    The path: the midline at the L3-L4 interlaminar window, 6 degrees toward the head, checked on
    the model's own voxels (K.tissuesAlong: skin, fat, the ligaments, the ligamentum flavum, the

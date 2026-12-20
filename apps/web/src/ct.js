@@ -47,7 +47,7 @@ const scanLenU = () => ctx.S.ct.scanLen / MM_PER_UNIT;             // scan lengt
 function fmtTablePos(mm) { const r = Math.round(mm); return r > 0 ? 'I' + r.toFixed(1) : r < 0 ? 'S' + (-r).toFixed(1) : '0.0'; }
 
 // CT protocols. Each sets a predetermined scout range and an anatomical isocentring
-// landmark (GE convention). `start` is the table position (landmark-relative, mm) of
+// landmark (General Electrons convention). `start` is the table position (landmark-relative, mm) of
 // the scout's superior edge — negative = superior of the landmark; `len` is the scout
 // length. The landmark 2-char shorthand (SN/IC/XY/OM) is where the tech sets table 0,
 // so the scout start is usually NOT 0 (e.g. a CAP is set at the sternal notch, but the
@@ -156,7 +156,7 @@ function buildCTScene() {
 
   // ---- CT machine: couch pallet (moves), couch base/pedestal (static), gantry housing (static) ----
   // The vendor-accurate cover, control panels and pedestal are built in rebuildCTModel() so the
-  // whole rig can be re-skinned when the vendor toggle flips (GE Optima ↔ Canon/Toshiba Aquilion).
+  // whole rig can be re-skinned when the vendor toggle flips (General Electrons Optimo ↔ Cannon/Toshibuzz Aqualion).
   couch = new THREE.Group(); couch.visible = false; three.scene.add(couch);        // sliding pallet (patient lies here; top at local y=0)
   couchBase = new THREE.Group(); couchBase.visible = false; three.scene.add(couchBase);   // pedestal + foot (static, Orbit PoV only)
   gantry = new THREE.Group(); gantry.visible = false; three.scene.add(gantry);      // bore ring + housing cover (static)
@@ -204,23 +204,23 @@ function buildCTScene() {
 // Vendor-accurate CT machine model (gantry housing + control panels + couch), built in ctModel.js.
 // The exterior cover / panels / pedestal are only shown in the Orbit PoV (the
 // AP / Lat planning views sit inside the bore, so they keep the bare framing ring).
-// Re-skinned on the vendor toggle: GE Optima CT660 (white face, blue-grey body, dark plinth,
-// dark tapered table pedestal) vs Canon Aquilion Precision (round drum on ear stands, bellows
+// Re-skinned on the vendor toggle: General Electrons Optimo CT660 (white face, blue-grey body, dark plinth,
+// dark tapered table pedestal) vs Cannon Aqualion Precision (round drum on ear stands, bellows
 // column). The rotor turns INSIDE the housing, seen only through the bore's translucent window.
 // ============================================================================
-const GANT_DEPTH = 50, FRONT_Z = 12, FLOOR_Y = ISO_Y - 100;   // real-Optima proportions: bore centre ≈1 m above floor (FRONT_Z + 3 = the face)
+const GANT_DEPTH = 50, FRONT_Z = 12, FLOOR_Y = ISO_Y - 100;   // real-Optimo proportions: bore centre ≈1 m above floor (FRONT_Z + 3 = the face)
 // Patient-table specifications per vendor, from the official datasheets:
-//  · GE Optima CT660 / GT1700V ("EMEA Product Description", 2010): Horizontal Range 1745 mm;
+//  · General Electrons Optimo CT660 / GT1700V ("EMEA Product Description", 2010): Horizontal Range 1745 mm;
 //    scannable 1730 axial / 1580 helical / 1600 scout; Vertical Range 430–991 mm; cradle speed
 //    125–150 mm/s; 227 kg; envelope 660 × 4456 mm → ≈2.2 m cradle. NO lateral couch movement.
-//  · Canon / Toshiba Aquilion ONE (TSX-301/306 product data): horizontal stroke 2190 mm (2390 on
+//  · Cannon / Toshibuzz Aqualion ONE (TSX-301/306 product data): horizontal stroke 2190 mm (2390 on
 //    the long couch); scan range 1800–2000 mm; vertical stroke ≈600 mm from a 330 mm minimum
 //    couch-top height → ≈330–935 mm; Lateral Slide ±85 mm; 300 kg → ≈2.4 m cradle.
 const TABLE_SPECS = {
-  ge:    { travelMM: 1745, topMinMM: 430, topMaxMM: 991, moveSpeedMMPS: 150, cradleU: 220, cradleWU: 46, latMM: 0 },
-  canon: { travelMM: 2190, topMinMM: 330, topMaxMM: 935, moveSpeedMMPS: 150, cradleU: 240, cradleWU: 47, latMM: 85 },
+  electrons:    { travelMM: 1745, topMinMM: 430, topMaxMM: 991, moveSpeedMMPS: 150, cradleU: 220, cradleWU: 46, latMM: 0 },
+  cannon: { travelMM: 2190, topMinMM: 330, topMaxMM: 935, moveSpeedMMPS: 150, cradleU: 240, cradleWU: 47, latMM: 85 },
 };
-const tableSpec = () => TABLE_SPECS[(ctx && ctx.S.ct.vendor) === 'canon' ? 'canon' : 'ge'];
+const tableSpec = () => TABLE_SPECS[(ctx && ctx.S.ct.vendor) === 'cannon' ? 'cannon' : 'electrons'];
 const travelHalfU = () => tableSpec().travelMM / 2 / MM_PER_UNIT;   // half-travel about the isocentre, world units
 const clampPatientZ = (z) => clampV(z, -travelHalfU(), travelHalfU());
 // Landmark-relative table-position (mm) reachable within the physical travel (the zero point moves
@@ -231,7 +231,7 @@ function clampTablePosMM(tp) {
 }
 // Table-height (tableY, mm) limits: the cradle top may never exceed the vendor's spec ceiling; the
 // ±80 mm fine-adjust window applies otherwise (the full patient-loading drop isn't simulated,
-// matching e.g. GE's "vertical scannable range 791–991 mm" — you scan near the top of the range).
+// matching e.g. General Electrons' "vertical scannable range 791–991 mm" — you scan near the top of the range).
 function tableYLimits() {
   const s = tableSpec(), topAtZero = (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT;   // cradle-top height (mm) at tableY = 0
   // hi never drops below 0 so the default "centred" position stays reachable for thin subjects
@@ -239,8 +239,8 @@ function tableYLimits() {
 }
 
 function vendorLook() {
-  const v = (ctx && ctx.S.ct.vendor) === 'canon' ? 'canon' : 'ge';
-  return v === 'ge' ? { v, brand: 'GE', model: 'Optima CT660' } : { v, brand: 'Canon', model: 'Aquilion Precision' };
+  const v = (ctx && ctx.S.ct.vendor) === 'cannon' ? 'cannon' : 'electrons';
+  return v === 'electrons' ? { v, brand: 'General Electrons', model: 'Optimo CT660' } : { v, brand: 'Cannon', model: 'Aqualion Precision' };
 }
 function disposeGroup(g) {
   if (!g) return;
@@ -290,8 +290,8 @@ function cvRoundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.ar
 // ---- live gantry displays ----
 // The gantry screens are CanvasTextures redrawn from live state: the top console screen (green =
 // table height mm · orange = table position · white = gantry tilt, NYI 0.0° · bottom = the OM/XY/IC
-// pads, replaced by protocol name + anatomic-zero shorthand once a protocol is selected), the GE
-// side-panel countdown timer (delay / scan durations), and the Canon 4-line panel readout.
+// pads, replaced by protocol name + anatomic-zero shorthand once a protocol is selected), the General Electrons
+// side-panel countdown timer (delay / scan durations), and the Cannon 4-line panel readout.
 // updateGantryDisplays() runs from updateCTReadouts; the timer runs its own rAF loop while counting.
 let liveScr = { top: null, timer: null, panel: null };
 let timerEndMs = 0, timerRAF = 0;
@@ -311,8 +311,8 @@ function drawTopScreen() {
   if (!liveScr.top || !ctx) return;
   const S = ctx.S, look = vendorLook(), cv = liveScr.top.cv, g = cv.getContext('2d'), W = cv.width, H = cv.height;
   const th = Math.round(S.ct.tableY);
-  if (look.v === 'ge') {
-    // the Optima's blue gantry LCD (ref)
+  if (look.v === 'electrons') {
+    // the Optimo's blue gantry LCD (ref)
     const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#1b4c98'); grd.addColorStop(1, '#2f6dc2');
     g.fillStyle = grd; g.fillRect(0, 0, W, H);
     g.fillStyle = '#163e7c'; g.fillRect(0, 0, W, 24);
@@ -339,22 +339,22 @@ function drawTopScreen() {
       });
     }
   } else {
-    // Canon (ref): light-blue screen, dark band + white rule at the top, the "Precision
-    // Aquilion" wordmark mid, and a small live height / position line at the bottom
+    // Cannon (ref): light-blue screen, dark band + white rule at the top, the "Precision
+    // Aqualion" wordmark mid, and a small live height / position line at the bottom
     const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#3572a8'); grd.addColorStop(1, '#8fc0e2');
     g.fillStyle = grd; g.fillRect(0, 0, W, H);
     g.fillStyle = '#22588c'; g.fillRect(0, 0, W, 34);
     g.fillStyle = '#ffffff'; g.fillRect(26, 20, W - 52, 5);
     g.textAlign = 'center'; g.fillStyle = '#ffffff';
     g.font = 'italic 17px Georgia, serif'; g.textAlign = 'right'; g.fillText('Precision', W / 2 + 62, 74);
-    g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aquilion', W / 2, 108);
+    g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
     g.font = 'bold 18px "Courier New", monospace';
     g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, 168);
     g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, 168);
   }
   liveScr.top.tex.needsUpdate = true;
 }
-// GE side-panel countdown: delay / scan durations tick down here, 0.0 when idle.
+// General Electrons side-panel countdown: delay / scan durations tick down here, 0.0 when idle.
 function drawTimerScreen() {
   if (!liveScr.timer) return;
   const cv = liveScr.timer.cv, g = cv.getContext('2d'), W = cv.width, H = cv.height;
@@ -364,7 +364,7 @@ function drawTimerScreen() {
   g.font = '12px "Courier New", monospace'; g.textAlign = 'left'; g.fillText('sec', 8, H / 2 + 12);
   liveScr.timer.tex.needsUpdate = true;
 }
-// Canon 4-line panel readout: gantry tilt (NYI) / table height / table position / timer.
+// Cannon 4-line panel readout: gantry tilt (NYI) / table height / table position / timer.
 function drawPanelLED() {
   if (!liveScr.panel || !ctx) return;
   const S = ctx.S, cv = liveScr.panel.cv, g = cv.getContext('2d'), W = cv.width, H = cv.height;
@@ -381,8 +381,8 @@ function drawPanelLED() {
 // unwired, in ctRigLegacy.js). Here: the live screens it shows, and the handles the scan drives.
 function buildGantry(THREE, look) {
   liveScr.top = mkScreen(THREE, 256, 200);                       // the crown LCD (both vendors)
-  if (look.v === 'ge') liveScr.timer = mkScreen(THREE, 128, 64); // GE keypad countdown
-  else liveScr.panel = mkScreen(THREE, 168, 108);                // Canon 4-line panel read-out
+  if (look.v === 'electrons') liveScr.timer = mkScreen(THREE, 128, 64); // General Electrons keypad countdown
+  else liveScr.panel = mkScreen(THREE, 168, 108);                // Cannon 4-line panel read-out
   const m = buildGantryModel(look, { ISO_Y, BORE_R, FRONT_Z, FLOOR_Y, scr: liveScr });
   boreFrameRing = m.ring; gantryShell = m.shell; gantrySpin = m.spin; setRotorBeam = m.setBeam;
   gantry.add(boreFrameRing, gantryShell);
@@ -601,7 +601,7 @@ function applyMode(mode) {
   const tag = document.querySelector('.baytag .s');
   if (tag) tag.textContent = mode === 'ct' ? 'CT · transverse acquisition'
     : mode === 'editor' ? 'Model editor · voxel builder'
-    : mode === 'fluoro' ? 'Fluoroscopy · GE OEC C-arm'
+    : mode === 'fluoro' ? 'Fluoroscopy · General Electrons OEK C-arm'
     : mode === 'mammo' ? 'Mammography · upright unit'
     : mode === 'us' ? 'Ultrasound · hand-held probe'
     : mode === 'iv' ? 'IV · peripheral cannulation'
@@ -687,8 +687,8 @@ function wireCTSettings() {
   // direction pad — nudge the patient/couch (10 mm/press); hold to auto-repeat
   const STEP = 1;                       // world unit per press (= 10 mm)
   wireHoldRepeat($('ctDpad'), 'button[data-dir]', (b) => {
-    // lateral limit = the tighter of bore clearance and the vendor spec (GE: no lateral
-    // movement at all; Canon/Toshiba Lateral Slide: ±85 mm)
+    // lateral limit = the tighter of bore clearance and the vendor spec (General Electrons: no lateral
+    // movement at all; Cannon/Toshibuzz Lateral Slide: ±85 mm)
     const p = S.ct.patient, dmm = STEP * MM_PER_UNIT, xLim = Math.min(maxPatientX(), tableSpec().latMM / MM_PER_UNIT);
     switch (b.dataset.dir) {
       // in/out clamps to the physical cradle travel (vendor spec); the readout is derived from
@@ -1278,7 +1278,7 @@ const boxMinLenN = () => Math.max(1e-4, BOX_MIN_MM / Math.max(1, ctx.S.ct.scanLe
 const MOVE_THRESH = 0.5;              // mm: below this, no table move is needed
 const TABLE_SPEED = 45;              // mm/s couch reposition speed (NOT the acquisition table speed)
 const N_GROUPS = 4;
-// ---- acquisition geometry stations (reference GE "Image Thickness" dialog) ----
+// ---- acquisition geometry stations (reference General Electrons "Image Thickness" dialog) ----
 const DET_ROW_OPTS = [8, 16, 32, 64, 128];        // detector rows (MDCT generations)
 const DEL_MM = 0.625;                             // detector element (DEL) size — FIXED (a physical property)
 const ELEMENTS = [DEL_MM];                        // beam collimation = rows × DEL (one collimation per row count)
@@ -1536,13 +1536,13 @@ function applyBoxDrag(gi, view, edge, s0, du, dv) {
   const scanLo = view === 'ap' ? 't' : 'l', scanHi = view === 'ap' ? 'b' : 'r';
   // the scan box may be moved / lengthened BEYOND the scout image (into the blank margin): the
   // scan start/end then extend past the scouted region.
-  const SCAN_LO = -0.6, SCAN_HI = 1.6, ge = isGE();
+  const SCAN_LO = -0.6, SCAN_HI = 1.6, elec = isElectrons();
   if (!edge) {
-    // MOVE along the table long axis. On GE the box is also free on the cross axis (off-centre
-    // DFOV placement); on Canon/Toshiba the cross axis stays LOCKED at the scout centre.
+    // MOVE along the table long axis. On General Electrons the box is also free on the cross axis (off-centre
+    // DFOV placement); on Cannon/Toshibuzz the cross axis stays LOCKED at the scout centre.
     const h = s0.bot - s0.top, nt = clampV(s0.top + scanD, SCAN_LO, SCAN_HI - h);
     b.top = nt; b.bot = nt + h;
-    if (ge) { const w = s0[CR] - s0[CL], nl = clampV(s0[CL] + crossD, -0.15, 1.15 - w); b[CL] = nl; b[CR] = nl + w; }
+    if (elec) { const w = s0[CR] - s0[CL], nl = clampV(s0[CL] + crossD, -0.15, 1.15 - w); b[CL] = nl; b[CR] = nl + w; }
   } else if (edge === scanLo) {
     // scan-length edges move INDEPENDENTLY: extend the superior border without touching
     // the inferior one (the cross-axis width, below, stays symmetric).
@@ -1552,14 +1552,14 @@ function applyBoxDrag(gi, view, edge, s0, du, dv) {
   } else {
     // Cross-axis RESIZE, symmetric about the box centre. AP (mediolateral) and LAT (AP) extents
     // are LINKED to one half-width (the scan volume is a circular cylinder, never an ellipse).
-    // Canon locks that centre at 0.5; GE keeps whatever off-centre position the box was dragged to.
-    const cAxis = ge ? (s0[CL] + s0[CR]) / 2 : 0.5, oAxis = ge ? (s0[OL] + s0[OR]) / 2 : 0.5;
+    // Cannon locks that centre at 0.5; General Electrons keeps whatever off-centre position the box was dragged to.
+    const cAxis = elec ? (s0[CL] + s0[CR]) / 2 : 0.5, oAxis = elec ? (s0[OL] + s0[OR]) / 2 : 0.5;
     const raw = (edge === 'l' || edge === 't') ? cAxis - (s0[CL] + crossD) : (s0[CR] + crossD) - cAxis;
     const half = clampV(raw, BOX_MIN / 2, 0.5);
     b[CL] = cAxis - half; b[CR] = cAxis + half;
     b[OL] = oAxis - half; b[OR] = oAxis + half;
   }
-  if (ge) renderScanGroups();   // refresh the DFOV-centre readout from the new box position
+  if (elec) renderScanGroups();   // refresh the DFOV-centre readout from the new box position
 }
 
 // ---- scout reposition buttons ----------------------------------------------
@@ -1574,7 +1574,7 @@ function nudgeRepos(axis, dir, big) {
   if (c.phase !== 'planning') return;
   const step = (big ? REPOS_STEP.large : REPOS_STEP.small) * dir;
   const lim = scoutFov() / 2;                 // keep the scan centre inside the scout FOV
-  // mediolateral is additionally bound by the couch's Lateral Slide spec (Aquilion ONE: ±85 mm)
+  // mediolateral is additionally bound by the couch's Lateral Slide spec (Aqualion ONE: ±85 mm)
   const xlim = Math.min(lim, tableSpec().latMM || lim);
   if (axis === 'x') c.plan.targetX = clampV(c.plan.targetX + step, -xlim, xlim);
   else c.plan.targetY = clampV(c.plan.targetY + step, -lim, lim);
@@ -1839,11 +1839,11 @@ const SG_HEADERS = ['Group', 'Show', 'Start Location', 'End Location', 'SFOV', '
   'Gantry Tilt', 'Tube Voltage', 'Tube Current', 'Exposure Time', 'CTDIvol', 'SSDE', 'DLP', 'Scan Delay'];
 // DFOV-centre offset from the SFOV centre (isocentre): anteroposterior + mediolateral (mm).
 // DFOV centre offset (mm) relative to the isocentre: +ml = patient-right, +ap = posterior.
-// GE reads it off the box position (off-centred by dragging); Canon reads the un-committed
+// General Electrons reads it off the box position (off-centred by dragging); Cannon reads the un-committed
 // reposition offset (the couch move carries the rest to the isocentre).
 function dfovOffsetMM(g) {
   const c = ctx.S.ct;
-  if (c.vendor === 'ge') {
+  if (c.vendor === 'electrons') {
     const sf = scoutFov();
     return { ml: ((g.box.apL + g.box.apR) / 2 - 0.5) * sf, ap: ((g.box.latL + g.box.latR) / 2 - 0.5) * sf };
   }
@@ -1851,16 +1851,16 @@ function dfovOffsetMM(g) {
 }
 function dfovCenterStr(g) {
   const c = ctx.S.ct;
-  // Readout is the PLANNED scan-centre offset. GE reads the box position; Canon shows the
+  // Readout is the PLANNED scan-centre offset. General Electrons reads the box position; Cannon shows the
   // dialed target (the couch move carries the patient there, so the residual would read 0).
-  const o = c.vendor === 'ge' ? dfovOffsetMM(g) : { ml: c.plan.targetX || 0, ap: c.plan.targetY || 0 };
+  const o = c.vendor === 'electrons' ? dfovOffsetMM(g) : { ml: c.plan.targetX || 0, ap: c.plan.targetY || 0 };
   const f = (v, pos, neg) => (v >= 0 ? pos : neg) + Math.abs(v).toFixed(1);
   // Patient perspective: a posterior scan centre reads P, anterior reads A; right R, left L.
   return f(o.ap, 'P', 'A') + ' ' + f(o.ml, 'R', 'L');
 }
 // True when the DFOV disc is not fully contained by the SFOV (measured) circle → the recon will
-// have un-scanned black beyond the SFOV. GE: the off-centre box can poke past the isocentre SFOV.
-// Canon: the couch carries the offset, so only an oversized DFOV (diameter > SFOV) matters.
+// have un-scanned black beyond the SFOV. General Electrons: the off-centre box can poke past the isocentre SFOV.
+// Cannon: the couch carries the offset, so only an oversized DFOV (diameter > SFOV) matters.
 /* THE PATIENT WIDER THAN THE SFOV. The rays integrate only across the scan field, so anatomy
    outside it is never measured: every projection through the body comes up short, and the whole
    image reads low — on a 40 cm abdomen in the 25 cm Head field, by ~130 HU with the line
@@ -1884,7 +1884,7 @@ function fitSfovToSubject() {
 }
 function dfovOutOfSfov(g) {
   const sfovR = (g.sfovMM || 500) / 2, dfovR = groupDFOV(g) / 2;
-  if (ctx.S.ct.vendor === 'ge') { const o = dfovOffsetMM(g); return Math.hypot(o.ml, o.ap) + dfovR > sfovR + 0.5; }
+  if (ctx.S.ct.vendor === 'electrons') { const o = dfovOffsetMM(g); return Math.hypot(o.ml, o.ap) + dfovR > sfovR + 0.5; }
   return dfovR > sfovR + 0.5;
 }
 
@@ -2280,37 +2280,37 @@ export function ctApplyAcqMode() {
   renderScanBoxes(); renderScanGroups(); updatePlan();
 }
 
-const isGE = () => (ctx && ctx.S.ct.vendor) === 'ge';
+const isElectrons = () => (ctx && ctx.S.ct.vendor) === 'electrons';
 // Apply the colour scheme to the whole app. In CT mode with the vendor scheme, the interface adopts
-// the selected vendor's console palette (GE light-blue / Canon dark-grey); otherwise (the generic
+// the selected vendor's console palette (General Electrons light-blue / Cannon dark-grey); otherwise (the generic
 // scheme, the default, OR x-ray mode) the default palette is used — x-ray is never re-themed.
 export function ctApplyColorTheme() {
   if (!ctx) return;
   const c = ctx.S.ct, ct = ctx.S.mode === 'ct', vendorScheme = (c.colorSchema || 'generic') === 'vendor';
-  const theme = (ct && vendorScheme) ? ('theme-' + (c.vendor === 'ge' ? 'ge' : 'canon')) : null;
+  const theme = (ct && vendorScheme) ? ('theme-' + (c.vendor === 'electrons' ? 'electrons' : 'cannon')) : null;
   const b = document.body.classList;
-  b.remove('theme-ge', 'theme-canon');
+  b.remove('theme-electrons', 'theme-cannon');
   if (theme) b.add(theme);
 }
-// Apply the vendor workflow to the UI: GE hides the reposition chevrons and the TABLE
+// Apply the vendor workflow to the UI: General Electrons hides the reposition chevrons and the TABLE
 // (mediolateral/AP couch-move) button — the operator off-centres the DFOV by dragging the box
-// instead. Canon/Toshiba shows them (locked box + physical couch reposition). Switching vendors
+// instead. Cannon/Toshibuzz shows them (locked box + physical couch reposition). Switching vendors
 // clears any pending reposition so the two paradigms never mix.
 export function ctApplyVendor() {
   if (!ctx) return;
-  const ge = isGE();
-  ['reposAP', 'reposLAT'].forEach(id => { const el = ctx.$(id); if (el) el.style.display = ge ? 'none' : ''; });
-  const tbl = ctx.$('ctTable'); if (tbl) tbl.style.display = ge ? 'none' : '';
-  // Console layout. Canon: TABLE (couch reposition) on the top button row, Move-to-Scan on the
-  // row below. GE: no couch reposition, so Move-to-Scan (pill-shaped) takes the TABLE slot on the
+  const elec = isElectrons();
+  ['reposAP', 'reposLAT'].forEach(id => { const el = ctx.$(id); if (el) el.style.display = elec ? 'none' : ''; });
+  const tbl = ctx.$('ctTable'); if (tbl) tbl.style.display = elec ? 'none' : '';
+  // Console layout. Cannon: TABLE (couch reposition) on the top button row, Move-to-Scan on the
+  // row below. General Electrons: no couch reposition, so Move-to-Scan (pill-shaped) takes the TABLE slot on the
   // top row and the second row is dropped.
   const con = ctx.$('ctConsole');
   if (con) {
-    con.classList.toggle('ge', ge);
+    con.classList.toggle('electrons', elec);
     const row1 = con.querySelector('.ctbtns'), moveRow = con.querySelector('.ctmove-row');
     const moveLab = con.querySelector('.ctmove-lab'), moveBtn = ctx.$('ctMoveScan');
     const lab3 = con.querySelectorAll('.ctbtns-lab > span')[2];
-    if (ge) {
+    if (elec) {
       if (moveBtn && row1 && moveBtn.parentElement !== row1) row1.appendChild(moveBtn);   // move into the TABLE slot
       moveBtn && moveBtn.classList.add('pill');
       if (moveRow) moveRow.style.display = 'none';
@@ -2325,9 +2325,9 @@ export function ctApplyVendor() {
     }
   }
   const c = ctx.S.ct;
-  // GE never moves the couch cross-axis: drop any pending/committed reposition offset so it can't
-  // leak into the recon centring (which, in GE, comes purely from the box position).
-  if (ge) { c.plan.targetX = c.plan.targetY = c.plan.committedX = c.plan.committedY = 0; c.patient.x = 0; c.tableY = 0; }
+  // General Electrons never moves the couch cross-axis: drop any pending/committed reposition offset so it can't
+  // leak into the recon centring (which, in General Electrons, comes purely from the box position).
+  if (elec) { c.plan.targetX = c.plan.targetY = c.plan.committedX = c.plan.committedY = 0; c.patient.x = 0; c.tableY = 0; }
   else { for (const g of c.groups) { g.box.apL = 0.5 - (g.box.apR - g.box.apL) / 2; g.box.apR = 1 - g.box.apL;   // re-centre the box for the locked-box workflow
                                      const hw = (g.box.latR - g.box.latL) / 2; g.box.latL = 0.5 - hw; g.box.latR = 0.5 + hw; } }
   // the new vendor's physical travel may be tighter — pull the couch back inside it
@@ -2335,9 +2335,9 @@ export function ctApplyVendor() {
   updateCTReadouts();
   if (ctx.syncScene) { /* keep scene consistent if patient moved */ }
   renderScanBoxes(); updatePlan();
-  rebuildCTModel();                               // re-skin the 3D machine (GE Optima ↔ Canon/Toshiba Aquilion)
+  rebuildCTModel();                               // re-skin the 3D machine (General Electrons Optimo ↔ Cannon/Toshibuzz Aqualion)
   ctSyncScene();                                  // re-apply shell/couch visibility + positions for the current PoV
-  ctApplyColorTheme();                            // GE ↔ Canon may switch the vendor palette
+  ctApplyColorTheme();                            // General Electrons ↔ Cannon may switch the vendor palette
   ctx.refreshReadouts && ctx.refreshReadouts();
 }
 
@@ -2371,13 +2371,13 @@ function updateConsoleFlash() {
 }
 function updatePlanReady() {
   const c = ctx.S.ct;
-  // Canon/Toshiba: the couch physically carries the SFOV, so an un-committed mediolateral/AP
+  // Cannon/Toshibuzz: the couch physically carries the SFOV, so an un-committed mediolateral/AP
   // reposition MUST be moved before scanning (sequence: reposition → Move to Scan → START).
-  // GE: the couch never moves cross-axis after the scout (the DFOV is off-centred in software),
+  // General Electrons: the couch never moves cross-axis after the scout (the DFOV is off-centred in software),
   // so there is no reposition step — START is gated only on the longitudinal Move-to-Scan.
-  const ge = c.vendor === 'ge';
-  const needX = !ge && Math.abs(c.plan.targetX - c.plan.committedX) > MOVE_THRESH;
-  const needY = !ge && Math.abs(c.plan.targetY - c.plan.committedY) > MOVE_THRESH;
+  const elec = c.vendor === 'electrons';
+  const needX = !elec && Math.abs(c.plan.targetX - c.plan.committedX) > MOVE_THRESH;
+  const needY = !elec && Math.abs(c.plan.targetY - c.plan.committedY) > MOVE_THRESH;
   const needMove = needX || needY;
   const needScanMove = !needMove && !atMoveTarget();
   ctx.$('ctTable')?.classList.toggle('flash', needMove);
@@ -2496,7 +2496,7 @@ const DET_MODES = {
   realistic: { nDet: 888, nAngles: 1440, gridN: 512, fixedPitch: true, chanMM: 0.625, sfovMM: 555, photonBase: 9.8e7, elecFloor: 8e6 * Math.exp(-11.5), zSub: 7 },
 };
 // Selectable scan field of view (the bore reconstruction circle); the rays integrate over
-// it, so the body must sit inside it or the projections truncate (→ cupping). GE-style set.
+// it, so the body must sit inside it or the projections truncate (→ cupping). General Electrons-style set.
 const SFOV_OPTIONS = [
   { name: 'Pediatric Head', mm: 250 }, { name: 'Head', mm: 250 }, { name: 'Small Body', mm: 320 },
   { name: 'Large Body', mm: 500 }, { name: 'Extra Large Body', mm: 650 },
@@ -2557,7 +2557,7 @@ function reconGeoM(fovMM, cx, cy, m, sfovMM) {
   const rayR = (Math.min(sfovMM, detSpan) / MM_PER_UNIT) / 2;      // ray half-length = SFOV/2 (capped by the detector)
   const ds = m.fixedPitch ? m.chanMM / MM_PER_UNIT : (rayR * 2) / m.nDet;   // channel spacing spans the SFOV
   // The SFOV (measured circle) is ALWAYS centred on the isocentre — the gantry rotates about it.
-  // The DFOV (cx, cy) can be off-centre (GE targeted recon). ocx/ocy = DFOV-centre offset from the
+  // The DFOV (cx, cy) can be off-centre (General Electrons targeted recon). ocx/ocy = DFOV-centre offset from the
   // isocentre, so back-projection can clip the recon to BOTH the DFOV disc and the isocentre SFOV.
   const sx = 0, sy = ISO_Y;
   return { fovMM, R, rayR, ds, cx, cy, sx, sy, ocx: cx - sx, ocy: cy - sy, m };
@@ -3443,7 +3443,7 @@ function backproject(q, geo) {
   // The reconstructed image is a CIRCLE, not a masked square. A pixel is reconstructed only where it
   // sits inside BOTH: the DFOV disc (radius R, centred on the DFOV centre) AND the SFOV (radius rayR,
   // centred on the ISOCENTRE — the measured field). ocx/ocy = the DFOV-centre offset from the
-  // isocentre, so an off-centre (GE) DFOV that pokes past the SFOV shows black there — that anatomy
+  // isocentre, so an off-centre (General Electrons) DFOV that pokes past the SFOV shows black there — that anatomy
   // was never scanned, so the recon literally has no data for it. Pixels outside are marked NaN and
   // every consumer renders no-data as black. (Rays still integrate the full SFOV → no cupping.)
   const dfovR2 = R * R, sfovR2 = geo.rayR * geo.rayR, ocx = geo.ocx || 0, ocy = geo.ocy || 0;
@@ -3534,8 +3534,8 @@ function scanSetup(g) {
   const fovMM = groupDFOV(g);                     // DFOV = scan box diameter
   // Off-centre DFOV targeting — the reconstruction disc centres on the planned scan centre, which
   // each vendor expresses differently:
-  //   GE    → the box is dragged off-centre; its position IS the DFOV offset (couch never moves).
-  //   Canon → the box is locked; the reposition offset that hasn't been realised by a table move
+  //   General Electrons    → the box is dragged off-centre; its position IS the DFOV offset (couch never moves).
+  //   Cannon → the box is locked; the reposition offset that hasn't been realised by a table move
   //           (target − committed) is applied as the recon-FOV offset.
   // (+x = patient-right, +y = anterior; a posterior/right centre reads P/R.)
   const doff = dfovOffsetMM(g);

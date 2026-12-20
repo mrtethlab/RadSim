@@ -20,7 +20,7 @@ export const MAT = {
   white: () => std(0xf2f4f5, 0.6, 0.0),
   clear: (color = 0xe8f2fa, opacity = 0.3) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.08, metalness: 0, transparent: true, opacity,
     depthWrite: false, side: THREE.DoubleSide }),
-  betadine: () => std(0x7a3a12, 0.25, 0.0, { emissive: 0x1a0800 }),
+  betterdine: () => std(0x7a3a12, 0.25, 0.0, { emissive: 0x1a0800 }),
   foam: () => std(0xe9e4d4, 0.95, 0.0),
 };
 
@@ -110,7 +110,7 @@ export function makePack({ w = 40, h = 7, d = 30, color = 0x3f7fc4 } = {}) {
 }
 
 /* ---------------------------------------------------------------- the procedure tray
-   A moulded tray of compartments as it lies in its pack: a prep well (the betadine cup), three
+   A moulded tray of compartments as it lies in its pack: a prep well (the betterdine cup), three
    sponge sticks, gauze, a folded fenestrated drape, a needle well. Its origin the middle of its
    floor, 34 x 24 cm. spots: where things are laid in it (the tray's frame). */
 export function makeTray() {
@@ -122,7 +122,7 @@ export function makeTray() {
   const cup = new THREE.Group(); cup.position.set(-11, 0.4, -6); g.add(cup);
   cup.add(new THREE.Mesh(new THREE.CylinderGeometry(3.4, 2.8, 4, 24, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, side: THREE.DoubleSide })).translateY(2));
   cup.add(mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.1, 24), MAT.white(), 0, 0.05, 0));
-  const liquid = mesh(new THREE.CylinderGeometry(3.1, 2.85, 1, 24), MAT.betadine(), 0, 0.5, 0); cup.add(liquid);
+  const liquid = mesh(new THREE.CylinderGeometry(3.1, 2.85, 1, 24), MAT.betterdine(), 0, 0.5, 0); cup.add(liquid);
   const fill = (k) => { liquid.visible = k > 0.01; liquid.scale.y = Math.max(0.01, k * 2.6); liquid.position.y = 0.1 + k * 1.3; };
   fill(0);
   // the sponge sticks across the back, resting on the divider; the gauze, the folded drape
@@ -140,7 +140,7 @@ export function makeTray() {
 }
 
 /* A sponge stick: a white handle 20 cm along +z, the foam head at +z's end. soak(k): white to
-   betadine brown. Origin at the handle's end. tip(): the head's middle, in its own frame. */
+   betterdine brown. Origin at the handle's end. tip(): the head's middle, in its own frame. */
 export function makeSpongeStick() {
   const g = new THREE.Group();
   g.add(rod(0.35, 0.35, 0, 18, MAT.white(), 10));
@@ -151,7 +151,7 @@ export function makeSpongeStick() {
   return { g, foam, soak, tip: [0, 0, 19.5] };
 }
 
-/* ---------------------------------------------------------------- the betadine bottle
+/* ---------------------------------------------------------------- the betterdine bottle
    Brown, a white flip cap, its label. Origin its base; its mouth at y 15. pour(k, cup): carried
    from where it stands to over the cup, tipped, poured (a stream from mouth to cup) and set back.
    standAt: its place on the table (the parent's frame); cupAt: the cup's top (the same frame). */
@@ -167,7 +167,7 @@ export function makeBottle() {
     c.font = '20px Arial, sans-serif'; c.fillText('10% solution', w / 2, 104);
   });
   body.add(mesh(new THREE.CylinderGeometry(3.25, 3.25, 6, 24, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ map: lab, roughness: 0.7 }), 0, 6, 0));
-  const stream = mesh(new THREE.CylinderGeometry(0.22, 0.3, 1, 8), MAT.betadine()); stream.visible = false; g.add(stream);
+  const stream = mesh(new THREE.CylinderGeometry(0.22, 0.3, 1, 8), MAT.betterdine()); stream.visible = false; g.add(stream);
   body.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const mouth = new THREE.Object3D(); mouth.position.set(0, 15, 0); body.add(mouth);
   function pour(k, standAt, cupAt) {

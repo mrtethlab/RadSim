@@ -206,7 +206,7 @@ function buildRig() {
   three.handGroup.parent.add(rig);
 }
 
-/* The rig owns a PRIVATE copy of the breast mesh (the OEC pattern): the x-ray room
+/* The rig owns a PRIVATE copy of the breast mesh (the OEK pattern): the x-ray room
    re-poses its shared subject meshes on every sync, and adopting one meant fighting a
    per-frame placement (which was applying a scale of -0.1 — a point inversion — over
    anything set here). A 2.4 MB GLB loaded once is far cheaper than that fight. */

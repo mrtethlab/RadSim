@@ -14,7 +14,7 @@ globalThis.postMessage = (m) => frames.push(m);
 await import('../src/fluoro-worker.js');
 const send = (m) => globalThis.onmessage({ data: m });
 let id = 0;
-// the OEC at 0/0: tube 60 cm under the isocentre, the II 39 cm over it, 9" field
+// the OEK at 0/0: tube 60 cm under the isocentre, the II 39 cm over it, 9" field
 const G = { src: [0, -60, 0], detC: [0, 39, 0], detU: [1, 0, 0], detV: [0, 0, 1], half: 11.5 };
 const pulse = (extra) => {
   send({ type: 'pulse', id: ++id, kv: 70, photons: 0, ...G, n: 96, rot: null, center: null, anim: { off: true }, ...extra });

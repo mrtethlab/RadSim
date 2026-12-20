@@ -7,7 +7,7 @@
              surface voxel, editor.js buildVoxelInstanced), a cut face, the slice being edited
      room    the x-ray room (room.js, the app's): the saved model on the tabletop, the tube head
              100 cm above the receptor, the image on the receptor
-     fluoro  the C-arm (carm.js, the app's OEC) round the same model on a stretcher */
+     fluoro  the C-arm (carm.js, the app's OEK) round the same model on a stretcher */
 import * as THREE from 'three';
 import { std, mesh, beamCone, rayLines, setOpacity } from '../../kit/stage.js';
 import { buildRoom, buildTubeHead } from '../../../room.js';
@@ -248,9 +248,9 @@ export function buildSets(api, S, D) {
 
   // ================================================================ fluoro
   const fluoro = new THREE.Group(); scene.add(fluoro); sets.fluoro = fluoro;
-  const OEC = { SID: 99, SRC_ISO: 60 }, FLOOR = -90;
+  const OEK = { SID: 99, SRC_ISO: 60 }, FLOOR = -90;
   const iso = [0, D.fluoro.isoY, 0];
-  const carm = buildCarm(OEC.SID, OEC.SRC_ISO);
+  const carm = buildCarm(OEK.SID, OEK.SRC_ISO);
   for (const g of Object.values(carm)) fluoro.add(g);
   // posed as fluoro.js poses it at zero angles: the cross-arm along +x from the column to the
   // isocentre, the C in the x-y plane, the beam up from the tube under the table
@@ -267,7 +267,7 @@ export function buildSets(api, S, D) {
   ffloor.position.y = FLOOR; ffloor.receiveShadow = true; fluoro.add(ffloor);
   const fBeam = beamCone(0x35c6d6, 0.0); fluoro.add(fBeam);
   {
-    const s = [iso[0], iso[1] - OEC.SRC_ISO, iso[2]], h = 12, Y = iso[1] + OEC.SID - OEC.SRC_ISO;
+    const s = [iso[0], iso[1] - OEK.SRC_ISO, iso[2]], h = 12, Y = iso[1] + OEK.SID - OEK.SRC_ISO;
     fBeam.userData.set(s, [[-h, Y, -h], [h, Y, -h], [h, Y, h], [-h, Y, h]]);
   }
   S.fluoro = { g: fluoro, carm, beam: fBeam, iso };

@@ -1,4 +1,4 @@
-/* DXA FILM: the 3D set. The app's own densitometer (dxaRoom.js: the GE Lunar-style table, its arm
+/* DXA FILM: the 3D set. The app's own densitometer (dxaRoom.js: the General Electrons Loonar-style table, its arm
    with the source carriage under the table and the detector head over it, the knee block, the
    foot holder, the phantom legs), the chest-abdomen-pelvis patient lying on it as the DXA room lays
    it (the volume's own frame: +x the patient's right, +y anterior, +z superior; the pillar on the
@@ -6,7 +6,7 @@
    insides (tube, cerium filter, slit), the detector array in the head, the fan beam, the console.
    Frame (cm): the pad's surface at y = 0, the table along z, +z the head end. */
 import * as THREE from 'three';
-import { buildLunar, buildBlock, buildHolder, buildLegs, LUNAR, BLOCK } from '../../../dxaRoom.js';
+import { buildLoonar, buildBlock, buildHolder, buildLegs, LOONAR, BLOCK } from '../../../dxaRoom.js';
 import { std, mesh, setOpacity, beamCone, canvasPlane } from '../../kit/stage.js';
 import { capMeshFrame } from '../capFrame.js';
 
@@ -20,11 +20,11 @@ export async function buildSet(api, J) {
   const set = new THREE.Group(); scene.add(set);
 
   // ---- the room: a floor, a back wall, the densitometer
-  const floor = mesh(new THREE.PlaneGeometry(900, 900), std(0x2b2f35, 0.9, 0.0), 0, LUNAR.FLOOR, 0);
+  const floor = mesh(new THREE.PlaneGeometry(900, 900), std(0x2b2f35, 0.9, 0.0), 0, LOONAR.FLOOR, 0);
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; set.add(floor);
-  const wall = mesh(new THREE.PlaneGeometry(900, 300), std(0x3a4048, 0.95, 0.0), 0, LUNAR.FLOOR + 150, 260);
+  const wall = mesh(new THREE.PlaneGeometry(900, 300), std(0x3a4048, 0.95, 0.0), 0, LOONAR.FLOOR + 150, 260);
   wall.rotation.y = Math.PI; set.add(wall);
-  const L = buildLunar();
+  const L = buildLoonar();
   set.add(L.table, L.arm);
   const kids = L.arm.children;
   // (dxaRoom.js adds them in this order: carriage, its band, emblem, pillar x2, seam, head, its underside, panel, leds, sweep)
@@ -154,14 +154,14 @@ export async function buildSet(api, J) {
     if (!on) return;
     const y = skinTop(x, z) + 0.3;
     laser.position.set(x, y, z);
-    const p = sheetGeo.attributes.position.array, h = LUNAR.HEAD_UNDER;
+    const p = sheetGeo.attributes.position.array, h = LOONAR.HEAD_UNDER;
     p.set([x - A, y, z, x + A, y, z, x, h, z, x, y, z - A, x, y, z + A, x, h, z]);
     sheetGeo.attributes.position.needsUpdate = true;
   };
 
   // ---- the console: a desk and a monitor beside the table (the report goes on it)
   const desk = new THREE.Group(); set.add(desk);
-  desk.position.set(-150, LUNAR.FLOOR, 150); desk.rotation.y = Math.PI / 2 + 0.5;
+  desk.position.set(-150, LOONAR.FLOOR, 150); desk.rotation.y = Math.PI / 2 + 0.5;
   desk.add(mesh(new THREE.BoxGeometry(110, 4, 60), std(0xd9dde1, 0.6, 0.05), 0, 73, 10));
   for (const x of [-50, 50]) desk.add(mesh(new THREE.BoxGeometry(4, 72, 52), std(0xb9bec4, 0.6, 0.1), x, 36, 10));
   desk.add(mesh(new THREE.BoxGeometry(60, 40, 3), std(0x15191d, 0.4, 0.2), 0, 104, 0));

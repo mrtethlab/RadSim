@@ -1,5 +1,5 @@
 /* ============================================================================
-   CT RIG: the GE Optima CT660 and the Canon Aquilion Precision (gantry covers, couch)
+   CT RIG: the General Electrons Optimo CT660 and the Cannon Aqualion Precision (gantry covers, couch)
    ============================================================================
    Geometry only. ct.js owns the groups, the live screens' drawing and every motion
    (rebuildCTModel / buildCTRig call in here for the vendor in use); the first-generation
@@ -15,12 +15,12 @@
    The simulation's scan plane (the lasers', z 0) falls inside the window.
 
    Proportions from the vendors' photographs and datasheets (the 70 cm bore of both):
-     GE Optima CT660   a white face, near square with big rounded top corners (2.24 m wide,
+     General Electrons Optimo CT660   a white face, near square with big rounded top corners (2.24 m wide,
                        1.9 m tall), dished round the bore with a slim grey lip; a blue-grey
                        body behind it and a dark plinth; the blue LCD in a tapering module at
                        the top, round keypads either side of the bore; the couch a long white
                        cradle on a dark tapered pedestal, a handle at its foot.
-     Canon Aquilion    a round tilting drum (1.72 m), a light blue-grey ring round its face,
+     Cannon Aqualion    a round tilting drum (1.72 m), a light blue-grey ring round its face,
      Precision         stationary "ear" stands either side; angled control panels with small
                        LCD read-outs and lit blue keys, the LCD screen at the crown, red
                        indicator lights; the couch on a white bellows column.
@@ -91,15 +91,17 @@ function taperBox(w, h, d, r, kTop) {
 }
 
 // ---- printed artwork ----
-const texOptima = () => canvasTex(512, 128, (g, W, H) => {
+const texOptimo = () => canvasTex(512, 128, (g, W, H) => {
   g.fillStyle = '#6c7a8a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '300 88px "Helvetica Neue", Helvetica, Arial, sans-serif'; g.fillText('Optima', W / 2, H / 2 + 4);
+  g.font = '300 88px "Helvetica Neue", Helvetica, Arial, sans-serif'; g.fillText('Optimo', W / 2, H / 2 + 4);
 });
-const texGERoundel = (col = '#7e93ad') => canvasTex(256, 256, (g, W) => {
+// the roundel: a ring round an atom, its nucleus and three electron orbits
+const texElectronsRoundel = (col = '#7e93ad') => canvasTex(256, 256, (g, W) => {
   g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 12;
   g.beginPath(); g.arc(W / 2, W / 2, 112, 0, Math.PI * 2); g.stroke();
-  g.font = 'italic 118px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('GE', W / 2 + 2, W / 2 + 8);
+  g.lineWidth = 7;
+  for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(W / 2, W / 2, 76, 27, k * Math.PI / 3, 0, Math.PI * 2); g.stroke(); }
+  g.beginPath(); g.arc(W / 2, W / 2, 13, 0, Math.PI * 2); g.fill();
 });
 const texWarn = () => canvasTex(256, 96, (g, W, H) => {
   g.fillStyle = '#f4d23c'; g.fillRect(0, 0, 118, H); g.fillStyle = '#f2f2ee'; g.fillRect(124, 0, W - 124, H);
@@ -112,14 +114,14 @@ const texPatientIcon = () => canvasTex(96, 64, (g, W, H) => {
   g.beginPath(); g.arc(W / 2, 24, 9, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.moveTo(W / 2 - 18, H - 10); g.quadraticCurveTo(W / 2, 30, W / 2 + 18, H - 10); g.stroke();
 });
-const texAquilion = () => canvasTex(512, 200, (g, W) => {
+const texAqualion = () => canvasTex(512, 200, (g, W) => {
   g.fillStyle = '#2f4f8e'; g.textBaseline = 'alphabetic';
   g.font = 'italic 48px Georgia, "Times New Roman", serif'; g.textAlign = 'right'; g.fillText('Precision', W - 40, 66);
-  g.font = 'italic bold 104px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.fillText('Aquilion', W / 2, 160);
+  g.font = 'italic bold 104px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 160);
 });
-const texCanonWord = () => canvasTex(256, 64, (g, W, H) => {
+const texCannonWord = () => canvasTex(256, 64, (g, W, H) => {
   g.fillStyle = '#8b9095'; g.font = 'bold 44px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('Canon', W / 2, H / 2 + 2);
+  g.fillText('Cannon', W / 2, H / 2 + 2);
 });
 // The detector arc's face: dark modules with light seams (repeated round the arc).
 const texModules = () => {
@@ -186,8 +188,8 @@ function buildRotor(E, rCav) {
   return { spin, beam };
 }
 
-// ============================================================================ GE Optima CT660
-function buildGE(shell, E) {
+// ============================================================================ General Electrons Optimo CT660
+function buildElectrons(shell, E) {
   const { ISO_Y, BORE_R, FLOOR_Y, scr } = E, FACE = E.FRONT_Z + 3;
   const HW = 112, TOP = ISO_Y + 92, BOT = FLOOR_Y + 12, RC = 40, DISH = 64, BACK = -72;
   const M = {
@@ -256,8 +258,8 @@ function buildGE(shell, E) {
     shell.add(mesh(rbox(7.6, 3.4, 0.8, 1.6), plastic(0xe1e6ea, 0.45), s * 84, ISO_Y - 14, FACE + 0.15));
   }
   // badging and the rating labels
-  const opt = decal(texOptima(), 30, 7.5); opt.position.set(-68, ISO_Y + 56, FACE + 0.05); shell.add(opt);
-  const ge = decal(texGERoundel(), 12, 12); ge.position.set(70, ISO_Y + 56, FACE + 0.05); shell.add(ge);
+  const opt = decal(texOptimo(), 30, 7.5); opt.position.set(-68, ISO_Y + 56, FACE + 0.05); shell.add(opt);
+  const elec = decal(texElectronsRoundel(), 12, 12); elec.position.set(70, ISO_Y + 56, FACE + 0.05); shell.add(elec);
   const wl = decal(texWarn(), 12, 4.5); wl.position.set(88, BOT + 10, FACE + 0.05); shell.add(wl);
   // the plinth: a blue-grey trim band on a dark base
   shell.add(mesh(rbox(2 * HW + 10, 6, FACE + 2 - BACK + 2, 2), M.base, 0, FLOOR_Y + 3, (FACE + 2 + BACK - 2) / 2));
@@ -265,8 +267,8 @@ function buildGE(shell, E) {
   return { rCav: 58 };
 }
 
-// ======================================================================= Canon Aquilion Precision
-function buildCanon(shell, E) {
+// ======================================================================= Cannon Aqualion Precision
+function buildCannon(shell, E) {
   const { ISO_Y, BORE_R, FLOOR_Y, scr } = E, FACE = E.FRONT_Z + 3;
   const R = 86, ZB = -55;
   const M = {
@@ -323,7 +325,7 @@ function buildCanon(shell, E) {
     shell.add(mesh(rbox(1.1, 3.6, 0.6, 0.5), M.dark, s * (BORE_R + 12.5), ISO_Y - 1, FACE + 0.75));
   }
   // the crown: the LCD screen (live) in a shield-shaped housing, the wordmark under it; the
-  // Aquilion wordmark to its left, two icons and the green power lamp either side
+  // Aqualion wordmark to its left, two icons and the green power lamp either side
   const t = ISO_Y + 79, mod = new THREE.Shape();
   mod.moveTo(-15, t - 4); mod.quadraticCurveTo(-15, t, -11, t); mod.lineTo(11, t); mod.quadraticCurveTo(15, t, 15, t - 4);
   mod.lineTo(15, t - 22); mod.bezierCurveTo(15, t - 32, 8, t - 35, 0, t - 35); mod.bezierCurveTo(-8, t - 35, -15, t - 32, -15, t - 22);
@@ -331,8 +333,8 @@ function buildCanon(shell, E) {
   shell.add(slab(mod, FACE + 2.4, FACE - 1, 0.9, plastic(0xf6f5f1, 0.32), 16));
   shell.add(mesh(rbox(22.4, 16.8, 0.6, 0.9), mat(0x2a3540, 0.35, 0.2), 0, t - 11.5, FACE + 2.55));
   const top = screen(scr.top.tex, 21, 15.6); top.position.set(0, t - 11.5, FACE + 2.9); shell.add(top);
-  const cw = decal(texCanonWord(), 8, 2); cw.position.set(0, t - 23.5, FACE + 2.45); shell.add(cw);
-  const aq = decal(texAquilion(), 25, 9.8); aq.position.set(-29, ISO_Y + 63, FACE + 0.05); shell.add(aq);
+  const cw = decal(texCannonWord(), 8, 2); cw.position.set(0, t - 23.5, FACE + 2.45); shell.add(cw);
+  const aq = decal(texAqualion(), 25, 9.8); aq.position.set(-29, ISO_Y + 63, FACE + 0.05); shell.add(aq);
   for (const y of [74, 70.5]) shell.add(mesh(dome(0.75, 12), M.keyGrey, -18.5, ISO_Y + y, FACE + 0.1));
   shell.add(mesh(dome(0.65, 12), mat(0x7de08f, 0.3, 0, { emissive: 0x3fbf5a, emissiveIntensity: 0.9 }), 18.5, ISO_Y + 74, FACE + 0.1));
   // the laser window (a dark slit) and a sensor below the screen, the tab at the bore's top
@@ -342,14 +344,14 @@ function buildCanon(shell, E) {
   return { rCav: 60 };
 }
 
-/* The gantry for `look.v` ('ge' | 'canon'). E = { ISO_Y, BORE_R, FRONT_Z, FLOOR_Y, scr } where scr
+/* The gantry for `look.v` ('electrons' | 'cannon'). E = { ISO_Y, BORE_R, FRONT_Z, FLOOR_Y, scr } where scr
    holds the live screens ({ top, timer, panel }, each { tex }). Returns the bare framing ring for
    the planning PoVs, the shell (every cover, the cavity and the rotor) and the rotor itself. */
 export function buildGantryModel(look, E) {
   const { ISO_Y, BORE_R, FRONT_Z } = E;
-  const ring = mesh(new THREE.TorusGeometry(BORE_R + 2, 2, 16, 80), mat(look.v === 'canon' ? 0xbcd2e0 : 0x8ea3b5, 0.5, 0.4), 0, ISO_Y, FRONT_Z - 2);
+  const ring = mesh(new THREE.TorusGeometry(BORE_R + 2, 2, 16, 80), mat(look.v === 'cannon' ? 0xbcd2e0 : 0x8ea3b5, 0.5, 0.4), 0, ISO_Y, FRONT_Z - 2);
   const shell = new THREE.Group();
-  const { rCav } = look.v === 'canon' ? buildCanon(shell, E) : buildGE(shell, E);
+  const { rCav } = look.v === 'cannon' ? buildCannon(shell, E) : buildElectrons(shell, E);
   const { spin, beam } = buildRotor(E, rCav);
   shell.add(spin);                                  // inside the cavity: shown and hidden with the covers
   shell.traverse((o) => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
@@ -358,12 +360,12 @@ export function buildGantryModel(look, E) {
 
 /* The couch for `look.v`: the cradle and its pad into `couch` (it moves; its pad's top centre is
    the couch top, local y 0), the table body and pedestal into `couchBase` (world z 82). The table
-   body rides a lift group that setTop(y) raises to the couch top (world y): the GE column slides
-   in its sleeve, the Canon bellows stretch. E = { ISO_Y, FLOOR_Y, spec, travelHalf, top }. */
+   body rides a lift group that setTop(y) raises to the couch top (world y): the General Electrons column slides
+   in its sleeve, the Cannon bellows stretch. E = { ISO_Y, FLOOR_Y, spec, travelHalf, top }. */
 export function buildCouchModel(couch, couchBase, look, E) {
-  const { FLOOR_Y, spec, travelHalf } = E, canon = look.v === 'canon';
+  const { FLOOR_Y, spec, travelHalf } = E, cannon = look.v === 'cannon';
   const L = spec.cradleU, W = spec.cradleWU, hw = W / 2;
-  const white = plastic(0xf3f4f4, 0.38), grey = plastic(canon ? 0xbcc2c6 : 0xb7c0ca, 0.48, 0x1e2124);
+  const white = plastic(0xf3f4f4, 0.38), grey = plastic(cannon ? 0xbcc2c6 : 0xb7c0ca, 0.48, 0x1e2124);
   // ---- the cradle (moves): a shallow trough, its rounded ends running z -50 .. L - 50 ----
   const cr = new THREE.Shape();
   cr.moveTo(-hw, -0.9); cr.quadraticCurveTo(0, -3.1, hw, -0.9);                     // the trough (-2.0 on the centre line)
@@ -371,13 +373,13 @@ export function buildCouchModel(couch, couchBase, look, E) {
   cr.quadraticCurveTo(-hw - 0.4, -3.4, -hw, -0.9);
   couch.add(mesh(new THREE.ExtrudeGeometry(cr, { depth: L - 3, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 0.6, bevelSegments: 3, curveSegments: 10 }), white, 0, 0, -48.5));
   // the pad: its top centre line IS the couch top (y 0), its edges a little proud
-  const pw = 19.5, pad = new THREE.Shape(), padZ0 = canon ? -41 : -46;
+  const pw = 19.5, pad = new THREE.Shape(), padZ0 = cannon ? -41 : -46;
   pad.moveTo(-pw, 0.6); pad.quadraticCurveTo(0, -0.6, pw, 0.6);
   pad.quadraticCurveTo(pw + 1.2, 0.1, pw - 0.2, -1.3); pad.quadraticCurveTo(0, -3.4, -pw + 0.2, -1.3);
   pad.quadraticCurveTo(-pw - 1.2, 0.1, -pw, 0.6);
   couch.add(mesh(new THREE.ExtrudeGeometry(pad, { depth: L - 62 - (padZ0 + 46), bevelEnabled: true, bevelThickness: 1.2, bevelSize: 0.5, bevelSegments: 3, curveSegments: 10 }),
-    mat(canon ? 0xd3d8dc : 0xd9d6cc, 0.85, 0), 0, 0, padZ0 + 1.2));
-  if (canon) couch.add(mesh(rbox(W - 6, 2.4, 7, 1), mat(0xa9afb4, 0.5, 0.1), 0, -2.3, -45));   // the grey head-end holder
+    mat(cannon ? 0xd3d8dc : 0xd9d6cc, 0.85, 0), 0, 0, padZ0 + 1.2));
+  if (cannon) couch.add(mesh(rbox(W - 6, 2.4, 7, 1), mat(0xa9afb4, 0.5, 0.1), 0, -2.3, -45));   // the grey head-end holder
   couch.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 
   // ---- the table body (lifts) and its pedestal (static); couchBase-local z = world z - 82 ----
@@ -385,9 +387,9 @@ export function buildCouchModel(couch, couchBase, look, E) {
   const zF = 30 - 82, zE = foot + travelHalf - 82 + 1.5;      // body: from world z 30 to just past the foot's full reach
   const bodyLen = zE - zF, bodyZ = (zF + zE) / 2;
   const lift = new THREE.Group(); couchBase.add(lift);
-  const colZ = canon ? 70 : 72;                               // the column under the body (local z)
+  const colZ = cannon ? 70 : 72;                               // the column under the body (local z)
   let bellows = null, H0 = 1;
-  if (!canon) {
+  if (!cannon) {
     lift.add(mesh(rbox(52, 13, bodyLen, 4), white, 0, -12.5, bodyZ));
     lift.add(mesh(rbox(46, 6, bodyLen - 8, 2), grey, 0, -21, bodyZ));
     lift.add(mesh(rbox(36, 0.5, bodyLen - 6, 0.25), plastic(0xdde2e7, 0.5), 0, -6.1, bodyZ));
@@ -395,7 +397,7 @@ export function buildCouchModel(couch, couchBase, look, E) {
     // the foot end: a raised end cap with the handle hoop and the roundel
     lift.add(mesh(rbox(56, 15, 15, 5), white, 0, -6.5, zE + 7.5));
     const hoop = mesh(new THREE.TorusGeometry(10.5, 1.3, 10, 36, Math.PI), mat(0xcdd4da, 0.25, 0.75), 0, 1, zE + 7.5); lift.add(hoop);
-    const rd = decal(texGERoundel('#8a9bb0'), 7, 7); rd.position.set(0, -7, zE + 15.05); lift.add(rd);
+    const rd = decal(texElectronsRoundel('#8a9bb0'), 7, 7); rd.position.set(0, -7, zE + 15.05); lift.add(rd);
     // the inner column (lifts with the body) in the dark tapered sleeve, on the dark base
     lift.add(mesh(rbox(30, 37, 40, 2), plastic(0xcfd5db, 0.45), 0, -40.5, colZ));
     couchBase.add(mesh(taperBox(42, 36, 56, 3, 0.84), mat(0x3b4148, 0.55, 0.25), 0, FLOOR_Y + 33, colZ));

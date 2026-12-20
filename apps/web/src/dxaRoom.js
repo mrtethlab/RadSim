@@ -1,7 +1,7 @@
 /* ============================================================================
    DENSITOMETRY ROOM: the scanning table, its arm, and what the patient lies on
    ============================================================================
-   Modelled after a full-size GE Lunar Prodigy (263 x 111 x 128 cm, its spec sheet): a long
+   Modelled after a full-size General Electrons Loonar Prodigee (263 x 111 x 128 cm, its spec sheet): a long
    white table whose ends sweep down to the floor in two rounded arches, a black vinyl pad
    running over the top and down over both ends, the scanning field marked on the pad in white
    lines, a grey base plate between the arches, and the scanning ARM: the x-ray source in a box
@@ -20,7 +20,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 // HEAD_UNDER: the head's underside above the pad, clear of the deepest patient this room carries
 // (the chest-abdomen-pelvis volume is 33 cm front to back; at 31 the arm cut through the belly)
-export const LUNAR = { LEN: 263, W: 76, PAD_W: 64, FLOOR: -72, CAP: 34, ARM_D: 30, HEAD_UNDER: 40 };
+export const LOONAR = { LEN: 263, W: 76, PAD_W: 64, FLOOR: -72, CAP: 34, ARM_D: 30, HEAD_UNDER: 40 };
 // the scanning field marked on the pad: two long lines either side of the centre line
 export const PAD_LINES = { halfW: 22, z0: -96, z1: 96 };
 
@@ -88,9 +88,9 @@ function padTexture(lenCm, wCm) {
 }
 
 /* ---------------------------------------------------------------- the table + arm */
-export function buildLunar() {
+export function buildLoonar() {
   const M = mats();
-  const { LEN, W, PAD_W, FLOOR, CAP } = LUNAR;
+  const { LEN, W, PAD_W, FLOOR, CAP } = LOONAR;
   const table = new THREE.Group();
   const deckLen = LEN - 2 * CAP;
   // the deck: a white slab under the pad, a grey-lavender band under its edge
@@ -140,7 +140,7 @@ export function buildLunar() {
 
   /* ---- the arm: pillar, head, and the source carriage under the table (they travel together) */
   const arm = new THREE.Group();
-  const D = LUNAR.ARM_D, px = -W / 2 - 13, headY = LUNAR.HEAD_UNDER;
+  const D = LOONAR.ARM_D, px = -W / 2 - 13, headY = LOONAR.HEAD_UNDER;
   // the source carriage: a white box under the deck, on the near side, its emblem outward
   arm.add(mesh(rbox(46, 50, D + 2, 8), M.white, 10, FLOOR + 6 + 26, 0));
   arm.add(mesh(rbox(44, 3, D, 1.2), M.band, 10, FLOOR + 6 + 52, 0));
