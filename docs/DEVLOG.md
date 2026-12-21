@@ -8,7 +8,16 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
-### MRI mode — PR #99
+### Tutorials: the contrast and barium panels open by themselves — [#100](https://github.com/mrtethlab/RadSim/pull/100)
+- **The steps inside a panel open it**, and load the subject it needs, when the steps that do so were skipped. Before, the highlight sat on the left edge of the window with nothing under it: 7 of 13 contrast steps and 5 of 8 barium steps.
+- The step that teaches opening the panel starts with it shut, also when it is reached with Back.
+- If the subject cannot be loaded, the contrast step says why the tab is locked (it was watching the wrong flag), and later steps say the control is not on screen.
+- **On a phone, the CONTRAST chip in CT and the BARIUM chip in Fluoroscopy were behind the exposure buttons**, so neither panel could be opened, and an open one ran behind the buttons. Both are now placed from the dock's real height.
+- **A side panel shuts when the room changes**, as its study already ended there. Left open in X-ray, the barium panel was hidden in CT but still counted: it took the CONTRAST tab off a phone's screen and pushed it aside on a computer.
+- On a phone, a step inside an open panel scrolls to its control. The scroll was measured from the top of the screen, not of the panel. On a computer, a block part-way under its panel's header is scrolled clear of it.
+- **Checked:** both tutorials stepped through forwards and back with every goal skipped, at 1440x900 and 375x812; the panel goals met through the controls on a phone; a failed load, an exit during a load, and Next pressed as a load starts; the other tutorials stepped through at both sizes, and every MRI goal met again (the scrolling is shared). `npm test`: 416 passing (one new, proved on five breakages).
+
+### MRI mode — [#99](https://github.com/mrtethlab/RadSim/pull/99)
 - **The exam, step by step** (`src/mri.js`): request, screening, preparation, position, landmark, scan, debrief, through zones II to IV. Four exams (brain, lumbar spine, right knee, liver) at 1.5 or 3 T, with an angiogram and gadolinium on the brain. No animations yet.
 - **The console** (`src/mriDesk.js`, `src/mriViewer.js`): stacks planned on three localizer views, parameter cards, refusals with one-click fixes, SAR, stimulation and sound limits, k-space filling as it measures, images with reference lines, ADC, MIP and MPR.
 - **Scan time** plays out for real, at 2×, 5× or 10×, or skips to the images. The three liver phases chain from one injection.
