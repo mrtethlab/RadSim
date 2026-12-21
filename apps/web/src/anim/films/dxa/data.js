@@ -67,15 +67,10 @@ export function mapCanvas(s, map, colour) {
 }
 /* Draw a map canvas at (x, y), cell 8-bit pixels per scan pixel; part = [c0, r0, c1, r1] in the
    canvas's own (mirrored, superior-first) pixels draws only that rectangle, where it belongs. */
-export function blit(px, cv, x, y, cell, part = null, a = 1) {
+export function blit(px, cv, x, y, cell, part = null, a = 1, smooth = true) {
   const [c0, r0, c1, r1] = part || [0, 0, cv.width, cv.height];
   if (c1 <= c0 || r1 <= r0) return;
-  const g = px.g;
-  g.imageSmoothingEnabled = false;
-  g.globalAlpha = a * px.alpha;
-  g.drawImage(cv, c0, r0, c1 - c0, r1 - r0, Math.round(x + c0 * cell), Math.round(y + r0 * cell),
-    Math.round((c1 - c0) * cell), Math.round((r1 - r0) * cell));
-  g.globalAlpha = 1;
+  px.picture(cv, x + c0 * cell, y + r0 * cell, (c1 - c0) * cell, (r1 - r0) * cell, { crop: [c0, r0, c1 - c0, r1 - r0], a, smooth });
 }
 // a map's values at two percentiles (a display window)
 export function rangeOf(a, p0 = 0.02, p1 = 0.998) {

@@ -102,7 +102,7 @@ export function results(api, S) {
     if (SP) {
       // the image with its regions
       const cv = mapCanvas(SP, 'bmd', bmdCol), ih = 230, cell = ih / SP.nz, iw = SP.nx * cell, ix = 18, iy = 40;
-      g.imageSmoothingEnabled = false; g.drawImage(cv, ix, iy, iw, ih);
+      g.imageSmoothingEnabled = true; g.drawImage(cv, ix, iy, iw, ih);
       g.strokeStyle = '#ffd400'; g.lineWidth = 1.5;
       for (const r of SP.rois) g.strokeRect(ix + (SP.nx - 1 - r.x1) * cell, iy + (SP.nz - r.b) * cell, (r.x1 - r.x0 + 1) * cell, (r.b - r.a) * cell);
       // BMD against age, the WHO bands behind (as dxaReport.js draws it)
@@ -232,8 +232,7 @@ export function results(api, S) {
         const gx = 10, gy = Math.round((px.H - nr * cell) / 2);
         const cv = mapCanvas(SP, 'bmd', bmdCol);
         const cc0 = SP.nx - 1 - r.x1, rr0 = SP.nz - r.b;
-        px.g.imageSmoothingEnabled = false;
-        px.g.drawImage(cv, cc0, rr0, ncol, nr, gx, gy, ncol * cell, nr * cell);
+        px.picture(cv, gx, gy, ncol * cell, nr * cell, { crop: [cc0, rr0, ncol, nr], smooth: false });   // each scan pixel a cell: it is the pixels that are counted
         px.frame(gx - 1, gy - 1, ncol * cell + 2, nr * cell + 2, 'yellow');
         api.keepOut([gx - 2, gy - 2, ncol * cell + 4, nr * cell + 4]);
         // the sweep adding them up, row by row from the inferior edge

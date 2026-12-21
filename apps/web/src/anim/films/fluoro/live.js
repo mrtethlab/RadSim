@@ -229,15 +229,8 @@ export async function loadLive() {
   // turn it about its centre as the console's image controls do
   function blit(px, lum, n, x, y, scale = 1, { a = 1, rot = 0, flipH = false, tint = null } = {}) {
     toOff(lum, n, { tint });
-    const g = px.g, s = n * scale;
-    g.save();
-    g.globalAlpha = a * px.alpha;
-    g.imageSmoothingEnabled = false;
-    g.translate(Math.round(x + s / 2), Math.round(y + s / 2));
-    if (rot) g.rotate(rot);
-    if (flipH) g.scale(-1, 1);
-    g.drawImage(off, -s / 2, -s / 2, s, s);
-    g.restore();
+    const s = n * scale;
+    px.picture(off, Math.round(x), Math.round(y), s, s, { a, rot, flipH });
   }
   // a screen's canvas (the monitor cart's): black, the image square in its middle
   function toScreen(screen, lum, n, { label = null } = {}) {
@@ -245,7 +238,7 @@ export async function loadLive() {
     g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
     if (lum) {
       toOff(lum, n, { bg: [0, 0, 0] });
-      g.imageSmoothingEnabled = false;
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       const s = Math.min(cv.width, cv.height) * 0.92;
       g.drawImage(off, (cv.width - s) / 2, (cv.height - s) / 2, s, s);
     }

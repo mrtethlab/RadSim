@@ -48,46 +48,4 @@ export function hires(api) {
   return { panel, image };
 }
 
-/* A float picture (n x m) as a canvas through a window lo..hi (gamma: <1 lifts the darks), cached on
-   the canvas given. rgb(v) may colour it ([r, g, b] 0..255 from v 0..1). */
-export function greyCanvas(vals, w, h, { lo = 0, hi = 1, gamma = 1, rgb = null, cv = null } = {}) {
-  cv = cv || document.createElement('canvas');
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const g = cv.getContext('2d'), id = g.createImageData(w, h), d = id.data, s = 1 / (hi - lo || 1);
-  for (let i = 0; i < w * h; i++) {
-    let v = Math.max(0, Math.min(1, (vals[i] - lo) * s));
-    if (gamma !== 1) v = v ** gamma;
-    if (rgb) { const c = rgb(v); d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; }
-    else d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.round(v * 255);
-    d[i * 4 + 3] = 255;
-  }
-  g.putImageData(id, 0, 0);
-  return cv;
-}
-// a level of a float array (for windowing): its q-th quantile from every 7th value
-export function quantile(vals, q) {
-  const s = []; for (let i = 0; i < vals.length; i += 7) s.push(vals[i]);
-  s.sort((a, b) => a - b); return s[Math.floor(q * (s.length - 1))];
-}
-
-/* n panels of aspect ar (h / w) laid out to be as large as fit: in a row on a wide screen, in a
-   column or a grid on a tall one. top / below: rows kept clear above and under (the caption's).
-   Returns their boxes, left to right then down, centred. */
-export function layout(px, n, { ar = 1, top = 12, below = 58, gap = 6, side = 8, max = 999, cols: force = null } = {}) {
-  let best = null;
-  for (let cols = 1; cols <= n; cols++) {
-    if (force && cols !== force) continue;
-    const rows = Math.ceil(n / cols);
-    const w = Math.min(max, (px.W - 2 * side - (cols - 1) * gap) / cols, ((px.H - top - below - (rows - 1) * gap) / rows) / ar);
-    if (!best || w > best.w) best = { cols, rows, w };
-  }
-  const { cols, rows } = best, w = Math.floor(best.w), h = Math.floor(w * ar);
-  const x0 = Math.round((px.W - (cols * w + (cols - 1) * gap)) / 2), y0 = Math.round(top + Math.max(0, (px.H - top - below - (rows * h + (rows - 1) * gap)) / 2));
-  return Array.from({ length: n }, (_, i) => {
-    const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols);
-    const off = Math.round(((cols - inRow) * (w + gap)) / 2);                      // a short last row, centred
-    return [x0 + off + c * (w + gap), y0 + r * (h + gap), w, h];
-  });
-}
-// a label centred over a box
-export function title(px, b, str, c = 'grey', a = 1) { px.text(str, b[0] + b[2] / 2, b[1] - 7, c, a, 1, 'center'); }
+export { greyCanvas, quantile, layout, title } from '../../kit/picture.js';

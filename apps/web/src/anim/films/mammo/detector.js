@@ -8,7 +8,7 @@ import { setOpacity } from '../../kit/stage.js';
 import { electron } from '../../kit/micro.js';
 import { FRONT, RECEPTOR_Y, H0 } from './rig.js';
 import { mkeV } from './phys.js';
-import { hud, grey, cycleAt, recentIdx } from './common.js';
+import { hud, grey, drawImg, cycleAt, recentIdx } from './common.js';
 
 export async function detectorChapter(api, S) {
   const { px, sfx, span, lerp, clamp01, rng } = api;
@@ -217,10 +217,7 @@ export async function detectorChapter(api, S) {
           const a = span(t, 0.5 + i * 1.2, 1.5 + i * 1.2);
           if (a <= 0) return;
           px.alpha = a;
-          for (let r = 0; r < P.s.n; r++) for (let c = 0; c < P.s.n; c++) {
-            const x0 = Math.floor(x + c * cell), y0 = Math.floor(y + r * cell);
-            px.rect(x0, y0, Math.max(1, Math.floor(x + (c + 1) * cell) - x0), Math.max(1, Math.floor(y + (r + 1) * cell) - y0), grey(P.s.a[r * P.s.n + c]));
-          }
+          drawImg(px, { w: P.s.n, h: P.s.n, a: P.s.a }, x, y, cell, undefined, { smooth: false });      // its pixels square: they are the point
           px.frame(x - 1, y - 1, size + 2, size + 2, 'dkgrey');
           px.text(Math.round(P.p * 1000) + ' µm', x + size / 2, y + size + 6, i < 2 ? 'yellow' : 'orange', 1, 1, 'center');
           px.alpha = 1;

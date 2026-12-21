@@ -104,7 +104,8 @@ export function noiseField(n, seed = 7) {
 }
 
 // ---------------------------------------------------------------- drawing greys on the 8-bit layer
-/* A grey image drawn through an offscreen canvas, one cell per value, scaled with no smoothing.
+/* A grey image drawn through an offscreen canvas, one cell per value, at the screen's resolution
+   (smooth: false keeps its cells square).
    grey(i) -> 0..1, or a Float32Array with lo/hi. Also tinted (rgb(i) -> [r,g,b]). */
 const offs = new Map();
 function off(w, h) {
@@ -113,7 +114,7 @@ function off(w, h) {
   if (!o) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; o = { cv, g: cv.getContext('2d'), id: null }; o.id = o.g.createImageData(w, h); offs.set(k, o); }
   return o;
 }
-export function drawGrey(px, w, h, x, y, scale, value, { a = 1, rgb = null, clip = null, smooth = false, scaleXY = null } = {}) {
+export function drawGrey(px, w, h, x, y, scale, value, { a = 1, rgb = null, clip = null, smooth = true, scaleXY = null } = {}) {
   const o = off(w, h), d = o.id.data;
   for (let i = 0, n = w * h; i < n; i++) {
     let r, g, b;
@@ -122,14 +123,8 @@ export function drawGrey(px, w, h, x, y, scale, value, { a = 1, rgb = null, clip
     d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
   }
   o.g.putImageData(o.id, 0, 0);
-  const G = px.g;
-  G.save();
-  G.imageSmoothingEnabled = smooth;                       // (smooth: an area-averaged shrink)
-  G.globalAlpha = a * px.alpha;
-  if (clip) { G.beginPath(); G.rect(...clip); G.clip(); }
   const [sx, sy] = scaleXY || [scale, scale];
-  G.drawImage(o.cv, Math.round(x), Math.round(y), Math.round(w * sx), Math.round(h * sy));
-  G.restore();
+  px.picture(o.cv, Math.round(x), Math.round(y), w * sx, h * sy, { a, clip, smooth });
 }
 // HU through a window (level, width) to grey; below black, above white
 export const win = (hu, L, W) => (hu - (L - W / 2)) / W;

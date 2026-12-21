@@ -173,10 +173,7 @@ export async function loadSurgImages({ regions = null, crops = null } = {}) {
   // x, y the top left (8-bit pixels), size its width; a: opacity
   function blit(px, lum, n, x, y, size, { a = 1 } = {}) {
     toOff(lum, n, [4, 6, 9]);
-    const g = px.g;
-    g.save(); g.globalAlpha = a * px.alpha; g.imageSmoothingEnabled = false;
-    g.drawImage(off, Math.round(x), Math.round(y), Math.round(size), Math.round(size));
-    g.restore();
+    px.picture(off, Math.round(x), Math.round(y), Math.round(size), Math.round(size), { a });
   }
   // where a point of the patient's frame shows on a frame blitted at x, y, size (8-bit pixels)
   const onBlit = (name, orbital, tilt, p, x, y, size) => {

@@ -1,7 +1,9 @@
 /* THE 8-BIT LAYER. Small things — atoms, electrons, photons, light, a detector's pixels, the numbers
    a pixel becomes — are drawn here, on a low-resolution canvas the browser scales up with no
    smoothing, over the 3D view (or alone, for the scenes that are all small things). Coordinates are
-   in its own pixels: H rows always, W columns to fill the frame's width. */
+   in its own pixels: H rows always, W columns to fill the frame's width.
+   A clinical picture is the exception (a radiograph, a slice, a sonogram): picture() draws it at the
+   screen's own resolution on a canvas under this one, with the marks and arrows still on top. */
 
 // one palette for every film (a warm NES/PICO-8 cast), by name
 export const PAL = {
@@ -52,11 +54,12 @@ const FONT = {
   'y': '000101011001110', 'µ': '000101101111100', '=': '000111000111000', '>': '100010001010100',
   '<': '001010100010001', '(': '010100100100010', ')': '010001001001010', '°': '010101010000000',
   '#': '101111101111101', '^': '010101000000000', ',': '000000000010100', "'": '010010000000000',
-  '*': '101010111010101', '[': '110100100100110', ']': '011001001001011',
+  '*': '101010111010101', '?': '111001010000010', '[': '110100100100110', ']': '011001001001011',
 };
 
 export class PixelLayer {
-  constructor(canvas, rows = 200) {
+  constructor(canvas, rows = 200, under = null) {
+    this.under = under; this.ug = under?.getContext('2d') || null; this.dirty = false;
     this.cv = canvas;
     this.g = canvas.getContext('2d');
     this.H = rows;
@@ -67,8 +70,44 @@ export class PixelLayer {
     this.W = Math.max(1, Math.round(this.H * cssW / Math.max(1, cssH)));
     this.cv.width = this.W; this.cv.height = this.H;
     this.g.imageSmoothingEnabled = false;
+    if (this.under) {
+      const k = Math.min(2, globalThis.devicePixelRatio || 1);
+      this.under.width = Math.max(1, Math.round(cssW * k)); this.under.height = Math.max(1, Math.round(cssH * k));
+      this.k = this.under.height / this.H;
+    }
   }
-  clear() { this.g.clearRect(0, 0, this.W, this.H); }
+  clear() {
+    this.g.clearRect(0, 0, this.W, this.H);
+    if (this.dirty) { this.ug.clearRect(0, 0, this.under.width, this.under.height); this.dirty = false; }
+  }
+  /* A picture at the screen's resolution: src (a canvas or image) into the box (x, y, w, h) of 8-bit
+     pixels; crop [sx, sy, sw, sh] of it; smooth: false keeps its pixels square (where the pixels are
+     the point); clip: a box to show it through; rot (radians) and flipH turn it about its middle.
+     What this layer already shows in the box moves down under the picture first, so the order things
+     are drawn in still decides what covers what. */
+  picture(src, x, y, w, h, { crop = null, a = 1, smooth = true, clip = null, rot = 0, flipH = false } = {}) {
+    if (!(w > 0 && h > 0) || a <= 0) return;
+    const [sx, sy, sw, sh] = crop || [0, 0, src.width, src.height], g = this.g;
+    if (!(sw > 0 && sh > 0)) return;
+    const put = (c) => {
+      c.globalAlpha = a * this.alpha; c.imageSmoothingEnabled = smooth && c !== g; c.imageSmoothingQuality = 'high';
+      c.translate(x + w / 2, y + h / 2); if (rot) c.rotate(rot); if (flipH) c.scale(-1, 1);
+      c.drawImage(src, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+    };
+    if (!this.ug) { g.save(); if (clip) { g.beginPath(); g.rect(...clip); g.clip(); } put(g); g.restore(); return; }
+    // the box it can touch, in whole 8-bit pixels (turned: its bounding box), within the clip and the frame
+    const cs = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot)), bw = w * cs + h * sn, bh = w * sn + h * cs, cl = clip || [0, 0, this.W, this.H];
+    const x0 = Math.max(0, Math.floor(Math.max(cl[0], x + w / 2 - bw / 2))), y0 = Math.max(0, Math.floor(Math.max(cl[1], y + h / 2 - bh / 2)));
+    const x1 = Math.min(this.W, Math.ceil(Math.min(cl[0] + cl[2], x + w / 2 + bw / 2))), y1 = Math.min(this.H, Math.ceil(Math.min(cl[1] + cl[3], y + h / 2 + bh / 2)));
+    if (x1 <= x0 || y1 <= y0) return;
+    const u = this.ug, kx = this.under.width / this.W, ky = this.under.height / this.H;
+    this.dirty = true;
+    u.save(); u.setTransform(kx, 0, 0, ky, 0, 0);
+    u.imageSmoothingEnabled = false; u.drawImage(this.cv, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    g.clearRect(x0, y0, x1 - x0, y1 - y0);
+    u.beginPath(); u.rect(...cl); u.clip();
+    put(u); u.restore();
+  }
   fillAll(color) { this.g.fillStyle = PAL[color] || color; this.g.fillRect(0, 0, this.W, this.H); }
   col(c) { return PAL[c] || c; }
   px(x, y, c, a = 1) {

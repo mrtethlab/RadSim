@@ -2,6 +2,7 @@
    time, and stays right however long a step is held past its end (the player holds a step until
    the viewer moves on): streams loop, event fields iterate only their recent events. */
 import { drawParticles } from '../../kit/flux.js';
+import { painter } from '../../kit/picture.js';
 
 // a small panel of readouts top right: [label, value, color]
 export function hud(api, rows, { w = 50, x = null, y = 4 } = {}) {
@@ -40,26 +41,13 @@ export function recentIdx(N, rate, win, fi = -1) {
 // a grey from 0..1
 export const grey = (v) => { const g = Math.round(Math.max(0, Math.min(1, v)) * 255); return `rgb(${g},${g},${g})`; };
 
-/* Draw an image (w, h, a: 0..1) into the 8-bit layer, cell pixels per image pixel, through a
-   grey-mapping function; flip mirrors it left-right. Only whole screen pixels are filled, so
-   fractional cells leave no seams. */
-export function drawImg(px, img, x, y, cell, map = (v) => v, { flip = false, a = 1, clip = null } = {}) {
-  const g = px.g;
-  g.globalAlpha = a * px.alpha;
-  for (let r = 0; r < img.h; r++) {
-    const y0 = Math.floor(y + r * cell), y1 = Math.floor(y + (r + 1) * cell);
-    if (y1 <= y0 || y1 < 0 || y0 > px.H) continue;
-    for (let c = 0; c < img.w; c++) {
-      const x0 = Math.floor(x + c * cell), x1 = Math.floor(x + (c + 1) * cell);
-      if (x1 <= x0 || x1 < 0 || x0 > px.W) continue;
-      if (clip && (x0 < clip[0] || x1 > clip[0] + clip[2] || y0 < clip[1] || y1 > clip[1] + clip[3])) continue;
-      const v = map(img.a[r * img.w + (flip ? img.w - 1 - c : c)]);
-      const q = Math.round(Math.max(0, Math.min(1, v)) * 255);
-      g.fillStyle = `rgb(${q},${q},${q})`;
-      g.fillRect(x0, y0, x1 - x0, y1 - y0);
-    }
-  }
-  g.globalAlpha = 1;
+/* Draw an image (w, h, a: 0..1), cell 8-bit pixels per image pixel, through a grey-mapping function;
+   flip mirrors it left-right. Shown at the screen's resolution, from img.full (the same picture with
+   all its pixels) where it has one; smooth: false keeps its pixels square. */
+const paint = painter();
+export function drawImg(px, img, x, y, cell, map = (v) => v, { flip = false, a = 1, clip = null, smooth = true } = {}) {
+  const s = img.full || img, { w, h } = s;
+  px.picture(paint(w, h, (i) => Math.max(0, Math.min(1, map(s.a[i])))), x, y, img.w * cell, img.h * cell, { a, clip, flipH: flip, smooth });
 }
 /* An image resampled down to a box (area-averaged), once: for drawing a 470-wide mammogram into a
    130-pixel slot without aliasing. */

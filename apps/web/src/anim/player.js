@@ -107,6 +107,7 @@ function buildDom() {
   root.setAttribute('aria-label', 'Process animation');
   const stage = el('div', 'anim-stage', root);
   const c3 = el('canvas', 'anim-3d', stage);
+  const cu = el('canvas', 'anim-under', stage);
   const cp = el('canvas', 'anim-px', stage);
   const fade = el('div', 'anim-fade', stage);
   const load = el('div', 'anim-load', stage, '<span>Loading</span>');
@@ -131,7 +132,7 @@ function buildDom() {
   const speed = el('button', 'anim-speed', right, '1&times;'); speed.title = 'Speed';
   const mute = el('button', '', right, '&#128264;'); mute.title = 'Sound on / off';
   const stepName = el('div', 'anim-stepname', root);
-  return { root, stage, c3, cp, fade, load, cap, scale, title, chaps, close, prev, play, auto, next, steps, speed, mute, stepName };
+  return { root, stage, c3, cu, cp, fade, load, cap, scale, title, chaps, close, prev, play, auto, next, steps, speed, mute, stepName };
 }
 
 export async function openAnimation(mode) {
@@ -149,7 +150,7 @@ export async function openAnimation(mode) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0c0f);
   const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 6000);
-  const px = new PixelLayer(dom.cp, 200);
+  const px = new PixelLayer(dom.cp, 200, dom.cu);
   // the mosaic: the 3D view drawn at a fraction of its resolution and scaled up with no
   // smoothing, the hand-over between the scales
   const mosaicRT = new THREE.WebGLRenderTarget(16, 16, { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
@@ -293,7 +294,10 @@ function jumpStep(d) {
 }
 function jumpTo(i) { if (!P?.flat[i]) return; P.pending = i; sfx.stopAll(); }
 // (development only: a step at a time into it, for checking a film's frames)
-if (import.meta.env.DEV) window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; };
+if (import.meta.env.DEV) {
+  window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; };
+  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); } };          // a frame now, whatever the tab's own rate
+}
 
 function paintChapters() {
   const d = P.dom;

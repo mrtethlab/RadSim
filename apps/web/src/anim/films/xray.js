@@ -1,6 +1,6 @@
 /* THE X-RAY FILM: the whole of projection radiography, from the filament to the displayed image.
-   Four chapters (films/xray/*.js): making the x-rays, the beam in the patient, the detector, the
-   image. Its sets: the x-ray room (room.js, the app's own), the tube's insides (xray/tube.js),
+   Six chapters (films/xray/*.js): making the x-rays, the beam in the patient, the detector, the
+   image, choosing the technique, the exams and what each shows. Its sets: the x-ray room (room.js, the app's own), the tube's insides (xray/tube.js),
    the patient sets and the detector (built by their chapters). One set shows at a time. */
 import * as THREE from 'three';
 import { buildRoom, buildTubeHead, ROOM_GAP, TABLE_FLOOR } from '../../room.js';
@@ -11,6 +11,9 @@ import { generation } from './xray/gen.js';
 import { patient } from './xray/patient.js';
 import { detector } from './xray/detector.js';
 import { imaging } from './xray/image.js';
+import { technique } from './xray/technique.js';
+import { exams } from './xray/exams.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   const { scene } = api;
@@ -44,6 +47,7 @@ export async function build(api) {
   sets.tube = T.g;
 
   const S = {
+    pics: await loadSheets('xray.json'),
     sets,
     room: { group: room, tubeHead: tube, hand, r },
     tube: T,
@@ -51,7 +55,7 @@ export async function build(api) {
     only(key) { for (const [k, g] of Object.entries(sets)) g.visible = k === key; },
   };
   const chapters = [generation(api, S)];
-  for (const ch of [patient, detector, imaging]) {
+  for (const ch of [patient, detector, imaging, technique, exams]) {
     const c = await ch(api, S);
     if (c) chapters.push(c);
   }

@@ -60,7 +60,7 @@ export function imaging(api, S) {
 
   // 8-bit fan sprites of the seat's frames (painted once, or line by line)
   const spr = {};
-  const sprite = (key, f, w, h) => (spr[key] ??= fanSprite(f, w, h));
+  const sprite = (key, f, w, h) => (spr[key] ??= fanSprite(f, w * 3, h * 3));         // three picture pixels to an 8-bit one
 
   // the plane's normal (camera side): from the patient's left, the image the right way round
   const rot = SEAT.rot * Math.PI / 180, nrm = [-Math.sin(rot), 0, Math.cos(rot)];
@@ -292,9 +292,9 @@ export function imaging(api, S) {
           const ph = ((t % per) + per) % per / per, up = ph * (f.nl + 6);
           // the previous frame stays until the sweep rewrites it
           const cv = s.paint(g, { upTo: f.nl, key: 'full' });
-          px.g.globalAlpha = 0.45; px.g.drawImage(cv, x, y0); px.g.globalAlpha = 1;
+          px.picture(cv, x, y0, sw, sh, { a: 0.45 });
           s.paint(g, { upTo: up });
-          px.g.drawImage(s.cv, x, y0);
+          px.picture(s.cv, x, y0, sw, sh);
           s.paint(g, { upTo: f.nl, key: 'full' });               // (back to the full frame for next time)
           // beside it: the time a line takes, a frame takes, and the frames a second
           const lineUs = 2 * d / C_SND, frameMs = lineUs * f.nl / 1000, fps = 1000 / frameMs;

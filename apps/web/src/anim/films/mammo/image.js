@@ -37,7 +37,7 @@ export async function imageChapter(api, S) {
   const hung = (img, side, hPx) => {
     if (!cache.has(img)) cache.set(img, new Map());
     const own = cache.get(img), key = side + hPx;
-    if (!own.has(key)) { const r = rot(img, side); own.set(key, shrink(r, Math.max(2, Math.round(hPx * r.w / r.h)), hPx)); }
+    if (!own.has(key)) { const r = rot(img, side); own.set(key, { ...shrink(r, Math.max(2, Math.round(hPx * r.w / r.h)), hPx), full: r }); }
     return own.get(key);
   };
   // the reader's grey: a gentle S on the console's display values (a reading LUT)
@@ -136,7 +136,8 @@ export async function imageChapter(api, S) {
         // the raw signal arrives row by row (the readout's order), then turns into the image
         const rows = Math.floor(span(t, 0.3, 4.5, api.ease.linear) * img.w);
         const k = span(t, 6.5, 10);
-        drawImg(px, { w: img.w, h: img.h, a: img.a.map((v, i) => ((img.w - 1 - (i % img.w)) < rows ? lerp(v, lut(img2.a[i]), k) : 0)) }, x, y, cell);
+        const F = img.full, G = img2.full, seen = rows / img.w * F.w;
+        drawImg(px, { w: img.w, h: img.h, full: { w: F.w, h: F.h, a: F.a.map((v, i) => ((F.w - 1 - (i % F.w)) < seen ? lerp(v, lut(G.a[i]), k) : 0)) } }, x, y, cell);
         // the curve: raw -> log, inverted, windowed
         const gx = Math.round(px.W * 0.62), gw = px.W - gx - 8, gy = 24, gh = 90;
         px.rect(gx, gy, gw, gh, 'ink', 0.85); px.frame(gx, gy, gw, gh, 'dkgrey');

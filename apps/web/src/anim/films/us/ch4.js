@@ -5,6 +5,7 @@
    behind fluid, reverberation between parallel reflectors, the mirror image behind the diaphragm.
    The 8-bit scanner here marches the same way the app's does (bmode.js): reflection at every
    impedance jump, attenuation both ways, speckle, TGC that assumes 0.5 dB/cm/MHz. */
+import { painter } from '../../kit/picture.js';
 import * as THREE from 'three';
 import { ACOUSTIC } from '../../../core/acoustics.js';
 import { makeField, drawField, panel, poly, arrow, span2, faceStrip, pulseP, TIS } from './wave.js';
@@ -27,6 +28,7 @@ export function artefacts(api, S) {
      scanner makes of it, line by line, on the same scale. objs: [{ c: [x, y] (fraction of the
      half's width, cm deep), r (cm), id }] in a background tissue id. 8 cm deep. */
   const MATTIS = { 11: 'liver', 10: 'soft', 6: 'fluid', 5: 'fluid', 22: 'bone', 18: 'bone', 0: 'air', 1: 'air', 47: 'air' };
+  const FINE = 3, paint = painter();                 // image lines to an 8-bit pixel
   function miniScene(objs, bg = 11, freq = 3.5) {
     const cache = new Map();
     const geo = () => {
@@ -60,9 +62,9 @@ export function artefacts(api, S) {
     const fields = new Map();
     return {
       geo,
-      draw(t, { per = 6, hold = 0.6, showBeam = true, tint = null } = {}) {
+      draw(t, { per = 6, hold = 0.6, showBeam = true } = {}) {
         const g = geo(), key = g.half + ':' + px.H;
-        if (!cache.has(key)) { const cols = []; for (let x = g.x0; x <= g.x1; x++) cols.push(column(g, x)); cache.set(key, cols); }
+        if (!cache.has(key)) { const cols = []; for (let x = g.x0; x <= g.x1; x += 1 / FINE) cols.push(column(g, x)); cache.set(key, cols); }
         const cols = cache.get(key);
         if (!fields.has(key)) fields.set(key, field4.filter((q) => q.x >= g.x0 && q.x <= g.x1 && q.y > g.top).map((q) => ({ ...q, m: MATTIS[matAt(g, q.x, q.y)] || 'soft' })));
         drawField(px, fields.get(key), [], t, { pal: TIS });
@@ -77,16 +79,8 @@ export function artefacts(api, S) {
         // (after the first sweep the last frame stays, each sweep rewriting it)
         const ph = ((t % per) + per) % per / (per - hold), xb = g.x0 + Math.min(1, ph) * (g.x1 - g.x0), built = t >= per ? g.x1 : xb;
         px.rect(g.ix - 2, g.top - 2, g.x1 - g.x0 + 4, g.bot - g.top + 4, 'black');
-        for (let i = 0; i < cols.length; i++) {
-          const x = g.x0 + i;
-          if (x > built) break;
-          const c = cols[i];
-          for (let y = g.top; y < g.bot; y++) {
-            const k = Math.min(159, Math.floor((y - g.top) / g.cmPx / 0.05));
-            const v = c[k];
-            if (v > 10) px.rect(g.ix + i, y, 1, 1, tint ? tint(i, k, v) : `rgb(${v},${v},${v})`);
-          }
-        }
+        const n = Math.max(0, Math.min(cols.length, Math.floor((built - g.x0) * FINE) + 1));
+        if (n) px.picture(paint(n, 160, (i) => cols[i % n][Math.floor(i / n)] / 255), g.ix, g.top, n / FINE, g.bot - g.top);
         px.frame(g.ix - 2, g.top - 2, g.x1 - g.x0 + 4, g.bot - g.top + 4, 'dkgrey');
         if (showBeam && ph < 1) {
           px.rect(xb - 1, g.top, 3, g.bot - g.top, 'cyan', 0.18);
