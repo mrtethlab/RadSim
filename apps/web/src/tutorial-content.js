@@ -1853,7 +1853,7 @@ export const MRI_STEPS = [
   {
     sel: ['#mrBody .grp:has(.mrtable)', '#mrBody .grp:has([data-act=set])', '.bay'],
     title: 'The laser on the mark',
-    text: 'Hold <b>In</b> and watch the red line travel up the body. It speeds up the longer you hold. '
+    text: 'Hold <b>In</b> and watch the red line come down over the head. The table speeds up the longer you hold. '
       + 'The readout says how far it is from the mark and which way, and the 1 mm keys finish the job. '
       + '<b>Set</b> tells the scanner that this is the place. If you set it too soon, Clear and go again.',
     before: mrDo('set'),
@@ -1979,7 +1979,7 @@ export const MRI_STEPS = [
     text: 'Start it and give it a few seconds at normal speed. This sequence reads many lines of k-space '
       + 'after each pulse, which is why it knocks so fast. The <b>middle</b> of k-space carries the '
       + 'contrast and the <b>edges</b> carry the fine detail. All the slices are measured together, a '
-      + 'line at a time, so if the patient moves, every slice is spoiled.',
+      + 'few lines at a time, so if the patient moves, every slice is spoiled.',
     before: mrOpen('t2', 't2', 'console', true),
     goal: { label: 'Run the T2, or skip to its images', done: () => mrDone('t2') },
   },
@@ -2051,8 +2051,8 @@ export const MRI_STEPS = [
   {
     sel: '#mrEnd',
     title: 'End the exam',
-    text: 'The table comes out, the coil comes off, and the patient gets their patch and their pockets '
-      + 'back. The review lists each measurement, how far its slices were off the right plane, how much '
+    text: 'The table comes out, the coil comes off, a fresh patch goes on and the locker is emptied. '
+      + 'The review lists each measurement, how far its slices were off the right plane, how much '
       + 'of the brain they covered, and anything to note from screening and set-up.',
     before: mrDo('end'),
     goal: { label: 'End the exam and read the review', done: () => MX().over },
