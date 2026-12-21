@@ -130,6 +130,29 @@ export function plasmaGd(tMin, doseMmolKg = GD.dose) {
   return doseMmolKg * (3.99 * Math.exp(-0.144 * tMin) + 4.78 * Math.exp(-0.0111 * tMin));
 }
 
+/* THE FIRST PASS. Weinmann's curve is the level once the bolus has mixed; before that the arteries
+   carry it undiluted, then the organs fed straight from them, then the portal vein and the liver.
+   gdAt(t, dose) gives, t seconds after the injection starts, the plasma level each tissue sees. */
+const FIRST = { at: 17, rise: 5.2, peak: 6.5 };
+function arterialGd(t, dose) {
+  const u = (t - FIRST.at) / FIRST.rise; if (u <= 0) return 0;
+  const bolus = FIRST.peak * dose / 0.1 * (u * Math.exp(1 - u)) ** 1.6, mixed = plasmaGd(t / 60, dose) * (1 - Math.exp(-u / 1.8));
+  return bolus + mixed;
+}
+const LAG = { kidcortex: 4, spleen: 6, pancreas: 8, gutwall: 10, mucosa: 10, gland: 8, heart: 5, kidmedulla: 34, liver: 34, muscle: 40,
+  redmarrow: 14, fat: 40, marrow: 40, skin: 40, dura: 12, pituitary: 8, gm: 4, wm: 5, venous: 26, sinus: 9, smallves: 14, soft: 30 };
+export function gdAt(t, dose = GD.dose) {
+  if (!(t > 0)) return () => 0;
+  return (name, tis) => {
+    if (!tis.gd) return 0;
+    const lag = tis.kind === 'artery' ? 0 : LAG[name] ?? 25; let s = 0;
+    // each tissue sees the arterial curve late and smeared by the vessels on the way to it
+    const w = 2 + lag * 0.45, n = 7;
+    for (let i = 0; i < n; i++) s += arterialGd(t - lag + (i - (n - 1) / 2) * 2 * w / n, dose);
+    return s / n;
+  };
+}
+
 /* The water pool's relaxation at a field, with gadolinium at a plasma level cp (mM). */
 export function relaxation(tissue, b0, cp = 0) {
   const f = fieldIndex(b0), t = typeof tissue === 'string' ? TISSUES[tissue] : tissue;

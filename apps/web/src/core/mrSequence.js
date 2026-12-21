@@ -59,10 +59,12 @@ export function derive(p, b0 = 3) {
     if (p.ti) {
       // an inversion's wait is filled with the other slices: a block of inversions, then a block
       // of readouts, as many slices as fit in TI, and as many such pairs as fit in TR
-      const fit = Math.max(1, Math.floor(p.ti / (o.tSlice + T_INV)));
-      o.maxSlices = fit * Math.max(1, Math.floor(p.tr / (2 * p.ti + o.etd)));
+      const one = o.tSlice + T_INV, need = Math.ceil(p.slices / conc), fit = Math.max(1, Math.floor(p.ti / one));
+      const block = (n) => p.ti + n * one;
+      o.maxSlices = fit * Math.floor(p.tr / block(fit)) || Math.max(1, Math.floor((p.tr - p.ti) / one));
+      o.trIR = need <= fit ? block(need) : block(fit) * Math.ceil(need / fit);
     } else o.maxSlices = Math.max(p.type === 'haste' ? 999 : 1, Math.floor(p.tr / o.tSlice));
-    o.trMin = p.ti ? 2 * p.ti + o.etd : o.tSlice * Math.ceil(p.slices / conc);
+    o.trMin = p.ti ? o.trIR : o.tSlice * Math.ceil(p.slices / conc);
     ta = p.type === 'haste' ? p.tr * p.slices * nex : p.tr * (o.shots * nex + o.dummies) * conc;
   } else if (p.type === 'se') {
     o.teMin = read + T_REF + T_EXC / 2 + T_CRUSH + 2 * T_RAMP;
@@ -71,7 +73,8 @@ export function derive(p, b0 = 3) {
     o.trMin = o.tSlice * Math.ceil(p.slices / conc); o.etl = 1;
     ta = p.tr * (lines * nex + 2) * conc;
   } else if (p.type === 'gre') {
-    o.teMin = 0.9 + read / 2 + T_RAMP; o.etl = 1;
+    // a wide bandwidth's echo is read off centre, with a short pulse: how in and opposed phase fit
+    o.teMin = p.bw > 600 ? 0.55 + read * 0.25 + T_RAMP : 0.9 + read / 2 + T_RAMP; o.etl = 1;
     o.tSlice = 1.0 + p.te + read / 2 + T_SPOIL + fatT + sats;
     o.maxSlices = Math.max(1, Math.floor(p.tr / o.tSlice));
     o.trMin = o.tSlice * Math.ceil(p.slices / conc);
@@ -82,11 +85,11 @@ export function derive(p, b0 = 3) {
     ta = p.slices * (p.tr * lines * nex + 60);
   } else if (p.type === 'mprage') {
     // one inversion a line: the whole partition direction is read behind each inversion
-    o.esp = p.te * 2 + 1.2 + read * 0.15; o.etl = parts; o.etd = parts * o.esp; o.teMin = 0.9 + read / 2 + T_RAMP;
+    o.esp = p.te * 2 + 1.2 + read * 0.15; o.etl = parts; o.etd = parts * o.esp; o.teMin = 0.8 + read * 0.36 + T_RAMP;
     o.trMin = p.ti + o.etd / 2 + 20; o.maxSlices = 999; o.tiMin = o.etd / 2 + 15;
     ta = p.tr * (lines * nex + 1);
   } else if (p.type === 'vibe' || p.type === 'tof') {
-    o.teMin = 0.7 + read / 2 + T_RAMP; o.trMin = p.te + read / 2 + 1.1; o.etl = 1; o.maxSlices = 999;
+    o.teMin = 0.65 + read * 0.25 + T_RAMP; o.trMin = p.te + read / 2 + 1.1; o.etl = 1; o.maxSlices = 999;
     const groups = p.type === 'vibe' && fatT ? 1 + T_FATSAT / (p.tr * 40) : 1;       // one fat pulse to 40 lines
     ta = p.tr * lines * parts * nex * groups * (p.nslabs || 1);
   } else if (p.type === 'epi') {
@@ -132,8 +135,52 @@ export function sarOf(p, b0, region = 'head', weightKg = 75, d = derive(p, b0)) 
    threshold 20 (1 + 0.36/t) T/s, t in ms. 80 % is the normal mode's ceiling. */
 export function pnsPercent(p, d) {
   const G = p.bw * p.base / (42.577e6 * p.fov / 1000);                                 // T/m the readout needs
-  const swing = p.type === 'epi' || p.type === 'trufi' ? 2 * G : G, t = p.type === 'epi' ? 0.24 : p.type === 'trufi' ? 0.45 : 0.5;
+  const swing = p.type === 'epi' || p.type === 'trufi' ? 2 * G : G, t = p.type === 'epi' ? 0.3 : p.type === 'trufi' ? 0.45 : 0.5;
   return Math.min(140, 100 * (swing * 0.25 / (t / 1000)) / (20 * (1 + 0.36 / t)));
+}
+
+/* WHAT THE CONSOLE REFUSES, and what it offers instead. A scanner will not start a protocol its
+   hardware or the safety limits cannot run: it opens a list of the changes that would make it fit.
+   Returns [{ id, block, title, text, fixes: [{ label, set }] }]; block: it cannot be measured as is. */
+export function conflicts(p, b0, region = 'head', weightKg = 75, { hold = 22 } = {}) {
+  const d = derive(p, b0), out = [], r5 = (v) => Math.ceil(v / 10) * 10, need = Math.ceil(p.slices / d.conc);
+  const same = (t) => { const e = derive({ ...p, ...t }, b0); return Math.ceil((t.slices ?? p.slices) / (t.conc ?? d.conc)) <= e.maxSlices; };
+  const te = Math.ceil(d.teMin * 100) / 100;
+  if (d.teMin && p.te < d.teMin - 0.005) out.push({ id: 'te', block: true, title: 'TE too short', text: `Shortest TE at ${p.bw} Hz/Px is ${te.toFixed(2)} ms`,
+    fixes: [{ label: `TE ${te.toFixed(2)} ms`, set: { te } }, ...(p.type !== 'epi' ? [{ label: `Bandwidth ${Math.min(2000, p.bw * 2)} Hz/Px`, set: { bw: Math.min(2000, p.bw * 2) } }] : [])] });
+  if (d.tiMin && p.ti < d.tiMin) out.push({ id: 'ti', block: true, title: 'TI too short', text: `The partitions read behind each inversion need ${r5(d.tiMin)} ms`,
+    fixes: [{ label: `TI ${r5(d.tiMin)} ms`, set: { ti: r5(d.tiMin) } }] });
+  if (d.d3 || p.type === 'trufi') {
+    if (d.trMin && p.tr < d.trMin - 0.01) { const tr = d.trMin > 50 ? r5(d.trMin) : Math.ceil(d.trMin * 100) / 100;
+      out.push({ id: 'tr', block: true, title: 'TR too short', text: `Shortest TR for this readout is ${tr} ms`, fixes: [{ label: `TR ${tr} ms`, set: { tr } }] }); }
+  } else if (!p.sequential && need > d.maxSlices) {
+    const fixes = [], tr = r5(d.trMin);
+    if (same({ tr })) fixes.push({ label: `TR ${tr} ms`, set: { tr } });
+    if (p.type !== 'epi') for (let c = d.conc + 1; c <= 8; c++) if (same({ conc: c })) { fixes.push({ label: `Concatenations ${c}`, set: { conc: c } }); break; }
+    fixes.push({ label: `Slices ${d.maxSlices * d.conc}`, set: { slices: d.maxSlices * d.conc } });
+    out.push({ id: 'slices', block: true, title: 'Slices do not fit in TR', text: `TR ${p.tr} ms has room for ${d.maxSlices * d.conc} of ${p.slices} slices`, fixes });
+  }
+  if (d.pns > 100) out.push({ id: 'pns', block: true, title: 'Stimulation limit', text: `Predicted ${Math.round(d.pns)} % of the nerve stimulation threshold`,
+    fixes: [{ label: `Bandwidth ${Math.floor(p.bw * 95 / d.pns / 10) * 10} Hz/Px`, set: { bw: Math.floor(p.bw * 95 / d.pns / 10) * 10 } }] });
+  const s = sarOf(p, b0, region, weightKg, d);
+  if (s.mode === 'over' || (s.mode === 'first' && !p.firstLevel)) {
+    const lim = s.mode === 'over' ? s.limit.first : s.limit.normal, k = lim / s.sar, fixes = [];
+    if (SPIN_ECHO.has(p.type) && p.refFa) { let f = p.refFa; while (f > 60 && sarOf({ ...p, refFa: f }, b0, region, weightKg).sar > lim) f -= 5; if (f > 60) fixes.push({ label: `Flip angle ${f}°`, set: { refFa: f } }); }
+    else if (p.fa > 10) fixes.push({ label: `Flip angle ${Math.floor(p.fa * Math.sqrt(k))}°`, set: { fa: Math.floor(p.fa * Math.sqrt(k)) } });
+    fixes.push({ label: `TR ${r5(p.tr / k)} ms`, set: { tr: r5(p.tr / k) } });
+    if (s.mode === 'first') fixes.push({ label: 'First level mode', set: { firstLevel: 1 } });
+    out.push({ id: 'sar', block: true, title: 'SAR limit', text: `Predicted ${s.sar.toFixed(1)} W/kg, ${s.limit.what.toLowerCase()} limit ${lim.toFixed(1)} W/kg`, fixes });
+  }
+  if (p.resp === 'hold') {
+    const per = d.taMs / 1000 / d.conc / (p.holds || 1);
+    if (per > hold) { const fixes = [];
+      if ((p.pat || 1) < 3 && !['epi'].includes(p.type)) fixes.push({ label: `PAT ${(p.pat || 1) + 1}`, set: { pat: (p.pat || 1) + 1 } });
+      if (!d.d3 && p.type !== 'haste' && p.type !== 'trufi') fixes.push({ label: `Concatenations ${d.conc + 1}`, set: { conc: d.conc + 1 } });
+      if (p.type === 'haste' || p.type === 'trufi') fixes.push({ label: `Breath-holds ${(p.holds || 1) + 1}`, set: { holds: (p.holds || 1) + 1 } });
+      fixes.push({ label: `Phase resolution ${Math.round((p.phRes - 0.1) * 100)} %`, set: { phRes: +(p.phRes - 0.1).toFixed(2) } });
+      out.push({ id: 'hold', block: false, title: 'Long breath-hold', text: `${Math.round(per)} s in one breath`, fixes }); }
+  }
+  return out;
 }
 
 /* The echo each line of k-space is read at, for a fast spin echo: kn runs -1..1 across k-space.
@@ -231,7 +278,7 @@ export function flowOf(p, d, t, t1, mzStill) {
      fat[code]             the fat pool's, before any suppression
      dw[b][code * K + k]   for a diffusion scan, water at each b-value
      r2p[code]             how fast it dephases beyond T2, 1/ms (for a spin echo EPI's blur)
-   cp: gadolinium in the plasma, mM. */
+   cp: gadolinium in the plasma, mM, or a function (tissue name, tissue) giving the level each sees. */
 export function signalTable(p, b0, codes, { cp = 0, d = derive(p, b0) } = {}) {
   const K = p.type === 'tse' || p.type === 'haste' ? T2_NODES.length : 1, n = codes.length, f = fieldIndex(b0);
   const water = new Float32Array(n * K), fat = new Float32Array(n), art = new Float32Array(n);
@@ -245,7 +292,7 @@ export function signalTable(p, b0, codes, { cp = 0, d = derive(p, b0) } = {}) {
   const one = {};
   const unit = (name) => {
     if (one[name]) return one[name];
-    const t = TISSUES[name], r = relaxation(t, b0, cp), fl = flowOf(p, d, t, r.t1, mzOf(p, d, r.t1));
+    const t = TISSUES[name], r = relaxation(t, b0, typeof cp === 'function' ? cp(name, t) : cp), fl = flowOf(p, d, t, r.t1, mzOf(p, d, r.t1));
     const amp = t.pd * (1 - t.ff) * Math.abs(fl.mz) * fl.keep, w = new Float32Array(K);
     if (K > 1) { const nw = nodeWeights(r.t2, te); for (let k = 0; k < K; k++) w[k] = amp * nw[k]; }
     else if (p.type === 'trufi') w[0] = t.pd * (1 - t.ff) * bssfp(p, r.t1, r.t2);
