@@ -6,9 +6,30 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-21
+
+### MRI mode — PR #99
+- **The exam, step by step** (`src/mri.js`): request, screening, preparation, position, landmark, scan, debrief, through zones II to IV. Four exams (brain, lumbar spine, right knee, liver) at 1.5 or 3 T, with an angiogram and gadolinium on the brain. No animations or tutorial yet.
+- **The console** (`src/mriDesk.js`, `src/mriViewer.js`): stacks planned on three localizer views, parameter cards, refusals with one-click fixes, SAR, stimulation and sound limits, k-space filling as it measures, images with reference lines, ADC, MIP and MPR.
+- **Scan time** plays out for real, at 2×, 5× or 10×, or skips to the images. The three liver phases chain from one injection.
+- **Physics** (`src/core/mr*.js`): each tissue has its proton density, T1, T2, T2\*, fat fraction, diffusion and gadolinium uptake at both fields, and every x-ray and CT material maps to one. A slice is sampled, taken through k-space with its coil, chemical shift, fold-over and noise, and transformed back.
+- **Sound** is worked out from each protocol's own gradient switches, heard from the control room, the room or the bore.
+- **Room and models**: a 3D scanner, its room and control room, a patient with coils and blanket (`src/mriModel.js`); MR head, knee and trunk models with the soft tissue CT doesn't show. Sources and licences in `docs/mri.md`.
+- **Phone layout, all modes**: the row of controls in the dock no longer drops out when the page's state changes (`src/mobile.js`).
+- Found while checking, and fixed:
+  - Fat was not nulled on STIR at 1.5 T; its T1 and the TI now agree at both fields.
+  - A refused landmark left the table buttons off.
+  - The last patient's image stayed on the next patient's console.
+  - The MRI view tabs showed in other modes.
+- Checked:
+  - `npm test` (413), with eight bugs put back one at a time and caught.
+  - Every exam run through in the browser: the brain with all its options, the knee and the liver at 3 T, the spine at both fields.
+  - Wrong coil, wrong way round, landmark 90 mm off, a held patient, alarm ball, stop, quench, refused parameters.
+  - The phone layout, and the other modes opened afterwards.
+
 ## 2026-12-20
 
-### CT axial (wide-cone) scanning, dragging the field or the anatomy, the angled detector — PR pending
+### CT axial (wide-cone) scanning, dragging the field or the anatomy, the angled detector — PR #98
 - **CT: Helical or Axial.**
   - Each scan group has a Scan Type. Axial is a wide-cone axial: one rotation with the table still, covering up to 160 mm. Beam collimation is the smallest of 40 / 80 / 120 / 160 mm that covers the range (256 × 0.625 mm rows at 160), and the range can't be dragged or typed past 160 mm. Pitch and table speed read n/a, exposure time is one rotation, CTDIvol is at pitch 1, DLP = CTDIvol × collimation (`core/ctAxial.js`, `core/ctDose.js` `axialDose`).
   - The scout planner has a Scan type (Helical | Axial), settable while scouting. Axial pins the scouts to S80–I80 about the landmark. Each scout is a single 0.5 s exposure through the 16 cm cone, and the table never moves through scouting and scanning. Every group is axial inside that 16 cm. Helical gets its own scout range back.
@@ -36,7 +57,7 @@ handoff document and is not committed.)
   - The wall bucky photographed at 45°, the seated at 30°.
   - A whole axial study (zero, scouts, scan) with the table reading 0.0 throughout, and the lasers photographed.
 
-### Protocol manual, example-protocoling notice, generic brand names — PR pending
+### Protocol manual, example-protocoling notice, generic brand names — PR #97
 - **Protocol Trainer:**
   - Opening the trainer shows a notice: every MRT program and healthcare institution has its own protocols, and the trainer's routines are one example department's, for practice. The student dismisses it with "I understand" (or Escape).
   - A **Protocol manual** button in the bar opens the whole set the trainer marks against (`trainer/hospitalProtocols.js`): each exam's routines by indication, their views in order with where each is taken (seated at the flat bucky, wall stand, table, free detector; posture; horizontal beam), paediatric ages, alternatives ("SI or IS axial") and shared views. It can be searched by exam, indication or view, keeps the search between openings, and repeats the example-protocoling note at its head.
