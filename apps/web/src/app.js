@@ -47,6 +47,7 @@ import { initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from '
 import { initMammo, mammoApplyMode, mammoSyncScene, mammoImageToBay } from './mammo.js';
 import { initUS, usApplyMode, usSyncScene, usImageToBay, usPointer } from './ultrasound.js';
 import { initIV, ivApplyMode, ivSyncScene, ivPointer, ivWheel } from './iv.js';
+import { initMRI, mriApplyMode, mriSyncScene } from './mri.js';
 import { buildRoom, buildTubeHead, ROOM_GAP, TABLE_FLOOR, WALL_FLOOR, SEATED_FLOOR } from './room.js';
 import { initDXA, dxaApplyMode, dxaSyncScene, dxaImageToBay, dxaReportToBay, dxaMirror } from './dxa.js';
 import { initDxaExam, dxaExamMode } from './dxaExam.js';
@@ -294,6 +295,8 @@ function initScene(){
   canvas.addEventListener('pointercancel',e=>{ if(S.mode==='iv') ivPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas);
     endTouch(e); if(!touches.size) drag=false;});
   three.resetOrbitTarget=()=>{ tx=0; ty=6; tz=0; };
+  three.getOrbit=()=>({ az, el, rad, t:[tx,ty,tz] });
+  three.setOrbit=(o)=>{ az=o.az; el=o.el; rad=o.rad; [tx,ty,tz]=o.t; };
   // observability: set the orbit from the console (headless checks of the room)
   window.__orbit=(a,e,r,t)=>{ if(a!=null) az=a; if(e!=null) el=e; if(r!=null) rad=r; if(t){ [tx,ty,tz]=t; } };
   canvas.addEventListener('contextmenu',e=>{ if(S.mode==='iv') e.preventDefault(); });   // right-drag sets the needle's angle
@@ -2236,6 +2239,7 @@ function syncScene(){
   usSyncScene();                                // ultrasound puts a probe on the skin
   dxaSyncScene();                               // DXA shows its own scanning arm, not the x-ray head
   ivSyncScene();                                // the IV room: an arm board, no x-ray equipment
+  mriSyncScene();                               // the magnet room: its own scanner and patient, nothing of the x-ray room
   sideMarkerSync();                             // the lead R/L tile on the receptor (x-ray only)
   bendVoxelMesh();                              // the mesh bends with the joints (x-ray)
   palpationSync();                              // palpated landmarks stay on the patient's skin
@@ -5030,6 +5034,7 @@ window.addEventListener('load',()=>{
            mammoMode: (on) => mammoApplyMode(on),
            usMode: (on) => usApplyMode(on),
            ivMode: (on) => ivApplyMode(on),
+           mriMode: (on) => mriApplyMode(on),
            dxaMode: (on) => { dxaApplyMode(on); dxaExamMode(on); } });
   // The tutorials drive the real UI, so they need the mode switch and the live state.
   window.__radsimState = S;
@@ -5105,6 +5110,7 @@ window.addEventListener('load',()=>{
       const cc=$('angCC'); if(cc) cc.value=S.angCC;
       const tz=$('tubeZ'); if(tz) tz.value=S.tubeZ;
       updateGeomReadouts(); syncScene(); buckyFollow(); } });
+  initMRI({ S, three });
   initIV({ THREE, S, three, $, setSubject: (s) => setSubject(s), syncScene,
            phantomPose: () => ({ center: [S.objOff.x, restHeight() + S.objOff.y, S.objOff.z],
                                  flip: voxelFlips(), rot: objMat() }) });

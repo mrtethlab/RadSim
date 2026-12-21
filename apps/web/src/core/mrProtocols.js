@@ -28,6 +28,7 @@ export const EXAMS = {
     landmark: { name: 'Glabella, between the eyebrows', short: 'Glabella', o: [0, 15, -8], body: 'glabella' },
     pose: [6, 5, 4], loc: { planes: ['sag', 'cor', 'ax'], c: [0, 15, 12] },
     extra: { angio: 'mra', contrast: 'post' },
+    plan: { sag: 'Along the midline on the transversal and the coronal, ear to ear.', ax: 'Square to the midline, level front to back under the corpus callosum. Vertex to foramen magnum.' },
     steps: [
       { id: 'loc', name: 'localizer', loc: 1, p: LOC(260) },
       { id: 't1mpr', name: 't1_mprage_sag_iso', at: ['sag', [0, 12, 4]], phase: 'r', want: 'T1, whole brain in 3D, reformatted in any plane',
@@ -45,8 +46,8 @@ export const EXAMS = {
       { id: 't2s', name: 't2_fl2d_tra_hemo', at: ['ax', [0, 14, 12]], phase: 'r', want: 'T2*: old blood, iron and calcium go black',
         p: { ...GRE, tr: 780, te: 20, fa: 20, base: 320, phRes: 0.8, phFov: 0.8125, fov: 220, thk: 4, gap: 0.2, slices: 30, bw: 200, pat: 2, flowComp: 1 },
         lo: { tr: 830, te: 25, bw: 90, base: 256, thk: 5, slices: 25 } },
-      { id: 'mra', opt: 'angio', name: 'tof_fl3d_tra', at: ['ax', [0, 12, -12]], phase: 'r', mip: 1, want: 'Time of flight: arteries bright without contrast',
-        p: { type: 'tof', tr: 21, te: 3.4, fa: 18, base: 320, phRes: 0.75, phFov: 0.8125, phOS: 0, fov: 200, thk: 0.7, gap: 0, slices: 112, sliceOS: 0.15, slicePF: 1, bw: 190, pat: 2, normalize: 1, fatsat: 'none', satSup: 1, flowComp: 1 },
+      { id: 'mra', opt: 'angio', name: 'tof_fl3d_tra', at: ['ax', [0, 12, -12]], phase: 'r', mip: 1, plan: 'The circle of Willis in the middle, the foramen magnum at the bottom.', want: 'Time of flight: arteries bright without contrast',
+        p: { type: 'tof', tr: 21, te: 3.4, fa: 18, base: 320, phRes: 0.75, phFov: 0.9, phOS: 0, fov: 200, thk: 0.7, gap: 0, slices: 112, sliceOS: 0.15, slicePF: 1, bw: 190, pat: 2, normalize: 1, fatsat: 'none', satSup: 1, flowComp: 1 },
         lo: { tr: 24, te: 6.8, fa: 25, bw: 100, base: 256, thk: 0.8, slices: 96 } },
       { id: 'post', opt: 'contrast', gd: 300, name: 't1_mprage_sag_iso_gd', at: ['sag', [0, 12, 4]], phase: 'r', copyOf: 't1mpr', want: 'T1 after gadolinium: vessels and whatever has lost the blood-brain barrier' },
     ],
@@ -62,6 +63,7 @@ export const EXAMS = {
     landmark: { name: 'Iliac crests, 3 cm above', short: 'L3', o: [0, 20, 6], body: 'l3' },
     pose: [2, 1.5, 3], loc: { planes: ['sag', 'cor', 'ax'], c: [0, 10, 0] },
     extra: {},
+    plan: { sag: 'Along the spine on the coronal, past the foramina on both sides. T12 to the sacrum.', ax: 'Along the discs on the sagittal, L3 to S1.' },
     steps: [
       { id: 'loc', name: 'localizer', loc: 1, p: LOC(420) },
       { id: 't2s', name: 't2_tse_sag', at: ['sag', [0, 8, 4]], phase: 'q', want: 'T2: the discs, the cord and cauda equina in bright CSF', sat: 'ant',
@@ -91,6 +93,7 @@ export const EXAMS = {
     landmark: { name: 'Lower pole of the patella', short: 'Patella, lower pole', o: [0, 0, 4], body: 'patella' },
     pose: [4, 9, 4], loc: { planes: ['sag', 'cor', 'ax'], c: [0, 0, 0] },
     extra: {},
+    plan: { sag: 'Square to the back of the condyles on the transversal, past both collaterals.', cor: 'Along the back of the condyles on the transversal, patella to the back of the joint.', ax: 'Along the joint line, from above the patella to the tibial tubercle.' },
     steps: [
       { id: 'loc', name: 'localizer', loc: 1, p: LOC(200) },
       { id: 'pds', name: 'pd_tse_fs_sag', at: ['sag', [3, 0, -2]], phase: 'q', want: 'Menisci and cruciates; fluid bright, marrow dark',
@@ -117,6 +120,7 @@ export const EXAMS = {
     landmark: { name: 'Xiphoid process', short: 'Xiphoid', o: [-20, -30, 122], body: 'xiphoid' },
     pose: [1, 1.5, 2], loc: { planes: ['cor', 'sag', 'ax'], c: [-20, -30, 122] },
     breath: 1, contrast: 1, extra: {},
+    plan: { cor: 'The whole liver front to back.', ax: 'The dome of the diaphragm to the lower tip of the liver.' },
     steps: [
       { id: 'loc', name: 'localizer_bh', loc: 1, p: { ...LOC(420), resp: 'hold' } },
       { id: 'hc', name: 't2_haste_cor_bh', at: ['cor', [-10, -20, 112]], phase: 'r', want: 'T2 in one shot a slice: the bile ducts, fluid, an overview',

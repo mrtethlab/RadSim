@@ -18,6 +18,7 @@ const PAGES = { bay: '.bay', setup: '.app > .col:not(#consoleCol)', console: '#c
 // The Setup page is the mode's own column where it has one: IV's setup and checklist, the
 // Trainer's chooser and verdicts (both replace the usual columns, as on desktop).
 const pageSel = (name) => {
+  if (document.body.classList.contains('mode-mri')) return { setup: '#mrCol', console: '#mrCon' }[name] || PAGES[name];
   if (name !== 'setup') return PAGES[name];
   if (document.body.classList.contains('mode-iv')) return '#ivCol';
   if (document.body.classList.contains('trainer')) return '#trainerCol';
@@ -72,7 +73,8 @@ function dockControls() {
     : document.body.classList.contains('mode-fluoro') ? 'fluoro'
     : document.body.classList.contains('mode-mammo') ? 'mammo'
     : document.body.classList.contains('mode-us') ? 'us'
-    : document.body.classList.contains('mode-dxa') ? 'dxa' : null;
+    : document.body.classList.contains('mode-dxa') ? 'dxa'
+    : document.body.classList.contains('mode-mri') ? 'mri' : null;
   if (mode === 'xray') {
     const b = q('#consoleCol .btns2');            // ROTOR + EXPOSE
     if (b) want.push(b);
@@ -88,6 +90,9 @@ function dockControls() {
   } else if (mode === 'us') {
     const b = q('#usScanRow');                    // freeze: the only button that must be
     if (b) want.push(b);                          // reachable while the other hand scans
+  } else if (mode === 'mri') {
+    const b = q('#mrCon .ctbtns');                // stop, start, end the exam
+    if (b) want.push(b);
   } else if (mode === 'dxa') {
     const b = q('#dxScanRow');                    // SCAN, and the progress under it
     if (b) want.push(b);
@@ -118,13 +123,15 @@ function sync() {
     || document.body.classList.contains('mode-mammo')
     || document.body.classList.contains('mode-us')
     || document.body.classList.contains('mode-dxa')
-    || document.body.classList.contains('mode-iv');
+    || document.body.classList.contains('mode-iv')
+    || document.body.classList.contains('mode-mri');
   // (at boot the home screen sits over the default x-ray room: both classes are on)
   const show = isMobile() && inMode && !document.body.classList.contains('mode-home');
   $('mtabs')?.classList.toggle('show', show);
   // (IV and the Trainer have no Console or Image page: from one of those, back to the room)
   const own = document.body.classList.contains('mode-iv') || document.body.classList.contains('trainer');
-  if (show) setPage(own && (active === 'console' || active === 'image') ? 'bay' : active);
+  const mr = document.body.classList.contains('mode-mri');              // (MRI's pictures are in the bay)
+  if (show) setPage((own && (active === 'console' || active === 'image')) || (mr && active === 'image') ? 'bay' : active);
   else document.querySelectorAll('.mpage-on').forEach((el) => el.classList.remove('mpage-on'));
   dockControls();
 }
