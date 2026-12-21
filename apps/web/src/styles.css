@@ -1511,6 +1511,8 @@ body.tut-on .tut{display:block}
 .tut-x{font-family:var(--seg); font-size:10px; letter-spacing:1.5px; color:#93a3b2;
   background:transparent; border:1px solid #39454f; border-radius:5px; padding:3px 9px; cursor:pointer}
 .tut-x:hover{color:#eaf3fa; border-color:#6b8aa4}
+.tut-fold{display:none; margin-left:auto; margin-right:8px}
+body.mobile .tut-fold{display:block}
 .tut-t{font-family:var(--disp); font-weight:700; font-size:20px; color:#eef3f8; line-height:1.2}
 .tut-p{color:#b6c4d1; font-size:13.5px; line-height:1.66; margin-top:8px}
 .tut-p b{color:#e6eef6}
@@ -1725,8 +1727,12 @@ body.mobile #protoPop .protowin, body.mobile .protowin{width:94vw; max-height:80
 
 /* ---- tutorial: the card docks to the bottom, full width ---- */
 body.mobile .tut-card{left:8px !important; right:8px !important; width:auto; max-width:none;
-  top:auto !important; bottom:calc(64px + env(safe-area-inset-bottom)) !important;
+  top:auto !important; bottom:var(--tut-floor, calc(64px + env(safe-area-inset-bottom))) !important;
   max-height:44vh; max-height:44dvh; overflow-y:auto}
+body.mobile .tut-card.small .tut-p{display:none}
+body.mobile .tut-card.up{top:8px !important; bottom:auto !important}
+/* room to scroll the last controls of a page clear of the card */
+body.mobile.tut-on .app > .col.mpage-on, body.mobile.tut-on .consec.mpage-on{padding-bottom:62vh}
 
 /* ---- mobile top bar: the centred mode pill collided with the view-options drop ---- */
 body.mobile .modebar{left:8px; transform:none; top:8px}

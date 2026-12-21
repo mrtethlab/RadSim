@@ -20,7 +20,7 @@ with its own noise, scatter and exposure index.
 | **Bone densitometry (DXA)** | Two-energy scans of the lumbar spine and hip, automatic L1–L4 and femoral regions, T/Z-scores and a report. |
 | **Model editor** | Paint voxel models slice by slice, or start from any patient, with a live 3D render; save and load them as files. |
 
-Each mode except MRI has a guided tutorial (▶ Tutorial on the home screen).
+Each of these has a guided tutorial (▶ Tutorial on the home screen).
 
 ## Run it locally
 

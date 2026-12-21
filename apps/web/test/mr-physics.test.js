@@ -26,7 +26,7 @@ test('every tissue the CT and x-ray models use is mapped to an MR tissue, and ev
 
 for (const b0 of FIELDS) {
   test(`brain contrast at ${b0} T: T1 white over grey over CSF, T2 the other way, FLAIR with the CSF gone`, () => {
-    const t1 = S(proto('brain', 't1_mprage_sag_iso', b0), b0), t2 = S(proto('brain', 't2_tse_tra_4mm', b0), b0), fl = S(proto('brain', 't2_tirm_tra_dark-fluid', b0), b0);
+    const t1 = S(proto('brain', 't1_mprage_sag_iso', b0), b0), t2 = S(proto('brain', 't2_tse_tra', b0), b0), fl = S(proto('brain', 't2_tirm_tra_dark-fluid', b0), b0);
     assert.ok(t1('wm') > 1.15 * t1('gm') && t1('gm') > 2 * t1('csf'), `T1 ${t1('wm')} ${t1('gm')} ${t1('csf')}`);
     assert.ok(t2('csf') > 1.5 * t2('gm') && t2('gm') > 1.1 * t2('wm'), `T2 ${t2('csf')} ${t2('gm')} ${t2('wm')}`);
     assert.ok(fl('csf') < 0.15 * fl('gm') && fl('gm') > fl('wm'), `FLAIR ${fl('csf')} ${fl('gm')} ${fl('wm')}`);
@@ -69,7 +69,7 @@ test('an inversion nulls what it is set to: fat near 190 and 250 ms, CSF near 2.
 });
 
 test('SNR: thinner slices and lower field cost it, averages earn the square root', () => {
-  const p = proto('brain', 't2_tse_tra_4mm'), f = (o, b = 3) => snrFactor({ ...p, ...o }, b), near = (a, b) => assert.ok(Math.abs(a / b - 1) < 0.02, `${a} ${b}`);
+  const p = proto('brain', 't2_tse_tra'), f = (o, b = 3) => snrFactor({ ...p, ...o }, b), near = (a, b) => assert.ok(Math.abs(a / b - 1) < 0.02, `${a} ${b}`);
   near(f({ thk: p.thk / 2 }) / f({}), 0.5); near(f({ nex: 4 * (p.nex || 1) }) / f({}), 2); near(f({}, 1.5) / f({}), 0.5); near(f({ bw: p.bw * 4 }) / f({}), 0.5);
 });
 

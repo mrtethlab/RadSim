@@ -18,7 +18,7 @@
 // ============================================================================
 
 import { XRAY_STEPS, CT_STEPS, EDITOR_STEPS, BARIUM_STEPS, CONTRAST_STEPS, FLUORO_STEPS,
-         MAMMO_STEPS, US_STEPS, DXA_STEPS } from './tutorial-content.js';
+         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END } from './tutorial-content.js';
 
 let ctx = null;
 let T = null;            // the running tutorial, or null
@@ -50,11 +50,14 @@ export function initTutorial(context) {
   $('tutNext').addEventListener('click', () => go(T ? T.i + 1 : 0));
   $('tutPrev').addEventListener('click', () => go(T ? T.i - 1 : 0));
   $('tutExit').addEventListener('click', endTutorial);
+  // (a popup's own Escape can have closed it before the listener below looks: ask first)
+  let popup = false;
+  addEventListener('keydown', () => { popup = !!T && !!openModal(); }, true);
   document.addEventListener('keydown', (e) => {
     if (!T) return;
     // Escape belongs to whatever popup is open — it is the cancel key on the value entry and
     // the protocol chooser. Stealing it would quit the entire tutorial from a routine cancel.
-    if (e.key === 'Escape') { if (!openModal()) endTutorial(); return; }
+    if (e.key === 'Escape') { if (!popup && !openModal()) endTutorial(); return; }
     // Arrows belong to whatever the learner is typing in or dragging. A slider takes arrow
     // keys to nudge its value; jumping to the next step instead would be maddening.
     const f = document.activeElement;
@@ -68,15 +71,22 @@ export function initTutorial(context) {
     const step = e.key === 'ArrowRight' ? 1 : -1;
     setTimeout(() => { if (T && !e.defaultPrevented) go(T.i + step); }, 0);
   });
-  addEventListener('resize', () => { if (T) paint(); });
+  addEventListener('resize', tick);
+  let due = 0;                             // the lit region follows a page scrolled under it
+  addEventListener('scroll', () => {
+    if (T && !due) due = requestAnimationFrame(() => { due = 0; if (T && !T.opening) paint(); });
+  }, { capture: true, passive: true });
 }
 
 const STEPS = { xray: XRAY_STEPS, ct: CT_STEPS, editor: EDITOR_STEPS, barium: BARIUM_STEPS,
                 contrast: CONTRAST_STEPS,
-                fluoro: FLUORO_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS };
+                fluoro: FLUORO_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS,
+                mri: MRI_STEPS };
 // A tutorial does not have to be a mode of its own: the barium walkthrough is a set of
 // steps that happens to run inside x-ray mode, because fluoroscopy IS x-ray with a clock;
 // the contrast walkthrough likewise runs inside CT.
+// what the closing card says, where there is more to say than that every control has been shown
+const END = { mri: MRI_END };
 const TUT_MODE = { barium: 'xray', contrast: 'ct' };
 
 export function startTutorial(mode) {
@@ -103,19 +113,25 @@ async function go(i) {
   if (!T) return;
   if (i < 0) return;
   if (i >= T.steps.length) { finish(); return; }
-  T.i = i; T.met = false; T.done = false;
+  T.i = i; T.met = false; T.done = false; T.opening = true;
   const s = T.steps[i];
   // Let the click that brought us here finish propagating first. The bay drop-downs close
   // themselves on any document click, so a `before` that opens one during the same dispatch
   // gets shut again the moment the event reaches the document.
   if (s.before) {
     await new Promise((r) => setTimeout(r, 0));
+    // most are done at once; one that has to run a scan first says that it is working
+    const slow = setTimeout(working, 250);
     try { await s.before(); } catch (err) { /* a setup step that cannot run is not fatal */ }
+    clearTimeout(slow);
+    if (!T || T.i !== i) return;     // (exited, or moved on, while it ran)
   }
   // A goal already satisfied when the step opens is not a goal — it would tick
   // green before the learner did anything. Steps that can start satisfied say so
   // with `armed`, which snapshots the starting value and asks for a change.
+  T.armVal = null;
   if (s.goal && s.goal.arm) { try { T.armVal = s.goal.arm(); } catch (err) { T.armVal = null; } }
+  T.opening = false;
   render();
   paint();
   scrollTargetIntoView(s);
@@ -125,17 +141,24 @@ async function go(i) {
   [260, 700].forEach((d) => setTimeout(() => { if (T && T.i === mine) paint(); }, d));
 }
 
+function working() {
+  $('tutCard').querySelectorAll('.tut-nav button').forEach((b) => { b.disabled = true; });
+  const n = $('tutNext2'); if (n) n.textContent = 'One moment';
+}
+
 function finish() {
   T.done = true;                     // stop the poll repainting the last step's ring over this
   const card = $('tutCard');
   card.innerHTML = '<div class="tut-hd"><span class="tut-n">DONE</span>'
     + '<button class="tut-x" id="tutExitEnd">Close</button></div>'
-    + '<div class="tut-t">That is the whole workflow</div>'
-    + '<div class="tut-p">You have been through every control this mode offers. Nothing is '
+    + '<div class="tut-t">' + (END[T.mode]?.title || 'That is the whole workflow') + '</div>'
+    + '<div class="tut-p">' + (END[T.mode]?.text || 'You have been through every control this mode offers. Nothing is '
     + 'locked off now — go back through it at your own pace, and change one thing at a time so '
-    + 'you can see what each control actually does to the image.</div>';
+    + 'you can see what each control actually does to the image.') + '</div>';
   $('tutExitEnd').addEventListener('click', endTutorial);
   hideMask();
+  card.classList.remove('small', 'up');
+  if (onPhone()) return;             // (docked already: centring it pushed half of it off the side)
   card.style.left = '50%'; card.style.top = '50%';
   card.style.transform = 'translate(-50%,-50%)';
 }
@@ -148,6 +171,9 @@ function finish() {
 function paint() {
   if (!T || T.done) return;
   const s = T.steps[T.i]; if (!s) return;
+  // A goal that moves the exam on (`leaves`) takes its own controls off the screen. The step is
+  // finished: nothing is lit any more, and the card stays where it is.
+  if (T.met && s.leaves) { hideMask(); clearPending(); return; }
   // A popup opened by this step takes over as the lit region: that is where the goal is met.
   const modal = openModal();
   const el = modal ? [modal] : target(s);
@@ -234,6 +260,7 @@ const MODALS = [
   ['#kpad.open', '.kpad-win'],
   ['#ctBtrk.show', null],
   ['#dxModal.show', '.dxm-card'],          // the DXA exam's intake form and its intro
+  ['#mrModal.show', '.mrd-card'],          // MRI: the alarm ball, the quench warning, the review
 ];
 
 function openModal() {
@@ -254,6 +281,7 @@ function openModal() {
 function placeCard(box) {
   const card = $('tutCard');
   card.style.transform = '';
+  if (onPhone()) { dockCard(card, box); return; }
   const W = innerWidth, H = innerHeight, M = 12, WIDE = 340, MIN = 250;
   card.style.width = WIDE + 'px';
   if (!box) {
@@ -284,6 +312,34 @@ function placeCard(box) {
   function px(n) { return Math.round(n) + 'px'; }
 }
 
+/* On a phone the card is docked: across the bottom, above the tab bar (and above the exposure dock
+   when the step uses it), or across the top when what is lit is down there and leaves the room. */
+const onPhone = () => document.body.classList.contains('mobile');
+function phoneFloor() {
+  const used = (target(T.steps[T.i]) || []).some((e) => $('mdock')?.contains(e));
+  const tops = [used && 'mdock', 'mtabs'].map((id) => id && $(id)?.getBoundingClientRect()).filter((r) => r && r.height).map((r) => r.top);
+  return Math.min(innerHeight, ...tops) - 8;
+}
+function dockCard(card, box) {
+  const floor = phoneFloor(), h = card.offsetHeight;
+  card.style.setProperty('--tut-floor', Math.round(innerHeight - floor) + 'px');
+  card.classList.toggle('up', !!box && box.t + box.h > floor - h && box.t > h + 16);
+}
+/* ...and the page under it is scrolled until the lit controls are clear of the card. */
+function clearOfCard(els) {
+  let p = els[0].parentElement;
+  while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+  if (!p) return;
+  let r = unionRect(els.filter((e) => p.contains(e)));
+  if (!r) return;
+  const pad = parseFloat(getComputedStyle(p).paddingTop) || 0, stuck = [...p.children].find((e) => e !== els[0] && getComputedStyle(e).position === 'sticky');
+  const free = phoneFloor() - $('tutCard').offsetHeight - 12, top = pad + (stuck?.offsetHeight || 0) + 12;
+  const all = r.height <= free - top;
+  if (!all) r = unionRect([els[0]]);      // more than fits: the first one named, at the top
+  const down = !all || r.top < top ? r.top - top : Math.min(r.top - top, Math.max(0, r.top + r.height - free));
+  if (Math.abs(down) > 1) p.scrollTop += down;
+}
+
 function scrollTargetIntoView(s) {
   const els = target(s);
   if (!els) return;
@@ -294,6 +350,7 @@ function scrollTargetIntoView(s) {
   const hadNoRect = !el.getBoundingClientRect().width;
   window.__mobilePageFor?.(el);
   if (hadNoRect) setTimeout(paint, 60);
+  if (onPhone()) { clearOfCard(els); paint(); return; }
   const r = el.getBoundingClientRect();
   // a column of a wide table (the scan groups' delay, kV, pitch) can sit off to the side
   // inside its own horizontal scroller, on screen vertically and still out of sight
@@ -330,7 +387,7 @@ function render() {
       + (s.goal ? s.goal.unless : 'Nothing to change here — read on when ready.') + '</span></div>';
   card.innerHTML =
     '<div class="tut-hd"><span class="tut-n">' + (T.i + 1) + ' / ' + T.steps.length + '</span>'
-    + '<button class="tut-x" id="tutExit2">Exit</button></div>'
+    + '<button class="tut-x tut-fold" id="tutFold">Hide text</button><button class="tut-x" id="tutExit2">Exit</button></div>'
     + '<div class="tut-t">' + s.title + '</div>'
     + '<div class="tut-p">' + s.text + '</div>'
     + goal
@@ -339,6 +396,9 @@ function render() {
     + '<button id="tutNext2" class="pri">' + (T.i === T.steps.length - 1 ? 'Finish' : 'Next') + '</button>'
     + '</div>';
   $('tutExit2').addEventListener('click', endTutorial);
+  // on a phone the text can be folded away, to use what is lit with more of it in sight
+  card.classList.remove('small');
+  $('tutFold').addEventListener('click', (e) => { e.target.textContent = card.classList.toggle('small') ? 'Show text' : 'Hide text'; paint(); });
   $('tutPrev2').addEventListener('click', () => go(T.i - 1));
   $('tutNext2').addEventListener('click', () => go(T.i + 1));
   card.style.display = 'block';
@@ -348,8 +408,10 @@ function render() {
    scan stored, a mode reached), and state here is mutated from a dozen places
    that do not all emit events. A 220 ms poll is cheap and never misses. */
 function tick() {
-  if (!T) return;
-  paint();
+  if (!T || T.opening) return;     // (a step still being set up is not judged by the last one's start values)
+  check(); paint();        // (the goal first: meeting it can take its own control off the screen)
+}
+function check() {
   const s = T.steps[T.i]; if (!s || !s.goal || T.met) return;
   // The lock can lift while the step is open — start the compute service and the injector
   // protocol becomes editable — so re-check and redraw the card if the answer changed.

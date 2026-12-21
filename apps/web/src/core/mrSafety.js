@@ -82,6 +82,9 @@ export function makePatient(seed, exam, { contrast = false, clear = false } = {}
   return { seed, sex, age, kg, cm: Math.round(h), id, name: `${pick(LAST).toUpperCase()}, ${pick(FIRST[sex])}`, tag: '(GENERATED NAME)',
     form: qs.map((q) => ({ id: q.id, q: q.q, yes: yes[q.id] || null })), pose: [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1] };
 }
+/* The tutorial's patient (a head exam): a welder with a nicotine patch, so the form has one yes that
+   needs x-rays and one that only has to come off, and a head that does not lie straight. */
+export const PRACTICE_SEED = 427;
 /* What an action does to a yes: { ok, stop, text } */
 export function resolve(item, act) {
   const y = item.yes; if (!y) return { ok: true, text: '' };

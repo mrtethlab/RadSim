@@ -23,12 +23,12 @@ test('scan times are what they are on a scanner', () => {
 });
 
 test('time: averages double it, turbo factor and PAT cut it, thickness costs nothing', () => {
-  const p = protocolOf('brain', EXAMS.brain.steps.find((s) => s.name === 't2_tse_tra_4mm'), 3), t = (o) => derive({ ...p, ...o }, 3).taMs;
+  const p = protocolOf('brain', EXAMS.brain.steps.find((s) => s.name === 't2_tse_tra'), 3), t = (o) => derive({ ...p, ...o }, 3).taMs;
   assert.ok(t({ nex: 2 }) > 1.8 * t({ nex: 1 }) && t({ pat: 1 }) > 1.4 * t({ pat: 2 }) && t({ etl: 7 }) > 1.7 * t({ etl: 14 })); assert.equal(t({ thk: 8 }), t({}));
 });
 
 test('the console refuses what the scanner cannot do', () => {
-  const p = protocolOf('brain', EXAMS.brain.steps.find((s) => s.name === 't2_tse_tra_4mm'), 3), ids = (o, b = 3) => conflicts({ ...p, ...o }, b, 'head', 75).map((c) => c.id);
+  const p = protocolOf('brain', EXAMS.brain.steps.find((s) => s.name === 't2_tse_tra'), 3), ids = (o, b = 3) => conflicts({ ...p, ...o }, b, 'head', 75).map((c) => c.id);
   assert.ok(ids({ te: 5 }).includes('te'), 'an echo before the first echo');
   assert.ok(ids({ te: 400 }).includes('te'), 'an echo after the last');
   assert.ok(ids({ tr: 1200 }).includes('slices')); assert.ok(ids({ slices: 80 }).includes('slices'));

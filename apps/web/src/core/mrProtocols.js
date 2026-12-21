@@ -34,7 +34,7 @@ export const EXAMS = {
       { id: 't1mpr', name: 't1_mprage_sag_iso', at: ['sag', [0, 12, 4]], phase: 'r', want: 'T1, whole brain in 3D, reformatted in any plane',
         p: { type: 'mprage', tr: 2300, te: 2.98, ti: 900, fa: 9, base: 256, phRes: 1, phFov: 1, phOS: 0, fov: 256, thk: 1, gap: 0, slices: 176, bw: 240, pat: 2, normalize: 1, fatsat: 'none' },
         lo: { tr: 2200, te: 3.7, ti: 900, fa: 8, bw: 170, base: 256, thk: 1 } },
-      { id: 't2', name: 't2_tse_tra_4mm', at: ['ax', [0, 14, 12]], phase: 'r', want: 'T2: fluid bright, white matter dark',
+      { id: 't2', name: 't2_tse_tra', at: ['ax', [0, 14, 12]], phase: 'r', want: 'T2: fluid bright, white matter dark',
         p: { ...TSE, tr: 6400, te: 100, etl: 14, base: 448, phRes: 0.8, phFov: 0.8125, fov: 220, thk: 4, gap: 0.2, slices: 30, bw: 220, pat: 2 },
         lo: { tr: 5600, te: 98, base: 384, bw: 150, thk: 5, slices: 25, refFa: 160 } },
       { id: 'flair', name: 't2_tirm_tra_dark-fluid', at: ['ax', [0, 14, 12]], phase: 'r', want: 'FLAIR: T2 with the CSF nulled, lesions beside it stand out',

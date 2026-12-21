@@ -4,7 +4,7 @@ One patient at a time, from the request to the last image: screening, preparatio
 landmark, console, debrief. Two scanners (1.5 T and 3 T) and four exams (brain, lumbar spine,
 right knee, liver), with a time-of-flight angiogram and gadolinium as options on the brain.
 
-Status: **shipped** without animations or a tutorial.
+Status: **shipped**, with a tutorial; no animations yet.
 
 ## 1. The exam
 
@@ -19,6 +19,12 @@ Status: **shipped** without animations or a tutorial.
 
 `NEED` in `src/mri.js` lists what is missing at each step, and the next button names it. A landmark
 more than 60 mm off is refused, since the part would be outside the even field.
+
+The **tutorial** (`MRI_STEPS` in `src/tutorial-content.js`) takes a plain brain exam through all of it in
+32 steps, always with the same patient (`PRACTICE_SEED`): a welder with a nicotine patch and a crooked
+head. Each step first calls `bring(part)` in `src/mriPractice.js`, which does whatever was skipped before
+it, the right way, and keeps whatever the learner did. So any step can be skipped, or gone back to, and
+the exam is always ready for the one showing.
 
 ## 2. The console
 

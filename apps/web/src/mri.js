@@ -24,6 +24,7 @@ import { buildMRRoom, MAG } from './mriModel.js';
 import { ask, load, stop as stopWorkers } from './mriEngine.js';
 import { forget, newSeries, project3d, reformat, want, wantAll, windowOf, paint } from './mriSeries.js';
 import { MRSound } from './mriAudio.js';
+import { makePractice } from './mriPractice.js';
 import { makeDesk } from './mriDesk.js';
 import { makeViewer } from './mriViewer.js';
 import { Sound } from './audio/sound.js';
@@ -64,7 +65,7 @@ const btn = (act, label, o = {}) => `<button type="button" class="mrb ${o.cls ||
 const grp = (t, inner, side = '') => `<div class="grp"><div class="lab">${t}${side ? `<em>${side}</em>` : ''}</div><div class="bod">${inner}</div></div>`;
 const seg = (act, list, cur, cls = '') => `<div class="mrseg ${cls}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const task = (act, t, done, o = {}) => `<button type="button" class="mrtask${done ? ' done' : ''}${o.hot ? ' hot' : ''}" data-act="${act}"${o.v != null ? ` data-v="${o.v}"` : ''}${o.dis ? ' disabled' : ''}><i></i><span>${t}${o.sub ? ` <small>${o.sub}</small>` : ''}</span></button>`;
-const next = (label, act = 'next') => { const n = need(); return `<button type="button" class="mrnext${n.length ? '' : ' go'}" data-act="${act}">${label}</button>`; };
+const next = (label, act = 'next') => { const n = need(); return `<button type="button" class="mrnext${n.length ? '' : ' go'}" data-act="${act}" data-at="${X.stage}">${label}</button>`; };
 const ICON = {
   brain: '<path d="M16 26c-6-2-8-8-6-13S18 4 25 5s12 6 11 13c0 4 3 5 2 7l-3 2c0 5-2 7-7 6v5H16z"/>', lspine: '<path d="M20 4h9v6h-9zM19 12h9v6h-9zM19 20h9v6h-9zM20 28h9v6h-9zM22 36h8l-2 6h-5z"/>',
   knee: '<path d="M17 3h13v13l3 5-3 5v15H18V26l-3-5 2-5zM13 18a4 5 0 0 0 0 7"/>', abdomen: '<path d="M8 15c9-6 23-6 31-2 1 7-5 10-13 11-6 1-9 9-15 8-4-4-5-12-3-17z"/>',
@@ -131,10 +132,13 @@ function column() {
 }
 function flash(list) { const n = $('mrToast'); n.innerHTML = list; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); clearTimeout(flash.t); flash.t = setTimeout(() => n.classList.remove('show'), 4200); }
 
+// (the tutorial can come back here from the console: another scanner or program starts the list again)
+function restep() { if (!X.steps.length) return; X.steps = []; X.cur = null; X.series = []; viewer.clear(); desk.clear(); }
+
 /* ---------------------------------------------------------------- the buttons */
 const DO = {
   exam(v) { if (v === X.exam) return; const o = { exam: v, b0: X.b0 }; X = fresh(o); reset3d(); load(E().model).catch(() => {}); },
-  b0(v) { X.b0 = +v; }, angio() { X.angio = !X.angio; }, gd() { X = Object.assign(fresh({ exam: X.exam, b0: X.b0, angio: X.angio, gd: !X.gd }), { ids: X.ids }); },
+  b0(v) { if (+v !== X.b0) restep(); X.b0 = +v; }, angio() { restep(); X.angio = !X.angio; }, gd() { X = Object.assign(fresh({ exam: X.exam, b0: X.b0, angio: X.angio, gd: !X.gd }), { ids: X.ids }); },
   newpt() { seed++; X = fresh({ exam: X.exam, b0: X.b0, angio: X.angio, gd: X.gd && X.exam === 'brain' }); reset3d(); go('request'); viewer.clear(); desk.clear(); },
   ids() { X.ids = !X.ids; }, q(v) { X.open = X.open === v ? null : v; },
   act(v) { const [id, a] = v.split(':'), r = resolve(X.pt.form.find((f) => f.id === id), a); X.res[id] = r; if (!r.ok) slip('Screening', `${X.pt.form.find((f) => f.id === id).q}: “${ACTIONS[a]}”. ${r.text}.`); else { X.open = null; if (r.noGd && X.gd) { X.gd = false; flash('No gadolinium for this patient'); } } },
@@ -171,7 +175,7 @@ function stageView() {
 function go(stage) {
   X.stage = stage; $('mrToast').classList.remove('show');
   if (stage === 'prep' || stage === 'position') X.doorGoal = 1;
-  if (stage === 'console') openConsole();
+  if (stage === 'console' && !X.steps.length) openConsole();
   setView(stage === 'console' ? 'console' : 'room'); stageView(); column(); hud(); mriSyncScene();
 }
 function setView(v) {
@@ -199,6 +203,7 @@ function openConsole() {
 }
 /* What a stack is meant to be, in the scanner's frame. */
 function wanted(s) { const w = s.def.at ? idealStack(X.exam, s.def) : null; if (!w) return null; const R = X.pose.R; return { orient: w.orient, c: toScanner(X.pose, w.c), r: unit(applyT(R, w.r)), q: unit(applyT(R, w.q)), n: unit(applyT(R, w.n)), cover: E().cover.map((p) => toScanner(X.pose, p)) }; }
+function align(s) { const w = wanted(s); if (w) { const { cover, ...g } = w; void cover; s.st = g; } }
 const satBand = () => { const c = toScanner(X.pose, [0, -75, 0]); return { c, n: applyT(X.pose.R, [0, 1, 0]), thk: 70 }; };
 
 /* ---------------------------------------------------------------- measuring */
@@ -231,6 +236,7 @@ function begin() {
   Promise.all(wants).then(() => { run.ready = true; }); ask({ kind: 'sound', p: s.p, b0: X.b0 }, { pr: 50 }).then((w) => { run.tone = w; if (run.phase === 'scan' && X.run === run) MRSound.scan(w); }).catch(() => {});
   column(); desk.refresh(); hud();
 }
+function skip() { const r = X?.run; if (!r || r.phase === 'recon') return; r.skip = true; X.alarmAt = null; r.alarmT = null; if (X.inj == null && r.s.injects) X.inj = r.s.injAt; MRSound.stop(); advance(r.T.total - r.t + 1); hud(); }
 function halt() { const r = X.run; if (!r) return; r.s.status = 'todo'; r.s.series.forEach(forget); r.s.series = []; X.run = null; MRSound.stop(); if (r.s.injects && X.inj == null) r.s.injects = false; column(); desk.refresh(); hud(); }
 /* The run's clock moved on by ms: into the next part, or to the end. */
 function advance(ms) {
@@ -300,7 +306,7 @@ function modal(k) {
   if (k === 'ball') h = '<div class="mrd-card"><h3 class="a">ALARM BALL</h3><p>The patient has squeezed the ball. The scan has stopped.</p><div class="mrpair"><button type="button" class="mrb go" data-m="talk">Speak on the intercom</button><button type="button" class="mrb red" data-m="out">Bring the table out</button></div></div>';
   if (k === 'talked') h = '<div class="mrd-card"><h3>INTERCOM</h3><p>“It got loud all of a sudden, I was not ready. I am all right to go on.”</p><div class="mrpair"><button type="button" class="mrb go" data-m="resume">Go on</button><button type="button" class="mrb red" data-m="out">Bring the table out</button></div></div>';
   if (k === 'quench') h = '<div class="mrd-card"><h3 class="r">QUENCH</h3><p>The helium boils off up the pipe and the field is gone in about half a minute. The magnet is out of use for days. For someone pinned to the magnet, or a fire that has to be fought in the room. Not for a patient who is unwell: they come out of the room first.</p><div class="mrpair"><button type="button" class="mrb go" data-m="close">Leave the field on</button><button type="button" class="mrb quench" data-m="quench">Quench</button></div></div>';
-  if (k === 'end') h = debrief(); m.innerHTML = h; m.classList.add('show');
+  if (k === 'end') h = debrief(); m.innerHTML = h; m.classList.add('show'); window.__mobilePageFor?.(m);       // (on a phone it is on the room's page)
 }
 function onModal(e) {
   if (e.target === $('mrModal') && e.target.querySelector('.wide')) return modal(null); const b = e.target.closest('[data-m]'); if (!b) return; const k = b.dataset.m;
@@ -371,19 +377,21 @@ export function initMRI(context) {
   ctx = context; $('mrCon').innerHTML = consoleHtml();
   viewer = makeViewer($('mrView'), () => ({ series: X ? X.series : [], patient: X ? X.pt : {}, exam: X?.exam }));
   desk = makeDesk($('mrDesk'), { cur: () => X?.cur || null, env: () => ({ b0: X.b0, region: E().region, kg: X.pt.kg, dir: X.pos.dir, coilName: COILS[X.pos.coil] || '—' }), series: () => (X ? X.series : []), busy: (s) => X.over || s.status !== 'todo', onChange: (s) => { s.touched = true; hud(); const t = fmtTA(derive(s.p, X.b0).taMs); if (t !== s.shown) { s.shown = t; column(); } }, satBand,
-    align: (s) => { const w = wanted(s); if (w) { const { cover, ...g } = w; void cover; s.st = g; } }, reset: (s) => { s.p = { ...s.p0 }; s.st = { ...s.st0 }; s.phase = s.phase0; s.sat = s.sat0; }, copyFrom: (s) => X.steps.filter((o) => o !== s && !o.def.loc) });
+    align, reset: (s) => { s.p = { ...s.p0 }; s.st = { ...s.st0 }; s.phase = s.phase0; s.sat = s.sat0; }, copyFrom: (s) => X.steps.filter((o) => o !== s && !o.def.loc) });
   $('mrCol').addEventListener('click', onClick); $('mrCol').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mrstep')) { e.preventDefault(); e.target.click(); } });
   const unjog = () => { if (X && X.tab.jog) { X.tab.jog = null; X.tab.v = 0; } };
   $('mrCol').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-jog]'); if (!b || b.disabled) return; const k = b.dataset.jog; if (k === 'in1' || k === 'out1') { X.tab.z = Math.max(20, Math.min(MAG.HOME, X.tab.z + (k === 'in1' ? -0.1 : 0.1))); frame.dirty = true; } else { X.tab.jog = k; X.tab.v = 0; } e.preventDefault(); });
   for (const k of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(k, unjog);
   $('mrTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && X && !b.disabled) { setView(b.dataset.v); if (b.dataset.v === 'room') lookAt(X.stage === 'console' ? [1.0, 0.34, 360, [0, -16, 70]] : ORBIT[X.stage] || null); } });
   $('mrModal').addEventListener('click', onModal); $('mrStart').addEventListener('click', begin); $('mrStop').addEventListener('click', () => { halt(); flash('Stopped: the measurement starts again from the beginning'); }); $('mrEnd').addEventListener('click', () => endExam());
-  $('mrSkip').addEventListener('click', () => { const r = X?.run; if (!r) return; r.skip = true; X.alarmAt = null; r.alarmT = null; if (X.inj == null && r.s.injects) X.inj = r.s.injAt; MRSound.stop(); advance(r.T.total - r.t + 1); hud(); });
+  $('mrSkip').addEventListener('click', skip);
   $('mrSpeed').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; X.speed = +b.dataset.v; $('mrSpeed').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
   $('mrListen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; X.listen = b.dataset.v; $('mrListen').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); listen(); });
   $('mrVol').addEventListener('input', (e) => MRSound.set({ vol: +e.target.value / 100, muted: false })); $('mrMute').addEventListener('click', (e) => { const m = !MRSound.get().muted; MRSound.set({ muted: m }); e.currentTarget.classList.toggle('off', m); });
   $('mrTabStop').addEventListener('click', () => { if (!X || X.stage !== 'console' || X.over) return; halt(); endExam('The table was brought out.'); }); $('mrQuench').addEventListener('click', () => { if (X && !X.over) modal('quench'); });
-  document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
+  document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (e.key === 'Escape' && $('mrModal').querySelector('.mrd-card [data-m=close]')) { modal(null); return; } if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
   new ResizeObserver(place).observe($('mrDesk')); window.addEventListener('resize', place);
-  if (typeof window !== 'undefined') window.radsimMR = { state: () => X, room: () => room, go, DO, begin, desk: () => desk, viewer: () => viewer, column, setView, wanted, apply };
+  const tutor = makePractice({ X: () => X, exam: () => E(), room: () => room, ready: buildRoom, go, begin, skip, halt, setView, align, act: (v) => DO.act(v), close: () => modal(null), wake: () => MRSound.enter(cold), redraw: () => { column(); desk.refresh(); hud(); mriSyncScene(); },
+    restart(s) { const o = { exam: 'brain', b0: X.b0, angio: X.angio }, own = seed; if (X.run) halt(); seed = s; X = fresh(o); seed = own; reset3d(); load(E().model).catch(() => {}); viewer.clear(); desk.clear(); go('request'); } });
+  if (typeof window !== 'undefined') window.radsimMR = { ...tutor, state: () => X, room: () => room, go, DO, begin, desk: () => desk, viewer: () => viewer, column, setView, wanted, apply };
 }

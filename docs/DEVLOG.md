@@ -9,12 +9,15 @@ handoff document and is not committed.)
 ## 2026-12-21
 
 ### MRI mode — PR #99
-- **The exam, step by step** (`src/mri.js`): request, screening, preparation, position, landmark, scan, debrief, through zones II to IV. Four exams (brain, lumbar spine, right knee, liver) at 1.5 or 3 T, with an angiogram and gadolinium on the brain. No animations or tutorial yet.
+- **The exam, step by step** (`src/mri.js`): request, screening, preparation, position, landmark, scan, debrief, through zones II to IV. Four exams (brain, lumbar spine, right knee, liver) at 1.5 or 3 T, with an angiogram and gadolinium on the brain. No animations yet.
 - **The console** (`src/mriDesk.js`, `src/mriViewer.js`): stacks planned on three localizer views, parameter cards, refusals with one-click fixes, SAR, stimulation and sound limits, k-space filling as it measures, images with reference lines, ADC, MIP and MPR.
 - **Scan time** plays out for real, at 2×, 5× or 10×, or skips to the images. The three liver phases chain from one injection.
 - **Physics** (`src/core/mr*.js`): each tissue has its proton density, T1, T2, T2\*, fat fraction, diffusion and gadolinium uptake at both fields, and every x-ray and CT material maps to one. A slice is sampled, taken through k-space with its coil, chemical shift, fold-over and noise, and transformed back.
 - **Sound** is worked out from each protocol's own gradient switches, heard from the control room, the room or the bore.
 - **Room and models**: a 3D scanner, its room and control room, a patient with coils and blanket (`src/mriModel.js`); MR head, knee and trunk models with the soft tissue CT doesn't show. Sources and licences in `docs/mri.md`.
+- **Tutorial**: 32 steps through a brain exam, from the magnet to the review, with the same patient every time. Any step can be skipped or gone back to: `src/mriPractice.js` does what was left out, the right way.
+- **Tutorials on a phone, all modes**: the page scrolls until the lit controls are clear of the card, the card stays clear of the exposure dock when a step uses it, and its text can be hidden. Before, about 30 steps had their controls under the card, and the closing card sat half off the screen.
+- **Tutorials, all modes**: Escape in a popup no longer ends the tutorial, and a step that takes a moment to open is no longer ticked off before the learner has done anything.
 - **Phone layout, all modes**: the row of controls in the dock no longer drops out when the page's state changes (`src/mobile.js`).
 - Found while checking, and fixed:
   - Fat was not nulled on STIR at 1.5 T; its T1 and the TI now agree at both fields.
@@ -22,10 +25,11 @@ handoff document and is not committed.)
   - The last patient's image stayed on the next patient's console.
   - The MRI view tabs showed in other modes.
 - Checked:
-  - `npm test` (413), with eight bugs put back one at a time and caught.
+  - `npm test` (415), with eight bugs put back one at a time and caught.
   - Every exam run through in the browser: the brain with all its options, the knee and the liver at 3 T, the spine at both fields.
   - Wrong coil, wrong way round, landmark 90 mm off, a held patient, alarm ball, stop, quench, refused parameters.
   - The phone layout, and the other modes opened afterwards.
+  - All 25 tutorial goals met through the controls, at desktop and phone size, then every step skipped, then steps gone back to, a scan running, the exam ended early and the magnet quenched. The other nine tutorials stepped through and compared with the live site.
 
 ## 2026-12-20
 
