@@ -373,7 +373,7 @@ const PREP = { type: 'gre', tr: 160, te: 5, fa: 20, base: 64, fov: 400, thk: 12,
 export function initMRI(context) {
   ctx = context; $('mrCon').innerHTML = consoleHtml();
   viewer = makeViewer($('mrView'), () => ({ series: X ? X.series : [], patient: X ? X.pt : {}, exam: X?.exam }));
-  desk = makeDesk($('mrDesk'), { cur: () => X?.cur || null, env: () => ({ b0: X.b0, region: E().region, kg: X.pt.kg, dir: X.pos.dir, coilName: COILS[X.pos.coil] || '—' }), series: () => (X ? X.series : []), busy: (s) => X.over || s.status !== 'todo', onChange: (s) => { s.touched = true; hud(); }, satBand,
+  desk = makeDesk($('mrDesk'), { cur: () => X?.cur || null, env: () => ({ b0: X.b0, region: E().region, kg: X.pt.kg, dir: X.pos.dir, coilName: COILS[X.pos.coil] || '—' }), series: () => (X ? X.series : []), busy: (s) => X.over || s.status !== 'todo', onChange: (s) => { s.touched = true; hud(); const t = fmtTA(derive(s.p, X.b0).taMs); if (t !== s.shown) { s.shown = t; column(); } }, satBand,
     align: (s) => { const w = wanted(s); if (w) { const { cover, ...g } = w; void cover; s.st = g; } }, reset: (s) => { s.p = { ...s.p0 }; s.st = { ...s.st0 }; s.phase = s.phase0; s.sat = s.sat0; }, copyFrom: (s) => X.steps.filter((o) => o !== s && !o.def.loc) });
   $('mrCol').addEventListener('click', onClick); $('mrCol').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mrstep')) { e.preventDefault(); e.target.click(); } });
   const unjog = () => { if (X && X.tab.jog) { X.tab.jog = null; X.tab.v = 0; } };

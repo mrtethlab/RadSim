@@ -53,6 +53,8 @@ export function derive(p, b0 = 3) {
     o.effEcho = Math.max(1, Math.min(o.etl, Math.round(p.te / o.esp)));
     o.teEff = o.effEcho * o.esp;
     o.etd = o.etl * o.esp;
+    // the centre of k-space can be the first echo at the earliest (a single shot has half of it to read first), the last at the latest
+    o.teMin = p.type === 'haste' ? Math.max(1, Math.round((pf - 0.5) * ny / pat)) * o.esp : o.esp; o.teMax = o.etl * o.esp;
     o.shots = Math.ceil(lines / o.etl);
     o.tSlice = T_EXC + o.etd + T_SPOIL + fatT + sats;
     o.dummies = p.type === 'haste' ? 0 : 1;
@@ -145,8 +147,10 @@ export function pnsPercent(p, d) {
 export function conflicts(p, b0, region = 'head', weightKg = 75, { hold = 22 } = {}) {
   const d = derive(p, b0), out = [], r5 = (v) => Math.ceil(v / 10) * 10, need = Math.ceil(p.slices / d.conc);
   const same = (t) => { const e = derive({ ...p, ...t }, b0); return Math.ceil((t.slices ?? p.slices) / (t.conc ?? d.conc)) <= e.maxSlices; };
-  const te = Math.ceil(d.teMin * 100) / 100;
-  if (d.teMin && p.te < d.teMin - 0.005) out.push({ id: 'te', block: true, title: 'TE too short', text: `Shortest TE at ${p.bw} Hz/Px is ${te.toFixed(2)} ms`,
+  const train = p.type === 'tse' || p.type === 'haste', te = train ? Math.ceil(d.teMin * 10) / 10 : Math.ceil(d.teMin * 100) / 100;       // (an echo train's TE is to the nearest echo)
+  if (train && p.te > d.teMax + d.esp / 2) { const n = Math.ceil(p.te / d.esp), long = Math.floor(d.teMax * 10) / 10;
+    out.push({ id: 'te', block: true, title: 'TE too long', text: `The train of ${d.etl} echoes ends at ${long} ms`, fixes: [{ label: `TE ${long} ms`, set: { te: long } }, ...(p.type === 'tse' && n <= 60 ? [{ label: `Turbo factor ${n}`, set: { etl: n } }] : [])] }); }
+  if (d.teMin && p.te < d.teMin - (train ? 0.45 * d.esp : 0.005)) out.push({ id: 'te', block: true, title: 'TE too short', text: `Shortest TE at ${p.bw} Hz/Px is ${te.toFixed(2)} ms`,
     fixes: [{ label: `TE ${te.toFixed(2)} ms`, set: { te } }, ...(p.type !== 'epi' ? [{ label: `Bandwidth ${Math.min(2000, p.bw * 2)} Hz/Px`, set: { bw: Math.min(2000, p.bw * 2) } }] : [])] });
   if (d.tiMin && p.ti < d.tiMin) out.push({ id: 'ti', block: true, title: 'TI too short', text: `The partitions read behind each inversion need ${r5(d.tiMin)} ms`,
     fixes: [{ label: `TI ${r5(d.tiMin)} ms`, set: { ti: r5(d.tiMin) } }] });

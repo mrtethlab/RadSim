@@ -8,6 +8,7 @@
    ============================================================================ */
 import { apply, toModel, sliceCentre, stack } from './core/mrGeom.js';
 import { derive, THREE_D, tissueSignal } from './core/mrSequence.js';
+import { gdAt } from './core/mrTissue.js';
 import { ask, drop } from './mriEngine.js';
 
 let nid = 0; const watch = new Set();
@@ -51,6 +52,8 @@ export function autoWindow(S, set = 0) {
   const a = []; for (let i = 0; i < P.u.length; i += 5) if (P.u[i]) a.push(P.u[i]); a.sort((x, y) => x - y); const at = (f) => a[Math.min(a.length - 1, Math.floor(f * a.length))] * P.k, top = at(S.kind === 'mip' ? 0.9992 : 0.994), lo = S.kind === 'mip' ? at(0.55) : 0;
   // ordinary tissue sits in the middle greys: where nothing outshines it (FLAIR, diffusion), white is kept above it
   let hi = top; if (S.kind !== 'mip') { const t = a.filter((v) => v * P.k > 0.14 * top); hi = Math.max(top, 1.75 * t[t.length >> 1] * P.k); if (S.p.type === 'tse' && S.p.fatsat !== 'none' && S.p.te < 60) hi = Math.max(hi, 0.85 * tissueSignal(S.p, S.b0, 'synovial')); }                  // (PD fat sat, STIR: white is fluid, however thin a film of it there is)
+  // the liver: one window for all the phases, so that what enhances is seen to; and fluid let go white, so that the liver is not black
+  if (S.p.type === 'vibe' && S.kind !== 'mip') hi = 1.3 * tissueSignal(S.p, S.b0, 'liver', { cp: gdAt(68) }); if (S.p.type === 'haste') hi = Math.min(hi, 4.2 * tissueSignal(S.p, S.b0, 'liver'));
   if (!S.unit) S.unit = [20, 50, 100, 200, 500, 1000, 2000, 5000, 1e4, 2e4, 5e4].find((u) => u * hi > 380) || 1e5; return { w: Math.max(1e-6, hi - lo), l: (hi + lo) / 2 };
 }
 export function windowOf(S, set = 0) { const w = S.win && S.win[set]; if (w) return w; const a = autoWindow(S, set); if (a) (S.win = S.win || {})[set] = a; return a; }

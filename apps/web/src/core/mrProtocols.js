@@ -114,7 +114,7 @@ export const EXAMS = {
 
   abdomen: {
     title: 'MRI liver', region: 'body', model: 'mrtrunk', icon: 'liver',
-    order: 'MRI liver with contrast', reason: 'Incidental liver lesion on ultrasound.',
+    order: 'MRI liver with contrast', reason: 'Raised liver enzymes, ultrasound inconclusive.',
     dir: ['HFS', 'FFS'], coil: 'body', support: 'Arms up or padded clear of the sides, respiratory cushion under the coil strap',
     coilGeom: { kind: 'body', c: [-20, 0, 118], back: 95, front: -135, R: 200, L: 165 },
     landmark: { name: 'Xiphoid process', short: 'Xiphoid', o: [-20, -30, 122], body: 'xiphoid' },
@@ -124,7 +124,7 @@ export const EXAMS = {
     steps: [
       { id: 'loc', name: 'localizer_bh', loc: 1, p: { ...LOC(420), resp: 'hold' } },
       { id: 'hc', name: 't2_haste_cor_bh', at: ['cor', [-10, -20, 112]], phase: 'r', want: 'T2 in one shot a slice: the bile ducts, fluid, an overview',
-        p: { type: 'haste', tr: 1000, te: 91, refFa: 130, base: 320, phRes: 0.75, phFov: 1, phOS: 0.1, pf: 0.625, fov: 400, thk: 6, gap: 0.15, slices: 25, bw: 700, pat: 2, normalize: 1, fatsat: 'none', nex: 1, resp: 'hold', holds: 2 },
+        p: { type: 'haste', tr: 1000, te: 91, refFa: 130, base: 256, phRes: 0.75, phFov: 1, phOS: 0.1, pf: 0.625, fov: 400, thk: 6, gap: 0.15, slices: 25, bw: 700, pat: 2, normalize: 1, fatsat: 'none', nex: 1, resp: 'hold', holds: 2 },
         lo: { bw: 450, te: 94, refFa: 150, base: 256 } },
       { id: 'ip', name: 't1_fl2d_tra_opp-in_bh', at: ['ax', [-10, -30, 105]], phase: 'q', want: 'Opposed and in phase: fat in the liver darkens on the first', echoes: [1.15, 2.3],
         p: { ...GRE, tr: 160, te: 1.15, fa: 60, base: 256, phRes: 0.75, phFov: 0.8125, fov: 390, thk: 6, gap: 0.15, slices: 32, bw: 1150, pat: 2, conc: 2, resp: 'hold', holds: 1 },
