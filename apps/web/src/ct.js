@@ -592,6 +592,10 @@ function applyMode(mode) {
   // injection that is mid-run.
   if (ctx.S.mode !== mode) {
     ctx.resetStudy?.();
+    // Its side panel shuts with it. One left open is hidden in a room that does not have it, and
+    // still made room for: the barium panel took CT's CONTRAST tab off a phone's screen.
+    document.querySelectorAll('.ctrst.open').forEach((p) => p.classList.remove('open'));
+    document.body.classList.remove('lflyout');
     // The corner annotations are burned in by whichever modality last drew a film, and each
     // one writes only the corners it uses. Left alone they outlive their image: walk from
     // ultrasound to DXA and the empty densitometry film still says US 3.5 MHz.

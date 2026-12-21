@@ -1699,7 +1699,8 @@ body.mobile .hc-editor .hc-mobnote, body.mobile .hc-real .hc-mobnote{display:blo
    bottom edge and slides it by translateY instead. */
 body.mobile .ctrst{position:fixed; inset:0; pointer-events:none; z-index:230}
 body.mobile .ctrst-body{position:fixed; left:0; right:0; width:auto; top:auto;
-  bottom:calc(120px + env(safe-area-inset-bottom)); height:66vh; height:66dvh;
+  bottom:calc(56px + var(--dock-h, 64px) + env(safe-area-inset-bottom));
+  height:66vh; height:min(66dvh, calc(100dvh - 64px - var(--dock-h, 64px) - env(safe-area-inset-bottom)));
   transform:translateY(115%); transition:transform .22s ease;
   border-radius:14px 14px 0 0; border:1px solid var(--edge2)}
 body.mobile .ctrst.open .ctrst-body{transform:none}
@@ -1708,9 +1709,10 @@ body.mobile .ctrst.open .ctrst-body{transform:none}
 body.mobile:has(.ctrst.open) .ctrst:not(.open) .ctrst-tab{display:none}
 /* the tabs turn into chips pinned above the tab bar, always visible */
 /* Chips clear BOTH bars: the tab bar and the exposure dock above it (the dock is present
-   whenever a mode is active, which is the only time the chips are visible anyway). */
+   whenever a mode is active, which is the only time the chips are visible anyway). The dock is as
+   tall as the mode's own buttons, so mobile.js measures it (--dock-h): CT's hid the chips. */
 body.mobile .ctrst-tab{position:fixed; left:auto; top:auto; writing-mode:horizontal-tb;
-  bottom:calc(132px + env(safe-area-inset-bottom)); padding:9px 14px; border-radius:8px;
+  bottom:calc(68px + var(--dock-h, 64px) + env(safe-area-inset-bottom)); padding:9px 14px; border-radius:8px;
   border:1px solid var(--edge2); box-shadow:0 6px 18px rgba(0,0,0,.5); pointer-events:auto;
   font-size:11px; letter-spacing:2px}
 body.mobile #ctrstPanel .ctrst-tab{right:10px}
@@ -1732,7 +1734,8 @@ body.mobile .tut-card{left:8px !important; right:8px !important; width:auto; max
 body.mobile .tut-card.small .tut-p{display:none}
 body.mobile .tut-card.up{top:8px !important; bottom:auto !important}
 /* room to scroll the last controls of a page clear of the card */
-body.mobile.tut-on .app > .col.mpage-on, body.mobile.tut-on .consec.mpage-on{padding-bottom:62vh}
+body.mobile.tut-on .app > .col.mpage-on, body.mobile.tut-on .consec.mpage-on,
+body.mobile.tut-on .ctrst-pad{padding-bottom:62vh}
 
 /* ---- mobile top bar: the centred mode pill collided with the view-options drop ---- */
 body.mobile .modebar{left:8px; transform:none; top:8px}

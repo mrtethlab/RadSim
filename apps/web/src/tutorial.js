@@ -233,10 +233,13 @@ function target(s) {
   const sels = Array.isArray(s.sel) ? s.sel : [s.sel];
   const els = [];
   for (const q of sels) {
-    try { const e = document.querySelector(q); if (e) els.push(e); } catch (err) { /* bad selector */ }
+    try { const e = document.querySelector(q); if (e && !shut(e)) els.push(e); } catch (err) { /* bad selector */ }
   }
   return els.length ? els : null;
 }
+
+/* A control in a closed side panel still has a rect, past the edge of the window. */
+const shut = (e) => !!e.closest('.ctrst:not(.open) .ctrst-body');
 
 function unionRect(els) {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
@@ -333,7 +336,8 @@ function clearOfCard(els) {
   let r = unionRect(els.filter((e) => p.contains(e)));
   if (!r) return;
   const pad = parseFloat(getComputedStyle(p).paddingTop) || 0, stuck = [...p.children].find((e) => e !== els[0] && getComputedStyle(e).position === 'sticky');
-  const free = phoneFloor() - $('tutCard').offsetHeight - 12, top = pad + (stuck?.offsetHeight || 0) + 12;
+  // (a side panel is a sheet that starts part-way down the screen)
+  const free = phoneFloor() - $('tutCard').offsetHeight - 12, top = Math.max(0, p.getBoundingClientRect().top) + pad + (stuck?.offsetHeight || 0) + 12;
   const all = r.height <= free - top;
   if (!all) r = unionRect([els[0]]);      // more than fits: the first one named, at the top
   const down = !all || r.top < top ? r.top - top : Math.min(r.top - top, Math.max(0, r.top + r.height - free));
@@ -353,12 +357,13 @@ function scrollTargetIntoView(s) {
   if (onPhone()) { clearOfCard(els); paint(); return; }
   const r = el.getBoundingClientRect();
   // a column of a wide table (the scan groups' delay, kV, pitch) can sit off to the side
-  // inside its own horizontal scroller, on screen vertically and still out of sight
+  // inside its own horizontal scroller, on screen vertically and still out of sight; and a block
+  // can be part-way under the header of the panel it scrolls in
   let clipped = false;
-  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-    if (p.scrollWidth <= p.clientWidth + 1 || getComputedStyle(p).overflowX === 'visible') continue;
-    const pr = p.getBoundingClientRect();
-    if (r.left < pr.left || r.right > pr.right) { clipped = true; break; }
+  for (let p = el.parentElement; p && p !== document.body && !clipped; p = p.parentElement) {
+    const st = getComputedStyle(p), pr = p.getBoundingClientRect();
+    if (p.scrollWidth > p.clientWidth + 1 && st.overflowX !== 'visible') clipped = r.left < pr.left || r.right > pr.right;
+    if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(st.overflowY)) clipped = clipped || r.top < pr.top || r.bottom > pr.bottom;
   }
   const onScreen = r.top >= 0 && r.bottom <= innerHeight;
   if (onScreen && !clipped) return;

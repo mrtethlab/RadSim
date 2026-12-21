@@ -20,10 +20,25 @@ const S = () => window.__radsimState;
 const $ = (id) => document.getElementById(id);
 const openBayMenu = async () => { const d = $('viewDrop'); if (d && !d.classList.contains('open')) $('bayMenuBtn').click(); };
 const closeBayMenu = async () => { const d = $('viewDrop'); if (d && d.classList.contains('open')) $('bayMenuBtn').click(); };
-// the injector panel slides over the bay's left side, scan-group table included
-const injectorOpen = (open) => async () => {
-  if (!!$('ctrstPanel')?.classList.contains('open') !== open) $('ctrstTab')?.click();
+/* The contrast and barium panels slide over the bay's left side (scan-group table included). A panel
+   is locked until the subject has the anatomy for it, so a step that comes after "load the subject"
+   sees to that first: it waits if the subject is still loading, and loads one if it was skipped. */
+const drawer = (panel, tab, subject) => {
+  const locked = () => !S().voxelModel || $(panel).classList.contains('blocked');
+  const settled = async () => { while (S().subjectLoading) await new Promise((r) => setTimeout(r, 80)); };
+  return (open) => async () => {
+    await settled();
+    if (locked()) {
+      const sel = $('subjectSel');
+      sel.value = subject; sel.dispatchEvent(new Event('change'));
+      await settled();
+    }
+    // (the learner may have left while it loaded)
+    if (document.body.classList.contains('tut-on') && $(panel).classList.contains('open') !== open) $(tab).click();
+  };
 };
+const injectorOpen = drawer('ctrstPanel', 'ctrstTab', 'chest');
+const bariumOpen = drawer('giPanel', 'giTab', 'chestabdopelvis');
 const showImageView = async () => { await openBayMenu(); $('contentImageBtn')?.click(); await closeBayMenu(); };
 const customCount = () => [...($('subjectSel')?.options || [])]
   .filter((o) => /^Custom:/.test(o.textContent)).length;
@@ -649,6 +664,7 @@ export const CONTRAST_STEPS = [
   {
     sel: ['#ctIsocentre', '#ctMoveScan', '#ctStart'],
     title: 'Scouts first',
+    before: injectorOpen(false),
     text: 'Contrast is timed against a scan plan, and the plan is drawn on the scouts. Zero the '
       + 'table, move to scan and acquire the scouts — the CT Tutorial explains each of these; here '
       + 'they are only the way in.',
@@ -660,12 +676,13 @@ export const CONTRAST_STEPS = [
   {
     sel: '#ctrstTab',
     title: 'The contrast injector',
+    before: injectorOpen(false),
     text: 'Opens the power injector. Contrast needs a subject with a vessel map, so it is '
       + 'available on the chest and CAP. The panel is a separate machine with its own interface — '
       + 'that is why it does not follow the scanner\'s vendor colours.',
     goal: {
       label: 'Open the contrast panel',
-      when: () => !$('ctrstTab')?.disabled,
+      when: () => !$('ctrstPanel')?.classList.contains('blocked'),
       unless: 'Contrast needs a subject with a vessel map — go back to the first step and load the chest.',
       done: () => $('ctrstPanel')?.classList.contains('open'),
     },
@@ -673,6 +690,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '#ctrstOn',
     title: 'Power',
+    before: injectorOpen(true),
     text: 'ON arms the injector and loads the solved timeline for this patient and this '
       + 'programme. Nothing is injected yet: the clock starts only when the injection does — '
       + 'by hand with ▶, or with the tracking series on a bolus-tracked study.',
@@ -684,6 +702,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '#ctrstBar',
     title: 'Programming the injection',
+    before: injectorOpen(true),
     text: 'The bar is the injection as a timeline: contrast in green, saline in blue, drawn to '
       + 'scale in time. Each phase carries a volume and a flow rate. Flow rate '
       + 'sets how tight the bolus is — 4–5 mL/s for a CTA, slower for a portal-venous study. The '
@@ -702,6 +721,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '.grp:has(#ctrstConc)',
     title: 'The agent',
+    before: injectorOpen(true),
     text: 'Concentration is milligrams of iodine per millilitre. Enhancement follows the iodine '
       + 'delivered per second — concentration × flow rate — so a 400 mgI/mL agent at 4 mL/s does '
       + 'what 350 does at about 4.6. That iodine delivery rate, not the volume, is what sets how '
@@ -710,6 +730,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '.grp:has(#ctrstSite)',
     title: 'Injection site',
+    before: injectorOpen(true),
     text: 'Where the needle is changes when — and how sharply — the bolus arrives. The basilic '
       + 'vein is the reference route every timing chart assumes; a cannula in a hand vein caps the '
       + 'flow rate at about 1.5 mL/s whatever its gauge, too slow for an arterial phase. A central line\'s tip already '
@@ -731,6 +752,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '.grp:has(#ctrstHr)',
     title: 'The patient',
+    before: injectorOpen(true),
     text: 'Cardiac output is the dominant variable in contrast timing, and this is where the '
       + 'teaching is. Heart rate × stroke volume gives the output; a patient in failure with a low '
       + 'output takes markedly longer to bring the bolus round and peaks higher when it arrives. '
@@ -748,6 +770,7 @@ export const CONTRAST_STEPS = [
   {
     sel: '#ctrstCurve',
     title: 'Predicted enhancement',
+    before: injectorOpen(true),
     text: 'The solved haemodynamics: iodine concentration against time in the pulmonary artery and '
       + 'the aorta, converted to the HU they would show. The gap between the two curves is the '
       + 'window in which you can catch the pulmonary arteries before the systemic circulation '
@@ -913,6 +936,7 @@ export const BARIUM_STEPS = [
   {
     sel: '#giTab',
     title: 'The fluoroscopy panel',
+    before: bariumOpen(false),
     text: 'The BARIUM tab hangs on the left edge, beside CONTRAST. It is greyed out for any '
       + 'subject without GI data — the honest signal lives on the closed tab, not buried in a '
       + 'message after you open it.',
@@ -926,6 +950,7 @@ export const BARIUM_STEPS = [
   {
     sel: '#giOn',
     title: 'Power',
+    before: bariumOpen(true),
     text: 'ON loads the GI geometry — the tract\'s centreline, calibre and volume, measured from '
       + 'the segmentation — and arms the study. Nothing is administered yet: that is what the '
       + 'transport button below does.',
@@ -935,8 +960,10 @@ export const BARIUM_STEPS = [
     },
   },
   {
-    sel: '.grp:has(#giRouteSeg)',
+    // the whole block is lit; the goal's own control is named first, so a phone scrolls to that
+    sel: ['#giGasSeg', '.grp:has(#giRouteSeg)'],
     title: 'Route, volume, density — and technique',
+    before: bariumOpen(true),
     text: '<b>Swallow</b> runs the tract from the top: oesophagus, stomach, small bowel, colon. '
       + '<b>Enema</b> loads 800 mL and runs it backwards from the rectum, against peristalsis, '
       + 'which is why an enema fills a colon in minutes that transit would take a day to reach. '
@@ -955,6 +982,7 @@ export const BARIUM_STEPS = [
     // the ring span the whole viewport, which isolates nothing.
     sel: ['.grp:has(#giStandSeg)', '#roomSel'],
     title: 'The patient is the pump',
+    before: bariumOpen(true),
     text: 'There is no injector here — gravity is the only control you have over where the '
       + 'barium goes, and you steer it by turning the patient. Erect or lying is the room&rsquo;s: '
       + 'at the <b>wall stand</b> the patient stands, on the <b>table</b> they lie, supine or prone '
@@ -973,6 +1001,7 @@ export const BARIUM_STEPS = [
   {
     sel: ['.gi-clock', '#giGo', '#giSpeedSeg'],
     title: 'The study clock',
+    before: bariumOpen(true),
     text: 'Press ▶ and the agent is given: the clock starts and the solver moves barium through '
       + 'the tract in real time. Real time is slow — a stomach empties over half an hour — so '
       + 'the speed buttons compress it: at 300× a whole small-bowel series runs in about a '
@@ -986,6 +1015,7 @@ export const BARIUM_STEPS = [
   {
     sel: '.grp:has(#giBars)',
     title: 'Where the barium is',
+    before: bariumOpen(true),
     text: 'One bar per segment, in anatomical order. Amber is barium in the lumen; the pale band '
       + 'stacked after it is the mucosal coat — the part a double-contrast film is actually of, '
       + 'because the coat stays behind after the lumen empties. The blue shading from the right '

@@ -83,6 +83,10 @@ The page behind it is scrolled until the lit controls are clear of it. Where wha
 bottom, the card goes to the top. **Hide text** folds the explanation away and leaves the goal and the
 buttons.
 
+The contrast and barium panels are sheets there, and sit on the exposure dock. The dock is as tall as the
+mode's own buttons (70 px in X-ray, 109 in CT, 159 in Fluoroscopy), so `mobile.js` measures it into
+`--dock-h` and the sheets and their chips are placed from that.
+
 ## Coverage
 
 | Mode | Steps | Ends on |
@@ -100,6 +104,12 @@ buttons.
 
 The MRI exam is a chain, so its steps never wait on an earlier goal: `src/mriPractice.js` does what was
 skipped ([mri.md](mri.md#1-the-exam)).
+
+The contrast and barium steps do the same for their panel. It is locked until the subject has the anatomy,
+so `drawer()` in `tutorial-content.js` waits for a subject that is still loading, loads the chest (or chest /
+abdo / pelvis) if that was skipped, then opens or shuts the panel for the step. The step that teaches opening
+it starts with it shut. If the model cannot be loaded, the card says so: a control in a shut panel counts as
+not on screen.
 
 Some CT steps point at controls that do not exist until an earlier goal has been met
 (no scouts, no scan-group table; no scan, no slice viewer). Skipping ahead shows the step's

@@ -54,6 +54,54 @@ test('the tutorial patient has something to find on the form, and can be scanned
   assert.ok(Math.abs(p.pose[0]) > 0.5 && Math.abs(p.pose[1]) > 0.5, 'the head is crooked enough to line up');
 });
 
+// The contrast and barium panels are shut, and locked until the subject has the anatomy. Learners skip
+// steps, so each step that lights something inside one has to bring it up by itself.
+function block(id) {                       // the markup of one element, by its id
+  const from = html.lastIndexOf('<div', html.indexOf(`id="${id}"`));
+  let depth = 0;
+  for (const m of html.slice(from).matchAll(/<(\/?)div\b/g)) if (!(depth += m[1] ? -1 : 1)) return html.slice(from, from + m.index);
+  return '';
+}
+function fakeRoom(able) {                  // a hand on the table; `able` is what each panel needs
+  const classes = (...c) => { const s = new Set(c); return { contains: (x) => s.has(x), set: (x, on) => (on ? s.add(x) : s.delete(x)) }; };
+  const st = { subject: 'hand', subjectLoading: false, voxelModel: {} }, els = {};
+  for (const [panel, tab] of [['ctrstPanel', 'ctrstTab'], ['giPanel', 'giTab']]) {
+    const c = classes('blocked');
+    els[panel] = { classList: c };
+    els[tab] = { click: () => { if (!c.contains('blocked')) c.set('open', !c.contains('open')); } };
+  }
+  els.subjectSel = { value: 'hand', dispatchEvent() {
+    st.subjectLoading = true;
+    setTimeout(() => { st.subject = this.value; st.subjectLoading = false; for (const p in able) els[p].classList.set('blocked', !able[p].includes(st.subject)); }, 20);
+  } };
+  globalThis.window = { __radsimState: st };
+  globalThis.document = { getElementById: (id) => els[id] || null, body: { classList: classes('tut-on') } };
+  return { st, open: (p) => els[p].classList.contains('open') };
+}
+test('a step inside the contrast or barium panel opens it, whatever was skipped', async () => {
+  const able = { ctrstPanel: ['chest', 'chestabdopelvis'], giPanel: ['chestabdopelvis'] };
+  try {
+    for (const [k, panel, tab, count] of [['CONTRAST_STEPS', 'ctrstPanel', 'ctrstTab', 7], ['BARIUM_STEPS', 'giPanel', 'giTab', 5]]) {
+      const markup = block(panel), own = (id) => id !== tab && markup.includes(`id="${id}"`);
+      let inside = 0;
+      for (const s of T[k].slice(1)) {
+        const ids = [].concat(s.sel).flatMap((q) => [...q.matchAll(/#([\w-]+)/g)].map((m) => m[1]));
+        const room = fakeRoom(able);
+        await s.before?.();
+        if (ids.some(own)) {
+          inside++;
+          assert.ok(room.open(panel), `${s.title}: its panel is still shut`);
+          assert.ok(able[panel].includes(room.st.subject), `${s.title}: on the ${room.st.subject}`);
+        } else if (ids.includes(tab)) {
+          assert.ok(!room.open(panel), `${s.title}: opened before the learner does it`);
+          assert.ok(able[panel].includes(room.st.subject), `${s.title}: the tab is locked`);
+        }
+      }
+      assert.equal(inside, count, `${k}: steps inside the panel`);
+    }
+  } finally { delete globalThis.window; delete globalThis.document; }
+});
+
 test('the new features each have their step', () => {
   const titles = (k) => T[k].map((s) => s.title).join(' | ');
   assert.match(titles('XRAY_STEPS'), /Bend the joints/);

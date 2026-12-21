@@ -147,6 +147,9 @@ export function initMobile(context) {
   // the mode classes are owned by ct.js applyMode; watching them here keeps that file's
   // involvement to nothing at all
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // what sits above the dock (the panel chips and their sheets) needs its height: each mode's differs
+  const dock = $('mdock');
+  if (dock) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', dock.offsetHeight + 'px')).observe(dock);
   apply();
   // the tutorial needs these without importing us (avoids a cycle)
   window.__mobilePageFor = mobileShowPageFor;
