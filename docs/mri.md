@@ -55,6 +55,11 @@ the exam is always ready for the one showing.
 | `core/mrGeom.js` | Oblique slices, the patient's tilt, drawing one stack on another image, judging a prescription |
 | `core/mrSound.js` | The sound, worked out from the gradient switches through the coil's resonances, and its level in dB(A) |
 
+The helium compressor's chirp is a recording, `public/sounds/mri/coldHead.wav`: five beats at 72 a minute,
+stereo. It was raised 11.9 dB and its ends were overlapped by 16 ms so that it loops without a click. The
+file carries 50 ms of the loop's other end at each end (`COLD_PAD` in `mriAudio.js`), because the browser
+resamples a file as it decodes it.
+
 Images are computed when they are asked for, in up to three workers (`mriEngine.js`, `mri-worker.js`).
 Nothing is a stored picture: change TE and the contrast changes.
 

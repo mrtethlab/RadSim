@@ -364,7 +364,7 @@ export function mriApplyMode(on) {
   if (!ctx) return; const { three } = ctx;
   if (on) {
     X = fresh(); viewer.clear(); desk.clear(); modal(null); setView('room'); column(); hud(); buildRoom(); load(E().model).catch(() => {}); const o = ORBIT.request; three.setOrbit?.({ az: o[0] + 0.25, el: o[1] + 0.08, rad: o[2] + 90, t: o[3] }); lookAt(o); last = 0; cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
-    if (cold) MRSound.enter(cold); else ask({ kind: 'sound' }, { pr: 60 }).then((s) => { cold = s; if (X) MRSound.enter(s); }).catch(() => {}); if (!prepTone) ask({ kind: 'sound', p: PREP, b0: 3 }, { pr: 40 }).then((s) => { prepTone = s; }).catch(() => {}); listen();
+    MRSound.enter(cold); if (!cold) Sound.sample('coldHead').then((s) => { cold = s; if (X) MRSound.enter(s); }); if (!prepTone) ask({ kind: 'sound', p: PREP, b0: 3 }, { pr: 40 }).then((s) => { prepTone = s; }).catch(() => {}); listen();
   } else if (X) {
     cancelAnimationFrame(loop); loop = 0; if (X.run) halt(); MRSound.leave(); Sound.stopTableSound(true); frame.motor = false; X = null; glide = null; document.body.classList.remove('mr-desk', 'mr-view'); place(); desk.open(false); viewer.open(false); modal(null); stopWorkers(); if (room) room.group.visible = false;
   }

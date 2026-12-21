@@ -8,6 +8,11 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### MRI: a recorded compressor
+- **The helium compressor's chirp is now a recording** (`sounds/mri/coldHead.wav`) in place of the synthesised one, which is removed. It plays in stereo, at the loudness the old one had in the control room, in the magnet room and in the patient's ears.
+- The recording ended on a jump that would have clicked every four seconds. Its ends are overlapped by 16 ms, and the beat stays even through the join.
+- **Checked:** the join measured after the browser's own resampling; one sound playing after leaving the room and coming back; the three listening places; scans still heard when the file does not load. `npm test`: 417 passing (one new, proved on two breakages).
+
 ### Tutorials: the contrast and barium panels open by themselves — [#100](https://github.com/mrtethlab/RadSim/pull/100)
 - **The steps inside a panel open it**, and load the subject it needs, when the steps that do so were skipped. Before, the highlight sat on the left edge of the window with nothing under it: 7 of 13 contrast steps and 5 of 8 barium steps.
 - The step that teaches opening the panel starts with it shut, also when it is reached with Back.

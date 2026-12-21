@@ -1,9 +1,10 @@
 // MRI: slice geometry, the safety form, and the sound worked out from the gradients.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { stack, turnOn, moveOn, project, orientText, posText, edgeLetter, rotation, toModel, toScanner, sliceCentre, dot, PLANES } from '../src/core/mrGeom.js';
 import { makePatient, resolve, QUESTIONS, ACTIONS } from '../src/core/mrSafety.js';
-import { render, coldHead } from '../src/core/mrSound.js';
+import { render } from '../src/core/mrSound.js';
 import { EXAMS, protocolOf } from '../src/core/mrProtocols.js';
 
 const near = (a, b, e = 1e-6) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < e, `${a} / ${b}`));
@@ -56,5 +57,13 @@ test('the sound is the gradients: the EPI rings at its readout, loud, and louder
   const f = pitch(s, 350, 1500), esp = 1000 / epi.bw + 0.26, tone = 500 / esp; assert.ok([1, 2, 3].some((h) => Math.abs(f / (tone * h) - 1) < 0.05), `${f} Hz, readout ${tone.toFixed(0)} Hz`);
   assert.ok(s.db > 100 && s.db < 122, `${s.db} dB(A)`); assert.ok(render(epi, 1.5, { spanMs: 1200 }).db < s.db - 4);
   const dbs = Object.entries(EXAMS).flatMap(([e, E]) => E.steps.map((st) => [st.name, render(protocolOf(e, st, 3), 3, { spanMs: 900 }).db])); for (const [n, d] of dbs) assert.ok(d > 75 && d < 122, `${n} ${d}`);
-  for (const x of [s, coldHead()]) { let pk = 0; for (const v of x.data) { assert.ok(Number.isFinite(v)); pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > 0.05 && pk <= 1); }
+  let pk = 0; for (const v of s.data) { assert.ok(Number.isFinite(v)); pk = Math.max(pk, Math.abs(v)); } assert.ok(pk > 0.05 && pk <= 1);
+});
+
+test('the compressor recording loops without a click: each end of the file repeats the other end of the loop', () => {
+  const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url)), file = src('src/audio/sound.js').toString().match(/coldHead: '([^']+)'/)[1], w = src(`public/${file}`);
+  assert.equal(w.toString('latin1', 0, 4) + w.toString('latin1', 8, 12), 'RIFFWAVE'); const ch = w.readUInt16LE(22), rate = w.readUInt32LE(24), n = w.readUInt32LE(40) / 2 / ch, at = (i, c = 0) => w.readInt16LE(44 + (i * ch + c) * 2);
+  const pad = Math.round(+src('src/mriAudio.js').toString().match(/COLD_PAD = ([\d.]+)/)[1] * rate), L = n - 2 * pad; assert.ok(L / rate > 3 && L / rate < 6, `${L / rate} s`);
+  let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(at(i))); assert.ok(pk > 6000 && pk < 32000, `peak ${pk}`);
+  for (let c = 0; c < ch; c++) for (let i = 0; i < 2 * pad; i++) assert.ok(Math.abs(at(i, c) - at(i + L, c)) <= 3, `channel ${c}, sample ${i}`);
 });
