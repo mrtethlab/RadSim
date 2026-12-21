@@ -1,5 +1,6 @@
 """The MR head: the Colin27 atlas (0.5 mm labels and T1, T2, PD scans of one man, averaged from
-27, 12 and 12 acquisitions) as MR tissue codes, with the neck of a CT subject joined on below it.
+27, 12 and 12 acquisitions) as MR tissue codes, with the neck of a CT subject joined on below it
+(TotalSegmentator s1082, CC BY 4.0, the library's `headneck`).
 
 SOURCE  Colin 27 Average Brain, Stereotaxic Registration Model, 2008 high resolution
         Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological
@@ -19,13 +20,14 @@ from the scan, so every other contrast is computed.
 """
 from __future__ import annotations
 
+import json
 import os
 
 import nibabel as nib
 import numpy as np
 from scipy import ndimage as ndi
 
-from .mr_common import CHI, CODE, downsample, fieldmap, largest, ramp, soft_axis, write
+from .mr_common import CHI, CODE, MODELS, downsample, fieldmap, largest, ramp, soft_axis, write
 
 DATA = os.path.join(os.path.dirname(__file__), '..', 'data')
 SRC = os.path.join(DATA, 'colin27', 'x')
@@ -59,6 +61,11 @@ def main():
     head = ndi.binary_closing(np.pad(head, 12, mode='edge'), iterations=10)[12:-12, 12:-12, 12:-12]
     for k in range(nz):
         head[k] = ndi.binary_fill_holes(head[k])
+    # the pads and the head holder touch the scalp here and there: above the ears the scalp is within 8.5 mm of the skull
+    k0 = int((35 - ORIGIN[2]) / SP)
+    skull = largest(np.isin(lab, (1, 2, 3, 7, 11))[k0:])
+    head[k0:] &= ndi.distance_transform_edt(~ndi.binary_closing(np.pad(skull, 8), iterations=8)[8:-8, 8:-8, 8:-8]) * SP < 8.5
+    head = largest(head)
     out = np.zeros(lab.shape, np.uint8)
 
     # ---- the brain, as a mixture read off the T1 scan
@@ -70,11 +77,13 @@ def main():
     # the iron-rich nuclei: darker on T2 than the mixture they look like on T1
     t2ref = {k: float(np.median(t2[(lab == i) & (np.abs(u - c) < 0.08)])) for k, i, c in (('gm', 2, 0.5), ('wm', 3, 1.0))}
     expect = np.where(u > 0.5, t2ref['gm'] + (t2ref['wm'] - t2ref['gm']) * (np.clip(u, 0, 1) - 0.5) * 2, 9)
-    lack = ndi.gaussian_filter(np.where(brain, np.clip(1 - t2 / expect, 0, 1), 0), 1.0)
+    lack = ndi.gaussian_filter(np.where(brain, np.clip(1 - t2 / expect, 0, 1), 0), 1.7)
     deep = brain & (np.abs(X) < 34) & (np.abs(X) > 3) & (Y > -30) & (Y < 16) & (Z > -18) & (Z < 14) & (u > 0.5)
-    iron = deep & (lack > 0.10)
-    iron = ndi.binary_opening(iron, iterations=1)
-    out[iron] = (65 + np.clip(np.rint((lack - 0.10) / 0.10 * 3), 0, 3)).astype(np.uint8)[iron]
+    # pallidum and putamen, and in the midbrain the red nuclei and substantia nigra: not the thalamus
+    deep &= ((np.abs(X) > 9) & (Y > -14 - 0.25 * np.abs(X) + 3 * np.sin(Z / 3)) & (Z > -8) & (np.abs(X) - 9 > (-Y - 6) * 0.9)) | ((np.abs(X) < 15) & (Y < -11) & (Y > -27) & (Z < -5))
+    iron = deep & (lack > 0.13)
+    iron = ndi.binary_opening(ndi.binary_closing(iron, iterations=2), iterations=2)
+    out[iron] = (65 + np.clip(np.rint((lack - 0.13) / 0.10 * 3), 0, 3)).astype(np.uint8)[iron]
     print('iron-rich grey', round(iron.sum() * SP ** 3 / 1000, 1), 'cc')
 
     # ---- vessels, told apart by where they run (mm, Talairach): the dural sinuses are the thick
@@ -137,6 +146,113 @@ def main():
     return codes, origin
 
 
+# ---- below the foramen magnum --------------------------------------------------------------------
+NECK = 66.0                                                # mm of it
+# the same places on both: the foramen magnum and the glabella (CT voxels; atlas mm, LPS)
+CTFM, FM, TURN, SCALE = (140.0, 90.0), (41.0, -72.0), np.radians(6.5), 1.047
+
+
+def neck(codes, origin):
+    d = os.path.join(MODELS, 'headneck', 'headneck')
+    j = json.load(open(d + '.model.json'))
+    k = np.fromfile(d + '.mat.bin', np.uint8).reshape(j['dims'][::-1])
+    nz = int(NECK / SP)
+    ny, nx = codes.shape[1:]
+    z = origin[2] - (nz - np.arange(nz)) * SP
+    y, x = origin[1] + np.arange(ny) * SP, origin[0] + np.arange(nx) * SP
+    canal = [np.argwhere(k[q, 84:96, 140:175] == 10).mean(0)[1] + 140 for q in range(110, 138)]
+    cx = float(np.median(canal))
+    bone = np.isin(k, (17, 18))
+    # the outline has to meet the head's: how far out each goes, direction by direction, at the seam
+    cy = 25.0
+    th = np.linspace(-np.pi, np.pi, 361)
+
+    def ct(zq, yq, xq):
+        a, u = -(yq - FM[0]), zq - FM[1]
+        a, u = (a * np.cos(TURN) - u * np.sin(TURN)) / SCALE, (a * np.sin(TURN) + u * np.cos(TURN)) / SCALE
+        return np.stack([CTFM[0] + u / 1.5, CTFM[1] + a / 1.5, cx + xq / SCALE / 1.5])
+    rr = np.arange(0, 135, 0.5)
+    R, T = np.meshgrid(rr, th)
+    yp, xp = cy + R * np.sin(T), R * np.cos(T)
+    far = lambda m: rr[m.shape[1] - 1 - np.argmax(m[:, ::-1], 1)]
+    h = ndi.map_coordinates((codes[1:4].max(0) > 0).astype(np.float32), [(yp - origin[1]) / SP, (xp - origin[0]) / SP], order=1, mode='nearest') > 0.5
+    r1 = far(h)
+    r2 = far(ndi.map_coordinates((k > 0).astype(np.float32), ct(np.full_like(yp, origin[2]), yp, xp), order=1) > 0.5)
+    ratio = ndi.gaussian_filter1d(np.clip(r1 / r2, 0.7, 1.5), 4, mode='wrap')
+    print('neck: midline x', round(cx, 1), 'outline ratio', ratio.min().round(2), ratio.max().round(2))
+    Zg, Yg, Xg = np.meshgrid(z, y, x, indexing='ij')
+    w = 0.5 + 0.5 * np.cos(np.pi * np.clip((origin[2] - Zg) / 45, 0, 1))
+    g = np.interp(np.arctan2(Yg - cy, Xg), th, ratio)
+    core = np.clip((np.hypot(Yg - cy, Xg) - 24) / 25, 0, 1)                     # the spine keeps its own size
+    g = 1 / (1 + (g - 1) * w * core)
+    P = ct(Zg, cy + (Yg - cy) * g, Xg * g)
+    soft = lambda m, s=0.7: ndi.map_coordinates(ndi.gaussian_filter(m.astype(np.float32), s), P, order=1)
+    body = soft(k > 0, 0.5) > 0.5
+    fat, bn = soft(k == 2), soft(bone, 0.5) > 0.5
+    near = ndi.map_coordinates(k, P, order=0)
+    rng = np.random.default_rng(2)
+    grain = ndi.gaussian_filter(rng.standard_normal(body.shape).astype(np.float32), (4, 1.2, 1.2))
+    grain /= grain.std()
+    out = np.zeros(body.shape, np.uint8)
+    out[body] = ramp(132, 32, np.clip(fat * 1.15 + 0.05 * grain * (fat < 0.5), 0.02, 1))[body]
+    air = body & (soft(np.isin(k, (0, 1, 47)), 0.5) > 0.5)
+    out[body & np.isin(near, (48,))] = CODE['mucosa']
+    out[body & (near == 16)] = CODE['cartilage']
+    out[body & (near == 10)] = CODE['soft']
+    ves = np.isin(near, (29, 30, 35, 36, 37, 38, 39, 43, 44))
+    out[body & ves] = CODE['arterial']
+    out[body & np.isin(near, (31, 32, 33, 34, 40, 41, 42, 45, 46))] = CODE['venous']
+    hard = soft(k == 18, 0.5)
+    ed = ndi.distance_transform_edt(bn) * SP
+    f = np.clip(1 - hard * 1.2, 0.08, 1)
+    out[bn] = ramp(180, 16, np.where(ed < 1.0, np.minimum(f, 0.3), f))[bn]
+    # discs: what lies between one body and the next, in front of the canal
+    mid = np.abs(Xg) < 10
+    col = bn & mid
+    gap = ndi.binary_closing(col, structure=np.ones((3, 1, 1)), iterations=5) & ~bn & mid & body
+    # the canal: cerebrospinal fluid round the cervical cord, the medulla's continuation
+    cc = ct(z, np.full(nz, 41.0), np.zeros(nz))
+    yc = []
+    for i in range(nz):
+        q = np.where((near[i, :, nx // 2 - 3:nx // 2 + 4] == 10).any(1) & (np.abs(y - 41) < 22))[0]
+        yc.append(y[q].mean() if len(q) > 5 else np.nan)
+    yc = np.array(yc)
+    ok = ~np.isnan(yc)
+    yc = ndi.gaussian_filter1d(np.interp(z, z[ok], yc[ok]), 8)
+    top = codes[0]                                                             # where the medulla comes in
+    bs = np.argwhere(largest((top > 24) & (top <= 64) & (np.abs(x)[None] < 14) & (np.abs(y - 41)[:, None] < 16)))
+    y1 = y[int(round(bs[:, 0].mean()))]
+    t = np.clip((origin[2] - z) / 25, 0, 1)
+    yc = y1 * (1 - t) + yc * t
+    out[gap & (Yg < yc[:, None, None] - 7)] = 204
+    E = lambda a, b: np.hypot(Xg / a, (Yg - yc[:, None, None]) / b)
+    sac = (E(11.5, 7.6) < 1) & ~bn & body
+    out[(E(12.5, 8.6) < 1) & ~bn & body] = CODE['dura']
+    out[sac] = 1
+    f = np.clip(0.5 - (E(6.4, 4.1) - 1) * 4.1 / SP, 0, 1)
+    inner = (np.abs(np.abs(Xg) - 1.9 - 0.12 * np.abs(Yg - yc[:, None, None])) < 0.9) & (np.abs(Yg - yc[:, None, None]) < 2.4)
+    code = np.where(f >= 0.98, np.where(inner, 40, 57), 1 + np.rint(f * 31)).astype(np.uint8)
+    out[sac] = code[sac]
+    ds = ndi.distance_transform_edt(np.pad(body, ((1, 1), (1, 1), (1, 1)), mode='edge'))[1:-1, 1:-1, 1:-1] * SP
+    out[body & (ds < 1.8)] = CODE['skin']
+    out[air | ~body] = 0
+    # the seam: over the first centimetre and a half one subject turns into the other, in patches
+    # the size of the tissue's own detail, so that no line runs across the picture
+    deepz = (origin[2] - z)[:, None, None]
+    t = np.clip(deepz / 16, 0, 1)
+    ext = np.repeat(codes[:1], nz, 0)
+    axis = lambda c: (c >= 100) & (c < 164)
+    both = axis(ext) & axis(out)
+    out[both] = np.rint(ext * (1 - t) + out * t).astype(np.uint8)[both]
+    patch = ndi.gaussian_filter(rng.standard_normal(body.shape).astype(np.float32), 2.5)
+    patch = np.argsort(np.argsort(patch[::4, ::4, ::4], axis=None)).reshape(patch[::4, ::4, ::4].shape) / patch[::4, ::4, ::4].size
+    patch = ndi.zoom(patch, [a / b for a, b in zip(body.shape, patch.shape)], order=1)
+    pick = ~both & (patch > np.clip(deepz / 7, 0, 1)) & (E(13, 9) > 1) & (ext > 0) & (out > 0)
+    out[pick] = ext[pick]
+    o = (origin[0], origin[1], float(z[0]))
+    return np.concatenate([out, codes]), o
+
+
 def finish(codes, origin):
     low = 4.0
     f = codes
@@ -149,16 +265,16 @@ def finish(codes, origin):
     b0 = fieldmap(c, low, ins)
     print('field in the brain: 1st to 99th percentile', np.percentile(b0[ins], [1, 50, 99]).round(2), 'ppm')
     meta = {'title': 'Head (MR)', 'exam': 'brain',
-            'source': 'Colin 27 Average Brain 2008 (MNI); neck: TotalSegmentator dataset s0913, CC BY 4.0',
+            'source': 'Colin 27 Average Brain 2008 (MNI); below the skull base: TotalSegmentator dataset s1082, CC BY 4.0',
             'notice': 'Copyright (C) 1993-2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, '
                       'McGill University. Permission to use, copy, modify, and distribute this software and its documentation for '
                       'any purpose and without fee is hereby granted, provided that the above copyright notice appear in all copies. '
                       'The authors and McGill University make no representations about the suitability of this software for any '
                       'purpose. It is provided "as is" without express or implied warranty.',
-            'landmarks': {}}
+            'landmarks': {'ac': [0, 0, 0], 'nasion': [0, -84, -26], 'foramen': [0, 41, -72]}}
     write('mrbrain', codes, SP, origin, meta, b0, low)
 
 
 if __name__ == '__main__':
     c, o = main()
-    finish(c, o)
+    finish(*neck(c, o))
