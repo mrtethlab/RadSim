@@ -1,6 +1,7 @@
 /* THE ULTRASOUND FILM: the whole of diagnostic ultrasound, from the voltage on a crystal to the
-   moving image and the blood's Doppler shift. Five chapters (films/us/*.js): the transducer;
-   sound in tissue; building the image; resolution and artefacts; motion (M-mode and Doppler).
+   moving image and the blood's Doppler shift. Six chapters (films/us/*.js): the transducer;
+   sound in tissue; building the image; resolution and artefacts; motion (M-mode and Doppler);
+   the exams.
    Its sets: the scan room (us/room.js: the app's table, the subject the mode scans, the scanner,
    the probe on its seat with its plane in the patient), the probe's insides (us/probe.js); the
    images are the mode's own physics (us/bmode.js) run on the same segmentation. */
@@ -15,6 +16,8 @@ import { tissue } from './us/ch2.js';
 import { imaging } from './us/ch3.js';
 import { artefacts } from './us/ch4.js';
 import { motion } from './us/ch5.js';
+import { exams } from './us/ch6.js';
+import { loadSheets } from '../kit/picture.js';
 
 /* The seat: the right upper quadrant, an oblique subcostal plane rocked 20 degrees: liver,
    the gallbladder and the ribs' shadows in one fan (surveyed on the volume: the seat that
@@ -65,6 +68,7 @@ export async function build(api) {
     cart: wp(room.cart, 0, 100, 0),
   };
   const S = {
+    pics: await loadSheets('usexams.json'),
     V, seat, room, big, sets, W,
     only(key) { for (const [k, g] of Object.entries(sets)) g.visible = k === key; },
     mon: null,
@@ -80,7 +84,7 @@ export async function build(api) {
   };
   S.mon = makeMonitor(S);
   const chapters = [];
-  for (const ch of [transducer, tissue, imaging, artefacts, motion]) {
+  for (const ch of [transducer, tissue, imaging, artefacts, motion, exams]) {
     const c = await ch(api, S);
     if (c) chapters.push(c);
   }
