@@ -1,0 +1,321 @@
+/* ============================================================================
+   MRI MODE (src/mri.js, mriDesk.js, mriViewer.js): the procedure column, the console column, the
+   prescription and the pictures over the bay. The colours are the app's own: cyan for what MR
+   does, amber for what differs, red for what may not run.
+   ============================================================================ */
+.hc-mri .hc-art{background:linear-gradient(160deg,#1c2350,#3a4f9c 55%,#7fa6e6)}
+.hc-mri .hc-art::before{content:''; position:absolute; inset:0; background:center/420px 150px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 150'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.3' stroke-width='1.3'%3E%3Cellipse cx='210' cy='14' rx='96' ry='46'/%3E%3Cellipse cx='210' cy='-2' rx='142' ry='64'/%3E%3Cellipse cx='210' cy='-22' rx='196' ry='86'/%3E%3Cellipse cx='210' cy='136' rx='96' ry='46'/%3E%3Cellipse cx='210' cy='152' rx='142' ry='64'/%3E%3Cellipse cx='210' cy='172' rx='196' ry='86'/%3E%3Cpath d='M0 75h420M30 66q180 14 360 0M30 84q180-14 360 0'/%3E%3C/g%3E%3C/svg%3E")}
+.hc-mri .hc-art::after{content:''; position:absolute; left:50%; top:50%; width:150px; height:62px; margin:-31px 0 0 -75px; border-radius:12px;
+  background:linear-gradient(180deg,rgba(240,246,255,.92) 0 26%,rgba(14,20,48,.72) 26% 74%,rgba(240,246,255,.92) 74%); box-shadow:0 0 30px rgba(150,190,255,.45)}
+
+.mr-only,.mr-col,.mr-con{display:none}
+body:not(.mode-mri) .mr-only{display:none}      /* (outranks a component's own display, such as .mrseg) */
+body.mode-mri .app{grid-template-columns:1fr 300px 330px}
+body.mode-mri .app > .col:not(.mr-col):not(.mr-con){display:none}
+body.mode-mri .app > .mr-col, body.mode-mri .app > .mr-con{display:block}
+body.mode-mri .mr-only:not([hidden]){display:block}
+body.mode-mri .modebar{left:12px; transform:none}
+body.mode-mri .baytag .k,
+body.mode-mri .bayctl, body.mode-mri .ctrst, body.mode-mri #palpPanel, body.mode-mri .roomsel, body.mode-mri .baytag .s, body.mode-mri .credit{display:none}
+
+/* ---- pieces ---- */
+.mrseg{display:flex; border:1px solid var(--edge2); border-radius:3px; overflow:hidden}
+.mrseg button{flex:1 1 0; min-width:0; padding:8px 4px; border:0; border-right:1px solid var(--edge); background:var(--panel2); color:var(--muted);
+  font:500 13px/1.1 var(--disp); letter-spacing:.8px; text-transform:uppercase; cursor:pointer}
+.mrseg button:last-child{border-right:0}
+.mrseg button:hover:not(.on):not(:disabled){background:#26313b; color:var(--txt)}
+.mrseg button.on{background:var(--cyan-dim); color:#eafcff; box-shadow:inset 0 -2px 0 var(--cyan)}
+.mrseg button:disabled{opacity:.42; cursor:not-allowed}
+.mrseg.sm button{padding:6px 5px; font-size:12px; letter-spacing:.4px}
+.mrb{padding:9px 8px; border:1px solid var(--edge2); border-radius:4px; background:var(--panel2); color:var(--txt); font:500 13.5px/1.15 var(--disp); letter-spacing:.5px; cursor:pointer}
+.mrb small{display:block; color:var(--muted); font-size:11px; letter-spacing:.2px}
+.mrb:hover:not(:disabled){border-color:var(--cyan-dim); background:#26313b}
+.mrb.on{border-color:var(--cyan); background:var(--cyan-dim); color:#eafcff}
+.mrb.on small{color:#b7dfe5}
+.mrb:disabled{opacity:.4; cursor:not-allowed}
+.mrb.wide{display:block; width:100%; margin-top:8px}
+.mrb.ghost{background:transparent; color:var(--muted)}
+.mrb.hot{border-color:var(--amber); color:var(--amber)}
+.mrb.go{background:var(--cyan); border-color:var(--cyan); color:#05252a; font-weight:700}
+.mrb.red{border-color:#8c2b25; background:#3a1512; color:#ffc9c3}
+.mrb.quench{border-color:#a07a1e; background:repeating-linear-gradient(-45deg,#3a2f10 0 7px,#241d0a 7px 14px); color:#ffdf8f}
+.mrb.laser.on{border-color:#ff4a40; background:#4a1410; color:#ffd2cd; box-shadow:0 0 14px rgba(255,59,48,.45)}
+.mrb.big{padding:14px 8px; font-size:17px; font-weight:700; letter-spacing:1.5px}
+.mrb.big.red:not(:disabled){box-shadow:0 0 12px rgba(255,59,48,.35)}
+.mrb.big.green{border-color:#2c7a4b; background:#12301f; color:#a9f3c6}
+.mrpair{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px}
+.mrpair3{display:grid; gap:6px}
+.mrpair.end{display:flex; justify-content:flex-end; margin-top:16px}
+.mrpair.end .mrb{min-width:130px}
+.mr-col .grp .lab em, .mr-con .grp .lab em{font-style:normal; color:var(--muted2); letter-spacing:.6px; text-transform:none}
+.mr-con .grp .lab em{max-width:62%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--cyan)}
+.mrtask{display:flex; align-items:center; gap:10px; width:100%; margin:0 0 5px; padding:8px 9px; text-align:left; border:1px solid var(--edge2); border-radius:4px; background:var(--panel2);
+  color:var(--txt); font:500 14px/1.2 var(--disp); letter-spacing:.3px; cursor:pointer}
+.mrtask:last-child{margin-bottom:0}
+.mrtask small{color:var(--muted); font-size:12px}
+.mrtask i{flex:none; width:16px; height:16px; border:1.5px solid var(--muted2); border-radius:4px; background:#0a0d10}
+.mrtask:hover:not(:disabled){border-color:var(--cyan-dim); background:#26313b}
+.mrtask:disabled{opacity:.42; cursor:not-allowed}
+.mrtask.done{border-color:#2a4a3a; background:#16231d}
+.mrtask.done i{border-color:var(--green); background:var(--green) center/12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.6 2.6L10 3.4' fill='none' stroke='%2306160c' stroke-width='2'/%3E%3C/svg%3E")}
+.miss{animation:mrmiss .4s ease-in-out 4}
+@keyframes mrmiss{50%{border-color:var(--amber); box-shadow:0 0 0 2px rgba(255,178,62,.35)}}
+.mrnext{display:block; width:100%; margin:14px 0 4px; padding:13px; border:1px solid var(--edge2); border-radius:5px; background:var(--panel2); color:var(--muted);
+  font:700 15px/1 var(--disp); letter-spacing:2px; text-transform:uppercase; cursor:pointer}
+.mrnext.go{border-color:var(--cyan); background:var(--cyan); color:#05252a; animation:mrgo 1.5s ease-in-out infinite}
+@keyframes mrgo{50%{box-shadow:0 0 20px rgba(53,198,214,.6)}}
+
+/* ---- the procedure column ---- */
+#mrZone.zII{color:#8fc1ff}
+#mrZone.zIII{color:var(--amber)}
+#mrZone.zIV{color:#ff7a70}
+.mrsteps{display:grid; grid-template-columns:repeat(6,1fr); margin:0 0 10px; padding:0; list-style:none}
+.mrsteps li{position:relative; text-align:center; color:var(--muted2); font:500 10.5px/1.1 var(--disp); letter-spacing:.2px}
+.mrsteps li::before{content:''; position:absolute; top:10px; left:-50%; width:100%; height:2px; background:var(--edge2)}
+.mrsteps li:first-child::before{display:none}
+.mrsteps i{position:relative; z-index:1; display:block; width:21px; height:21px; margin:0 auto 4px; border:1px solid var(--edge2); border-radius:50%; background:var(--panel2); font:normal 11px/19px var(--seg)}
+.mrsteps .done{color:var(--muted)}
+.mrsteps .done i{border-color:#2f6d4a; background:#173325; color:var(--green)}
+.mrsteps .done::before,.mrsteps .cur::before{background:#2f6d4a}
+.mrsteps .cur{color:#fff}
+.mrsteps .cur i{border-color:var(--cyan); background:var(--cyan); color:#05252a}
+.mrtgl{padding:5px 10px; border:1px solid var(--edge2); border-radius:3px; background:var(--panel2); color:var(--muted); font:500 12px/1.1 var(--disp); letter-spacing:.6px; cursor:pointer}
+.mrtgl:hover:not(:disabled){color:var(--txt); border-color:var(--cyan-dim)}
+.mrtgl.on{border-color:var(--cyan); background:var(--cyan-dim); color:#eafcff}
+.mrtgl:disabled{opacity:.4; cursor:not-allowed}
+.mrexams{display:grid; grid-template-columns:1fr 1fr; gap:7px}
+.mrexams button{display:flex; flex-direction:column; align-items:center; gap:5px; padding:9px 4px 8px; border:1px solid var(--edge2); border-radius:5px; background:var(--panel2); color:var(--txt); font:500 14px/1.1 var(--disp); letter-spacing:.4px; cursor:pointer}
+.mrexams button:hover{border-color:var(--cyan-dim)}
+.mrexams button.on{border-color:var(--cyan); background:#12303a; color:#fff}
+.mrexams svg{width:46px; height:44px; fill:#8ea3b4}
+.mrexams .on svg{fill:var(--cyan)}
+.mradd{display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:8px}
+.mrcard{padding:9px 11px; border-radius:5px; border:1px solid var(--edge2); background:#0c1116}
+.mr-col .valchip{white-space:nowrap}
+.mrcard b{font-size:16px; letter-spacing:.5px; color:#fff}
+.mrcard > small{display:block; color:var(--muted2); font:400 10px/1.3 var(--seg); letter-spacing:.5px}
+.mrcard div{display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:6px; color:var(--muted); font:400 12px/1.3 var(--seg)}
+.mrcard i{font-style:normal; color:var(--amber)}
+.mrorder{margin-top:9px; font-size:14px; line-height:1.3}
+.mrorder b{display:block; color:var(--txt); font-weight:600}
+.mrorder span{color:var(--muted)}
+.mrpair .mrtask{margin:0; grid-column:1 / -1}
+.mrpair .mrb.ghost{grid-column:1 / -1}
+.mrq{border-bottom:1px solid var(--edge); font-size:13.5px}
+.mrq:last-child{border-bottom:0}
+.mrq > button{display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; padding:6px 2px; border:0; background:none; color:var(--muted); font:400 13.5px/1.2 var(--disp); text-align:left}
+.mrq b{flex:none; font:400 11px/1 var(--seg); color:var(--muted2)}
+.mrq.yes > button{color:var(--txt); font-weight:600; cursor:pointer}
+.mrq.yes b{padding:3px 7px; border-radius:3px; background:var(--amber); color:#1a1204; animation:blink 1s steps(2) 4}
+.mrq.ok b{background:#1d4d33; color:#a7f3c4; animation:none}
+.mrq.stop b{background:#5a2020; color:#ffc3bb; animation:none}
+.mrq p{margin:0 0 6px 2px; color:#b9c6d1; font-size:13px; line-height:1.3}
+.mrq .then{color:#9fe0bb}
+.mrq.stop .then, .mrq .no{color:#ffb4a8}
+.mracts{display:grid; grid-template-columns:1fr 1fr; gap:5px; margin:2px 0 9px}
+.mracts .mrb{padding:7px 6px; font-size:12.5px}
+.mrstop{margin:12px 0 0; padding:11px; text-align:center; border:1px solid #8c2b25; border-radius:4px; background:#3a1512; color:#ffc9c3; letter-spacing:1.5px}
+.mrgate{padding:9px; text-align:center; border-radius:4px; border:1px solid var(--edge2); background:#0a0d10; color:var(--muted); font:400 12px/1.3 var(--seg); letter-spacing:1.2px}
+.mrgate.ok{border-color:#2f6d4a; color:var(--green)}
+.mrgate.alarm{border-color:var(--red); color:#ff8a80; background:#2a0f0d; animation:blink .6s steps(2) 6}
+.mrb em{font-style:normal; font:400 10px/1 var(--seg); margin-left:6px; padding:2px 5px; border-radius:2px}
+.mrb em.cond{background:#ffd23e; color:#1a1500}
+.mrb em.unsafe{background:#e0322a; color:#fff}
+.mrcoils{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:7px}
+.mrtable{display:grid; grid-template-columns:repeat(4,1fr); gap:6px}
+.mrtable output{grid-column:1/-1; padding:7px 10px; text-align:right; border:1px solid var(--edge2); border-radius:3px; background:#0a0d10; color:var(--amber); font:400 22px/1 var(--seg); text-shadow:0 0 12px rgba(255,178,62,.5)}
+.mrtable button{padding:9px 2px; border:1px solid var(--edge2); border-radius:4px; background:linear-gradient(180deg,#2a343e,#1c242c); color:#dbe6f0; font:600 15px/1.05 var(--disp); cursor:pointer; touch-action:none; user-select:none}
+.mrtable button small{display:block; margin-top:2px; font-size:10.5px; font-weight:400; color:var(--muted)}
+.mrtable button:nth-of-type(1),.mrtable button:nth-of-type(2){grid-column:span 2}
+.mrtable button:active:not(:disabled){background:var(--cyan); color:#05252a}
+.mrtable button:disabled{opacity:.36; cursor:not-allowed}
+.mrmark{padding:7px 10px; border:1px solid var(--edge2); border-radius:3px; background:#0a0d10; color:var(--amber); font:400 13px/1.3 var(--seg)}
+.mrlook{margin-top:7px; padding:5px; text-align:center; border-radius:3px; background:#ffd23e; color:#1a1500; font:600 12px/1 var(--disp); letter-spacing:1px; text-transform:uppercase}
+.mrprog{border:1px solid var(--edge2); border-radius:4px; background:#0a0d10; overflow:hidden}
+.mrstep{display:grid; grid-template-columns:14px 1fr auto; align-items:center; gap:8px; padding:7px 9px; border-bottom:1px solid #1d252d; cursor:pointer}
+.mrstep:last-child{border-bottom:0}
+.mrstep:hover{background:#131b22}
+.mrstep i{width:10px; height:10px; border-radius:50%; border:1.5px solid var(--muted2)}
+.mrstep span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:400 12.5px/1.25 var(--seg); color:#dbe6f0}
+.mrstep small{display:block; overflow:hidden; text-overflow:ellipsis; color:var(--muted); font:400 12px/1.25 var(--disp)}
+.mrstep em{font:400 12px/1 var(--seg); color:var(--amber)}
+.mrstep.done i{background:var(--green); border-color:var(--green)}
+.mrstep.done span{color:#93a7b6}
+.mrstep.done em{color:var(--muted2)}
+.mrstep.run i{background:var(--red); border-color:var(--red); box-shadow:0 0 9px var(--red); animation:blink .7s steps(2) infinite}
+.mrstep.cur{background:#12303a; box-shadow:inset 3px 0 0 var(--cyan)}
+.mropen b{display:block; font:400 14px/1.2 var(--seg); color:var(--cyan)}
+.mropen b.pl{margin-top:9px; font-size:10.5px; letter-spacing:2px; color:var(--muted); text-transform:uppercase}
+.mropen span{display:block; margin-top:4px; font-size:14px; line-height:1.32; color:#c6d2dc}
+
+/* ---- the console column ---- */
+.mr-con .warn{margin-top:4px}
+.mrbig{display:flex; align-items:baseline; justify-content:space-between; gap:10px}
+.mrbig output{font:400 34px/1 var(--seg); color:var(--amber); text-shadow:0 0 14px rgba(255,178,62,.5)}
+.mrbig span{text-align:right; font-size:13.5px; line-height:1.2; color:var(--txt)}
+.mrbar{height:6px; margin:9px 0 10px; border:1px solid var(--edge2); border-radius:4px; background:var(--panel2); overflow:hidden}
+.mrbar i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--cyan-dim),var(--cyan))}
+.mrbar i.adjust,.mrbar i.wait,.mrbar i.cmd,.mrbar i.rest{background:linear-gradient(90deg,var(--amber-dim),var(--amber))}
+.mrlive{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.mrlive figure{margin:0}
+.mrlive canvas{display:block; width:100%; aspect-ratio:1; border:1px solid var(--edge2); background:#000}
+.mrlive figcaption{margin-top:3px; font:400 10px/1 var(--seg); letter-spacing:1px; color:var(--muted); text-transform:uppercase}
+.mr-con .row .mrseg{flex:0 1 190px}
+.mrskip{width:100%; padding:10px; border:1px solid var(--cyan-dim); border-radius:4px; background:#12303a; color:#d9f7fb; font:600 14px/1 var(--disp); letter-spacing:1px; cursor:pointer}
+.mrskip:hover:not(:disabled){border-color:var(--cyan)}
+.mrskip:disabled{opacity:.36; cursor:not-allowed}
+.mrm{display:grid; grid-template-columns:1fr auto; gap:3px 8px; margin-bottom:8px; font-size:13.5px}
+.mrm small{color:var(--muted)}
+.mrm output{font:400 12.5px/1.2 var(--seg); color:var(--amber)}
+.mrm div{grid-column:1/-1; height:5px; border-radius:3px; background:#0a0d10; overflow:hidden}
+.mrm i{display:block; height:100%; width:0; background:var(--green)}
+.mrm i.a{background:var(--amber)}
+.mrm i.r{background:var(--red)}
+.mrvol{display:flex; align-items:center; gap:10px; margin-top:10px}
+.mrvol button{width:30px; height:28px; border:1px solid var(--edge2); border-radius:4px; background:var(--panel2); color:var(--cyan); font-size:15px; cursor:pointer}
+.mrvol button.off{color:var(--muted2); text-decoration:line-through}
+.mrvol input{flex:1}
+.mremer .mrpair{margin-top:0}
+
+/* ---- over the bay: the tabs, the desk, the pictures ---- */
+.mrtabs{position:absolute; right:12px; top:12px; z-index:14}
+body.mode-mri .mr-only.mrtabs{display:flex}
+.mrtabs button{padding:9px 15px; background:rgba(16,22,28,.92)}
+.mrtoast{position:absolute; left:50%; bottom:28px; z-index:45; max-width:82%; padding:10px 18px; border-radius:6px; border:1px solid var(--amber-dim); background:rgba(34,25,8,.95); color:#ffe2ad; font-size:15px; line-height:1.3; text-align:center; opacity:0; transform:translate(-50%,10px); transition:.22s; pointer-events:none}
+.mrtoast.show{opacity:1; transform:translate(-50%,0)}
+.mrdesk,.mrview{position:absolute; inset:0; z-index:8; padding:58px 10px 10px; background:#0b0f13; color:var(--txt)}
+body.mode-mri .mrdesk:not([hidden]){display:flex; flex-direction:column; gap:8px}
+body.mr-desk #view{z-index:12}
+.mrd-line{display:flex; flex:none; flex-wrap:wrap; align-items:baseline; gap:3px 20px; padding:7px 12px; border:1px solid var(--edge2); border-radius:4px; background:linear-gradient(180deg,#1a2027,#141a20); font:400 12.5px/1.3 var(--seg); color:var(--muted)}
+.mrd-line b{font-weight:400; color:var(--cyan)}
+.mrd-line i{font-style:normal; color:var(--amber)}
+.mrd-line .ch i{color:#ff9c3e}
+.mrd-line .sq{margin-left:auto; color:var(--dmuted2)}
+.mrd-views{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; flex:none}
+.mrd-vp{min-width:0; border:1px solid var(--edge2); background:#000}
+.mrd-vh{display:flex; align-items:center; gap:4px; padding:3px 5px; background:var(--panel2); border-bottom:1px solid var(--edge2)}
+.mrd-vh select{flex:1; min-width:0; border:0; background:transparent; color:var(--txt); font:400 12px/1.3 var(--seg)}
+.mrd-vh select option,.mrd-row select option,.mrd-copy select option{background:#141a20; color:var(--txt)}
+.mrd-vh span{font:400 11px/1 var(--seg); color:var(--muted)}
+.mrd-vh button{width:20px; height:20px; padding:0; border:1px solid var(--edge2); border-radius:3px; background:#141a20; color:var(--cyan); font:400 13px/1 var(--seg); cursor:pointer}
+.mrd-vp canvas{display:block; width:100%; height:min(calc((100vw - 670px)/3), calc(100vh - 500px)); min-height:200px; touch-action:none}
+.mrd-tools{display:flex; flex-wrap:wrap; align-items:center; gap:7px; flex:none}
+.mrd-tools .mrseg button{min-width:48px; padding:6px 8px; font-size:12.5px}
+.mrd-tools .mrd-align{border-color:var(--cyan-dim); color:#c9f3f8}
+.mrd-copy{display:flex; align-items:center; gap:6px; margin-left:auto; color:var(--muted); font-size:13px}
+.mrd-copy select{max-width:170px; padding:5px 6px; border:1px solid var(--edge2); border-radius:3px; background:#0a0d10; color:var(--txt); font:400 12px/1.2 var(--seg)}
+.mrd-bottom{display:grid; grid-template-columns:minmax(0,1fr) 220px; gap:8px; flex:1 1 auto; min-height:0}
+.mrd-cards{display:flex; flex-direction:column; min-height:0; border:1px solid var(--edge2); background:var(--panel)}
+.mrd-tabs{display:flex; flex:none; background:var(--panel2); border-bottom:1px solid var(--edge2); overflow-x:auto}
+.mrd-tabs button{flex:1 0 auto; padding:8px 9px; border:0; border-right:1px solid var(--edge); background:none; color:var(--muted); font:500 13.5px/1.1 var(--disp); letter-spacing:.5px; cursor:pointer}
+.mrd-tabs button:hover{color:var(--txt)}
+.mrd-tabs button.on{background:var(--panel); color:#fff; box-shadow:inset 0 2px 0 var(--cyan)}
+.mrd-warn{display:none; flex:none; max-height:42%; overflow:auto; border-bottom:1px solid var(--edge2)}
+.mrd-warn.show{display:block}
+.mrd-warn div{display:flex; flex-wrap:wrap; align-items:center; gap:4px 9px; padding:7px 10px; border-left:3px solid var(--amber); background:#231b0c; font-size:13.5px; line-height:1.25}
+.mrd-warn .blk{border-left-color:var(--red); background:#2a1210}
+.mrd-warn b{color:#ffd9a0}
+.mrd-warn .blk b{color:#ffb4a8}
+.mrd-warn span{flex:1 1 200px; color:#d5dee6}
+.mrd-warn button{padding:5px 9px; border:1px solid var(--cyan-dim); border-radius:3px; background:#12303a; color:#d9f7fb; font:500 12.5px/1 var(--disp); cursor:pointer}
+.mrd-grid{flex:1 1 auto; min-height:0; overflow:auto; align-content:start; display:grid; grid-template-columns:1fr 1fr; gap:0 18px; padding:8px 12px 12px}
+.mrd-row{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; min-height:33px; border-bottom:1px solid #222b33; font-size:14px}
+.mrd-row > div{display:flex; align-items:center; gap:3px}
+.mrd-row > div > button{width:22px; height:24px; border:1px solid var(--edge2); border-radius:3px; background:var(--panel2); color:var(--cyan); font:400 15px/1 var(--seg); cursor:pointer}
+.mrd-row input,.mrd-row select{height:24px; border:1px solid var(--edge2); border-radius:3px; background:#0a0d10; color:#e6eef5; font:400 13px/1 var(--seg)}
+.mrd-row input{width:58px; padding:0 6px; text-align:right}
+.mrd-row select{min-width:112px; max-width:150px; padding:0 4px}
+.mrd-row i{width:33px; padding-left:3px; font-style:normal; color:var(--muted); font-size:12px}
+.mrd-row output{font:400 13px/1.2 var(--seg); color:#aebdc9; text-align:right}
+.mrd-row.ch input,.mrd-row.ch select{border-color:var(--amber-dim); color:var(--amber)}
+.mrd-row.bad{color:#ffb4a8}
+.mrd-row.bad input,.mrd-row.bad select{border-color:var(--red); color:#ff8a80}
+.mrd-grid.lock{opacity:.62}
+.mrd-cam{position:relative; align-self:start; aspect-ratio:1; border:1px solid var(--edge2); background:#05080a}
+.mrd-cam span{position:absolute; left:0; right:0; bottom:-18px; text-align:center; font:400 10px/1 var(--seg); letter-spacing:1.2px; color:var(--muted)}
+
+body.mode-mri .mrview:not([hidden]){display:grid; grid-template-columns:126px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:8px}
+.mrv-strip{grid-row:1/3; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:3px}
+.mrv-strip button{flex:none; padding:3px; border:1px solid var(--edge2); border-radius:3px; background:#000; cursor:pointer}
+.mrv-strip button.on{border-color:var(--cyan)}
+.mrv-strip canvas{display:block; width:100%; aspect-ratio:1}
+.mrv-strip span{display:block; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dmuted); font:400 10px/1.2 var(--seg)}
+.mrv-bar{display:flex; flex-wrap:wrap; align-items:center; gap:7px}
+.mrv-bar .mrseg button{min-width:34px; padding:6px 9px; font-size:12px; text-transform:none}
+.mrv-ct.on{border-color:var(--amber); background:var(--amber-dim); color:#fff1d6}
+.mrv-grid{display:grid; gap:4px; min-height:0}
+.mrv-grid.g2{grid-template-columns:1fr 1fr}
+.mrv-grid.g4{grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr}
+.mrv-pane{position:relative; min-width:0; min-height:0; overflow:hidden; border:1px solid var(--edge2); background:#000}
+.mrv-pane.act{border-color:var(--amber)}
+.mrv-pane canvas{position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair}
+.mrv-sl{position:absolute; right:-60px; top:50%; width:140px !important; transform:rotate(90deg); opacity:.55}
+.mrv-sl:hover{opacity:1}
+.mrv-none{grid-column:2; grid-row:2; align-self:center; justify-self:center; color:var(--muted2); font:400 14px/1 var(--seg); letter-spacing:2px}
+.mrv-none[hidden]{display:none}
+
+.mrv-strip,.mrd-grid,.mrd-card,.mrd-warn,.mrd-tabs{scrollbar-width:thin; scrollbar-color:var(--edge2) transparent}
+
+/* ---- dialogs ---- */
+.mrmodal{display:none; position:absolute; inset:0; z-index:40; background:rgba(5,8,11,.72)}
+body.mode-mri .mrmodal.show{display:flex; align-items:center; justify-content:center; padding:58px 16px 16px}
+.mrd-card{width:min(440px,100%); max-height:100%; overflow:auto; padding:18px 20px; border:1px solid var(--edge2); border-radius:8px; background:#141b23; color:var(--dtxt)}
+.mrd-card.wide{width:min(860px,100%)}
+.mrd-card h3{margin:0 0 10px; font-size:20px; letter-spacing:1px}
+.mrd-card h3 small{margin-left:8px; font:400 12px/1 var(--seg); color:var(--dmuted)}
+.mrd-card h3.a{color:var(--amber)}
+.mrd-card h3.r{color:#ff7a70}
+.mrd-card p{margin:0 0 6px; font-size:15.5px; line-height:1.4}
+.mrd-card .why{color:var(--amber)}
+.mrstats{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px}
+.mrstats div{padding:10px; border:1px solid var(--edge2); border-radius:5px; background:#0c1116}
+.mrstats b{display:block; font:400 23px/1 var(--seg); color:var(--amber)}
+.mrstats span{display:block; margin-top:5px; font-size:12.5px; color:var(--dmuted)}
+.mrdeb{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+.mrdeb h4{margin:0 0 6px; font:400 11px/1 var(--seg); letter-spacing:2px; color:var(--dmuted); text-transform:uppercase}
+.mrdeb ul{margin:0; padding:0; list-style:none}
+.mrdeb li{padding:6px 0; border-bottom:1px solid var(--edge); font-size:14px; line-height:1.3}
+.mrdeb li b{display:block; font-weight:600; color:#e6eef5}
+.mrdeb li span{color:var(--dmuted)}
+.mrdeb li.slip b{color:#ffb4a8}
+.mrdeb li.done > b:only-child{color:var(--green)}
+.mrdeb em{display:inline-block; margin:3px 6px 0 0; padding:2px 7px; border-radius:3px; font:400 11.5px/1.3 var(--seg)}
+.mrdeb .g{background:#1d4d33; color:#a7f3c4}
+.mrdeb .a{background:#5a4212; color:#ffdf9f}
+.mrdeb .r{background:#5a2020; color:#ffc3bb}
+
+@media (max-width:1180px){
+  body.mode-mri:not(.mobile) .app{grid-template-columns:1fr}
+}
+
+/* ---- on a phone: the procedure is the Setup page, the console the Console page, the desk and the
+   pictures are in the Bay ---- */
+body.mobile.mode-mri .app > .mr-col, body.mobile.mode-mri .app > .mr-con{display:none}
+body.mobile.mode-mri .app > .mr-col.mpage-on, body.mobile.mode-mri .app > .mr-con.mpage-on{display:block}
+body.mobile.mode-mri .mtabs button[data-mpage=image]{display:none}
+body.mobile.mr-desk #view{display:none}
+body.mobile .mrtabs{left:8px; right:8px; top:52px}
+body.mobile .mrtabs button{flex:1}
+body.mobile .mrdesk,body.mobile .mrview{padding:100px 8px 84px; overflow-y:auto}
+body.mobile.tut-on .mrdesk,body.mobile.tut-on .mrview{padding-bottom:62vh}
+body.mobile .mrd-views{display:flex; overflow-x:auto; scroll-snap-type:x mandatory}
+body.mobile .mrd-vp{flex:0 0 86%; scroll-snap-align:start}
+body.mobile .mrd-vp canvas{height:80vw}
+body.mobile .mrd-bottom{display:block; flex:none}
+body.mobile .mrd-cam{display:none}
+body.mobile .mr-con .ctbtns-lab{display:none}      /* (the buttons are in the dock) */
+body.mobile .mrd-grid{grid-template-columns:1fr}
+body.mobile .mrd-row{min-height:44px}
+body.mobile .mrd-row > div > button{width:40px; height:36px}
+body.mobile .mrd-row input,body.mobile .mrd-row select{height:36px; min-height:36px}
+body.mobile .mrd-line .sq{margin-left:0}
+body.mobile .mrd-line{position:sticky; top:0; z-index:3}      /* (the scan time stays in sight over the cards) */
+body.mobile.mode-mri .mrview:not([hidden]){grid-template-columns:1fr; grid-template-rows:auto auto minmax(300px,1fr)}
+body.mobile .mrv-strip{grid-row:auto; flex-direction:row; overflow-x:auto}
+body.mobile .mrv-strip button{width:76px}
+body.mobile .mrv-none{grid-column:1; grid-row:3}
+body.mobile .mrdeb{grid-template-columns:1fr}
+body.mobile .mrstats{grid-template-columns:1fr 1fr}
+body.mobile .mrmodal.show{align-items:flex-start; padding:56px 8px 84px; overflow:auto}
+body.mobile .mrd-card{padding:14px}
+body.mobile.tut-on .mrd-card.wide{padding-bottom:50vh}

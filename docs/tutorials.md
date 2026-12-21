@@ -51,6 +51,7 @@ across, there is the thing it is describing.
   needs:  '…',                         // shown if the control is not on screen yet
   before: async () => {…},             // open a drawer, switch a view
   block:  false,                       // leave the page clickable
+  leaves: true,                        // meeting the goal moves on and takes its own controls away
 }
 ```
 
@@ -63,31 +64,52 @@ like "change the kV" would tick green before the learner touched anything, becau
 already has *a* kV. Goals are **polled** at 220 ms rather than event-driven: the state they watch
 is mutated from a dozen places that do not all emit events.
 
-Two timing details that are load-bearing:
+Three timing details that are load-bearing:
 
 * `before` runs after a `setTimeout(0)`. The bay drop-downs close themselves on any document
   click, so a `before` that opens one during the same dispatch as the NEXT click gets shut again
   the moment the event reaches the document.
+* Goals are not polled while a step is still opening. A `before` can take seconds (the MRI ones may
+  have to run a skipped scan; the card says "One moment"), and the new step's goal would be judged
+  against the last step's starting value.
 * The target rect is re-measured at 260 ms and 700 ms after the step opens, and again on every
   poll. Panels that slide, tables that re-render and scan boxes that size themselves lazily all
   measure zero for a frame or two.
+
+## On a phone
+
+The card is docked across the bottom, above the tab bar (and the exposure dock, when the step uses it).
+The page behind it is scrolled until the lit controls are clear of it. Where what is lit is itself at the
+bottom, the card goes to the top. **Hide text** folds the explanation away and leaves the goal and the
+buttons.
 
 ## Coverage
 
 | Mode | Steps | Ends on |
 | --- | --- | --- |
-| X-ray | 19 | image history — change one variable, expose again, compare |
-| CT | 25 | vendor interface |
+| X-ray | 24 | image history — change one variable, expose again, compare |
+| Barium (in x-ray) | 8 | exposing on the study's clock |
+| CT | 21 | vendor interface |
+| Contrast (in CT) | 13 | whether the scan caught the right phase |
+| Fluoroscopy | 18 | an ankle reduction in theatre |
+| Mammography | 9 | exposing and reading |
+| Ultrasound | 11 | freezing and reading |
+| MRI | 32 | ending the exam and reading its review |
+| Bone densitometry | 11 | whether the density has actually changed |
 | Model editor | 8 | saving a model back as a subject |
 
-CT steps 8–15 and 22–23 point at controls that do not exist until an earlier goal has been met
+The MRI exam is a chain, so its steps never wait on an earlier goal: `src/mriPractice.js` does what was
+skipped ([mri.md](mri.md#1-the-exam)).
+
+Some CT steps point at controls that do not exist until an earlier goal has been met
 (no scouts, no scan-group table; no scan, no slice viewer). Skipping ahead shows the step's
 `needs` line rather than a blank ring.
 
 ## Keys
 
 Escape exits — **unless a popup is open**, where it belongs to the popup as its cancel key.
-Stealing it would quit the whole tutorial from a routine cancel. Left/Right step back and
+Stealing it would quit the whole tutorial from a routine cancel. Whether one was open is noted before
+any other listener runs, since the popup's own Escape may close it first. Left/Right step back and
 forward, but not while an input or slider has focus (arrows nudge a range input) and not while a
 popup is open.
 
@@ -100,6 +122,7 @@ Every goal was driven to completion in the browser, not just inspected:
 | X-ray | 14 | all met |
 | CT | 10 | all met; 2 more correctly gated with no compute service |
 | Model editor | 4 | all met |
+| MRI | 25 | all met, at desktop and phone size |
 
 The audit also hit-tests each lit region: for every step with a goal, at least one interactive
 control inside the ring must return itself from `elementFromPoint`, i.e. a real click reaches it

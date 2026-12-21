@@ -125,6 +125,20 @@
         </div>
       </div>
 
+      <div class="home-card hc-mri" data-mode="mri">
+        <div class="hc-art"></div>
+        <div class="hc-body">
+          <div class="hc-name">MRI</div>
+          <div class="hc-tag">Screening, coils, slice planning and pulse sequences at 1.5 and 3 T</div>
+          <div class="hc-desc">Take one patient through the magnet: the safety form, the metal detector,
+            the coil and the landmark, then the console. Plan the slices on a localizer, set the
+            sequence and hear it run. The images come from each tissue's proton density, T1 and T2.</div>
+          <div class="hc-acts">
+            <button class="hc-open" data-mode="mri">Open</button>
+            <button class="hc-tut" data-tut="mri" title="Walk through a brain exam from the request to the review">&#9654; Tutorial</button>
+          </div>
+        </div>
+      </div>
       <div class="home-card hc-iv" data-mode="iv">
         <div class="hc-art"></div>
         <div class="hc-body">
@@ -254,6 +268,12 @@
     <div class="iv-only ivflash" id="ivFlash" title="Flash chamber"><span>FLASH</span><i><b id="ivFlashFill"></b></i></div>
     <div class="iv-only ivviews" id="ivViews"><button data-view="overview" type="button">Arm</button><button data-view="site" type="button">Site</button><button data-view="needle" type="button">Needle</button></div>
     <div class="iv-only ivdebrief" id="ivDebrief"></div>
+    <!-- ============ MRI (src/mri.js): the prescription, the pictures and the dialogs over the room ============ -->
+    <div class="mr-only mrtabs mrseg" id="mrTabs" role="group" aria-label="Room, console or images"><button type="button" data-v="room" class="on">Room</button><button type="button" data-v="console">Console</button><button type="button" data-v="images">Images</button></div>
+    <div class="mr-only mrdesk" id="mrDesk" hidden></div>
+    <div class="mr-only mrview" id="mrView" hidden></div>
+    <div class="mr-only mrtoast" id="mrToast" role="status"></div>
+    <div class="mrmodal" id="mrModal"></div>
     <!-- TRAINER: the marked film beside the reference film (src/trainer/trainer.js) -->
     <div class="trcompare" id="trainerCompare"></div>
     <!-- FLUORO MONITORS over the room: live and reference side by side, where the C-arm is, so
@@ -1195,6 +1215,16 @@
       <div class="ivbtns"><button id="ivRestart" type="button">Restart <small>R</small></button><button id="ivEnd" type="button">End</button><button id="ivBack" type="button">Setup</button></div>
     </div>
   </div>
+
+  <!-- MRI: the procedure and the console (src/mri.js) -->
+  <div class="col mr-col" id="mrCol">
+    <div class="hdr"><div class="t" id="mrColT"><b>PROCEDURE</b> / MR</div><div class="u" id="mrZone">ZONE II</div></div>
+    <div class="pad">
+      <ol class="mrsteps" id="mrSteps"></ol>
+      <div id="mrBody"></div>
+    </div>
+  </div>
+  <div class="col mr-con" id="mrCon"></div>
 
   <div class="col" id="consoleCol">
     <!-- The two halves of this column are wrapped so the mobile pager can treat them as

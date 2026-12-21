@@ -18,6 +18,7 @@ const PAGES = { bay: '.bay', setup: '.app > .col:not(#consoleCol)', console: '#c
 // The Setup page is the mode's own column where it has one: IV's setup and checklist, the
 // Trainer's chooser and verdicts (both replace the usual columns, as on desktop).
 const pageSel = (name) => {
+  if (document.body.classList.contains('mode-mri')) return { setup: '#mrCol', console: '#mrCon' }[name] || PAGES[name];
   if (name !== 'setup') return PAGES[name];
   if (document.body.classList.contains('mode-iv')) return '#ivCol';
   if (document.body.classList.contains('trainer')) return '#trainerCol';
@@ -62,7 +63,7 @@ function setPage(name) {
 /* The exposure controls belong under the thumb on every page, so the REAL button blocks —
    listeners and all — are reparented into the dock rather than duplicated. Their original
    slots are remembered so leaving mobile puts them back exactly where they were. */
-const docked = [];   // {el, home, next}
+const docked = [];   // {el, sel, home, next}
 function dockControls() {
   const dock = $('mdock');
   if (!dock) return;
@@ -72,37 +73,38 @@ function dockControls() {
     : document.body.classList.contains('mode-fluoro') ? 'fluoro'
     : document.body.classList.contains('mode-mammo') ? 'mammo'
     : document.body.classList.contains('mode-us') ? 'us'
-    : document.body.classList.contains('mode-dxa') ? 'dxa' : null;
+    : document.body.classList.contains('mode-dxa') ? 'dxa'
+    : document.body.classList.contains('mode-mri') ? 'mri' : null;
+  // a row already in the dock is no longer under its column, so it is looked for there first:
+  // without that, every change of a body class took it out and the next one put it back
+  const row = (sel) => { const el = docked.find((d) => d.sel === sel)?.el || q(sel); if (el) want.push({ el, sel }); };
   if (mode === 'xray') {
-    const b = q('#consoleCol .btns2');            // ROTOR + EXPOSE
-    if (b) want.push(b);
+    row('#consoleCol .btns2');        // ROTOR + EXPOSE
   } else if (mode === 'fluoro') {
-    const b = q('#flPedalRow');                   // the pedal lives under the thumb
-    if (b) want.push(b);
+    row('#flPedalRow');               // the pedal lives under the thumb
   } else if (mode === 'mammo') {
-    const b = q('#mmExposeRow');                  // one press, one exposure
-    if (b) want.push(b);
+    row('#mmExposeRow');              // one press, one exposure
   } else if (mode === 'ct') {
-    const b = q('#ctConsole .ctbtns');            // MOVE TO SCAN / START / STOP row
-    if (b) want.push(b);
+    row('#ctConsole .ctbtns');        // MOVE TO SCAN / START / STOP row
   } else if (mode === 'us') {
-    const b = q('#usScanRow');                    // freeze: the only button that must be
-    if (b) want.push(b);                          // reachable while the other hand scans
+    row('#usScanRow');                // freeze: the only button that must be
+                                      // reachable while the other hand scans
+  } else if (mode === 'mri') {
+    row('#mrCon .ctbtns');            // stop, start, end the exam
   } else if (mode === 'dxa') {
-    const b = q('#dxScanRow');                    // SCAN, and the progress under it
-    if (b) want.push(b);
+    row('#dxScanRow');                // SCAN, and the progress under it
   }
   // put back anything docked that is no longer wanted (mode switch, or leaving mobile)
   for (let i = docked.length - 1; i >= 0; i--) {
     const d = docked[i];
-    if (isMobile() && want.includes(d.el)) continue;
+    if (isMobile() && want.some((w) => w.el === d.el)) continue;
     d.home.insertBefore(d.el, d.next);
     docked.splice(i, 1);
   }
   if (!isMobile()) return;
-  for (const el of want) {
+  for (const { el, sel } of want) {
     if (docked.some((d) => d.el === el)) continue;
-    docked.push({ el, home: el.parentNode, next: el.nextSibling });
+    docked.push({ el, sel, home: el.parentNode, next: el.nextSibling });
     dock.appendChild(el);
   }
   dock.classList.toggle('has', dock.children.length > 0);
@@ -118,13 +120,15 @@ function sync() {
     || document.body.classList.contains('mode-mammo')
     || document.body.classList.contains('mode-us')
     || document.body.classList.contains('mode-dxa')
-    || document.body.classList.contains('mode-iv');
+    || document.body.classList.contains('mode-iv')
+    || document.body.classList.contains('mode-mri');
   // (at boot the home screen sits over the default x-ray room: both classes are on)
   const show = isMobile() && inMode && !document.body.classList.contains('mode-home');
   $('mtabs')?.classList.toggle('show', show);
   // (IV and the Trainer have no Console or Image page: from one of those, back to the room)
   const own = document.body.classList.contains('mode-iv') || document.body.classList.contains('trainer');
-  if (show) setPage(own && (active === 'console' || active === 'image') ? 'bay' : active);
+  const mr = document.body.classList.contains('mode-mri');              // (MRI's pictures are in the bay)
+  if (show) setPage((own && (active === 'console' || active === 'image')) || (mr && active === 'image') ? 'bay' : active);
   else document.querySelectorAll('.mpage-on').forEach((el) => el.classList.remove('mpage-on'));
   dockControls();
 }

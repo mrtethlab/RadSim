@@ -13,6 +13,7 @@
 //    goal   { label, done(arm), arm? }  — omit for explanation-only steps
 //    before optional async setup (open a drawer, switch a view)
 //    block  false to leave the whole page clickable for this step
+//    leaves true when meeting the goal moves on and takes the step's own controls away (MRI)
 // ============================================================================
 
 const S = () => window.__radsimState;
@@ -1666,3 +1667,400 @@ export const DXA_STEPS = [
       + 'which is the share the technologist owns.',
   },
 ];
+
+// ---------------------------------------------------------------- MRI
+// The exam is a chain, so each step first has it brought to its own part (src/mriPractice.js): what
+// the learner did is kept, what they skipped is done for them. The patient is always the same one.
+const MR = () => window.radsimMR, MX = () => MR().state();
+const mrDo = (part) => () => MR().bring(part);
+const MR_STAGES = ['request', 'screen', 'prep', 'position', 'landmark', 'console'];
+const mrPast = (stage) => MR_STAGES.indexOf(MX().stage) > MR_STAGES.indexOf(stage);
+const mrStep = (id) => MX().steps.find((s) => s.def.id === id);
+const mrDone = (id) => mrStep(id)?.status === 'done';
+const mrOpen = (part, id, view = 'console', clean = false) => async () => {
+  await MR().bring(part);
+  const X = MX(), s = mrStep(id); if (!s) return;
+  if (!X.run) { MR().DO.pick(X.steps.indexOf(s)); if (clean) MR().tidy(s); }
+  MR().setView(view); MR().column(); MR().desk().refresh();
+};
+// the pictures of one step; `like`: at the slice the learner left that other step on
+const mrShow = (part, id, like) => async () => {
+  await MR().bring(part);
+  const s = mrStep(id)?.series[0], o = like && mrStep(like)?.series[0];
+  if (s) { if (o && o.count === s.count) s.at = o.at; MR().viewer().show(s, 0); }
+  MR().setView('images');
+};
+// how far a step's slices are turned from where the anatomy wants them, degrees
+const mrOff = (s) => { const w = MR().wanted(s), n = s.st.n; return Math.acos(Math.min(1, Math.abs(w.n[0] * n[0] + w.n[1] * n[1] + w.n[2] * n[2]))) * 180 / Math.PI; };
+
+export const MRI_STEPS = [
+  {
+    sel: '.bay',
+    title: 'The magnet is always on',
+    text: 'The white ring is a coil of superconducting wire in liquid helium. The current in it never '
+      + 'stops, so the field is there day and night, scan or no scan: 3 tesla is about 60,000 times the '
+      + 'Earth&rsquo;s. Anything steel that comes near is pulled in, hard. Most of the work before an MR '
+      + 'scan is about that. The chirp you can hear is the pump that keeps the helium cold. Drag to look '
+      + 'round the room, scroll to zoom.',
+    before: () => { MR().practice(); return MR().bring('ids'); },
+  },
+  {
+    sel: ['#mrSteps', '#mrZone'],
+    title: 'Six steps, four zones',
+    text: 'The track shows where you are in the exam. A step opens when the one before it is finished, '
+      + 'and the button at the foot of the column names whatever is missing. The tag at the top is the '
+      + 'safety zone. <b>Zone I</b> is open to anyone. In <b>zone II</b> patients are met and '
+      + 'questioned. <b>Zone III</b> is behind a locked door, for people who have been screened. '
+      + '<b>Zone IV</b> is the magnet room itself.',
+  },
+  {
+    sel: '#mrBody .grp:has([data-act=exam])',
+    title: 'The examination',
+    text: 'The part being examined decides the coil, which way round the patient lies, the landmark and '
+      + 'the list of measurements. On the brain, <b>Angiogram</b> adds a scan that makes flowing blood '
+      + 'bright without contrast, and <b>Gadolinium</b> adds a cannula and a T1 scan after the '
+      + 'injection. The liver is scanned in breath-holds, with three timed phases after one injection. '
+      + 'This walkthrough uses the plain brain.',
+  },
+  {
+    sel: '#mrBody .grp:has([data-act=b0])',
+    title: 'Field strength',
+    text: 'Twice the field gives about twice the signal, which can be spent on thinner slices or a '
+      + 'shorter scan. It has costs. The radio pulses heat the patient <b>four times</b> as much, '
+      + 'metal spoils more of the image, and some implants are cleared for 1.5 T and not for 3 T. '
+      + 'Every protocol here has its own version for each field.',
+    goal: {
+      label: 'Switch to the other field strength',
+      arm: () => MX().b0,
+      done: (a) => MX().b0 !== a,
+    },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=ids])', '#mrBody .mrnext[data-at=request]'],
+    title: 'The right patient',
+    leaves: true,
+    text: 'Read the request, then check the name and the number against the wristband. Two '
+      + 'identifiers, every time. Call the patient in when they match.',
+    before: () => { MR().practice(); return MR().bring('ids'); },
+    goal: {
+      label: 'Tick the check and call the patient in',
+      done: () => mrPast('request'),
+    },
+  },
+  {
+    sel: '#mrBody .grp:has(.mrq)',
+    title: 'The safety form',
+    text: 'Every <b>yes</b> has to be settled before the door opens. This patient has two. A splinter '
+      + 'of steel left in an eye can move in the field and blind it, so a history of welding means x-ray '
+      + 'films of the orbits first. A foil-backed medicine patch can burn the skin, so it comes off. '
+      + 'Press a yes to see the choices. A wrong one says why, and is noted in the review at the end. '
+      + 'Other patients bring pacemakers, clips and stents, and some of them must not be scanned.',
+    before: () => { MR().practice(); return MR().bring('form'); },
+    goal: {
+      label: 'Settle both yeses',
+      done: () => MX().pt.form.every((f) => !f.yes || MX().res[f.id]?.ok),
+    },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=sign])', '#mrBody .mrnext[data-at=screen]'],
+    title: 'Weight, and both signatures',
+    leaves: true,
+    text: 'The weight is measured, not guessed: the scanner works out from it how much radio power each '
+      + 'kilogram takes. Then the patient and the technologist both sign, and the patient goes to change.',
+    before: mrDo('sign'),
+    goal: {
+      label: 'Sign, and go to the changing room',
+      done: () => mrPast('screen'),
+    },
+  },
+  {
+    sel: '#mrBody .grp:has([data-act=gown])',
+    title: 'Nothing metal comes along',
+    text: 'A gown, because some sports clothing has metal thread that heats up. Phones, keys and shoes '
+      + 'go in the locker: they can fly, or be ruined. Bank cards are wiped by the field.',
+    before: mrDo('dress'),
+    goal: {
+      label: 'Put the patient in a gown and empty all four pockets',
+      done: () => mrPast('prep') || (MX().prep.gown && document.querySelectorAll('#mrBody [data-act=pocket].done').length === 4),
+    },
+  },
+  {
+    sel: '#mrBody .grp:has([data-act=told])',
+    title: 'Tell them what is coming',
+    text: 'A scan is loud, narrow and long, and it only works if the patient keeps still. Someone who '
+      + 'knows that the knocking is normal, how long each part takes and that help is one squeeze away '
+      + 'is far more likely to finish. For the liver, the breath-hold is practised here too.',
+    before: mrDo('told'),
+    goal: { label: 'Explain the scan', done: () => MX().prep.told },
+  },
+  {
+    sel: '#mrBody .grp:has(.mrgate)',
+    title: 'The metal detector',
+    text: 'The two posts by the door sense <b>ferromagnetic</b> metal, the kind a magnet pulls. '
+      + 'Aluminium and titanium pass. It is the last check and does not replace the form. People '
+      + 'forget things: if it sounds, find out what it is, take it off and walk through again.',
+    before: mrDo('gate'),
+    goal: { label: 'Get the patient through on CLEAR', done: () => MX().prep.gate === 'ok' },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=chair])', '#mrBody .mrnext[data-at=prep]'],
+    title: 'What may cross the door',
+    leaves: true,
+    text: 'Equipment is labelled. <b>MR Safe</b> has no metal at all. <b>MR Conditional</b> is safe under '
+      + 'the conditions on its label. <b>MR Unsafe</b> never goes in: an ordinary steel wheelchair would '
+      + 'be off the floor before it reached the table. The same goes for oxygen cylinders, drip stands '
+      + 'and floor polishers.',
+    before: mrDo('way'),
+    goal: { label: 'Choose a way in, and take the patient into the magnet room', done: () => mrPast('prep') },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=dir])', '#mrBody .grp:has([data-act=coil])', '.bay'],
+    title: 'Direction and coil',
+    text: 'The body answers the radio pulses with a very faint signal. The <b>coil</b> is the aerial that '
+      + 'picks it up, and it has to be close: the head coil closes over the face, the knee coil round '
+      + 'the knee. The brain goes in head first. Plug the coil in with the cable straight, because a '
+      + 'loop of cable can heat up and burn.',
+    before: mrDo('coil'),
+    goal: {
+      label: 'Head first, the head coil on, and its plug in',
+      done: () => mrPast('position') || (MX().pos.dir === 'HFS' && MX().pos.coil === 'head' && MX().pos.plug),
+    },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=ear])', '#mrBody .grp:has([data-act=arms])', '#mrBody .mrnext[data-at=position]', '.bay'],
+    title: 'Ears, the ball, and burns',
+    leaves: true,
+    text: 'The scanner can pass 100 dB(A), so ear plugs <b>and</b> headphones. The <b>alarm ball</b> '
+      + 'goes in the hand: a squeeze stops the scan. Arms lie at the sides. Clasped hands, or bare '
+      + 'thighs touching, close a loop that the radio pulses can drive a current round, and the skin '
+      + 'burns where it touches. Pads keep skin off skin and off the bore. A wedge under the knees and '
+      + 'a blanket help the patient lie still.',
+    before: mrDo('comfort'),
+    goal: { label: 'Make the patient ready, and go on to the landmark', done: () => mrPast('position') },
+  },
+  {
+    sel: ['#mrBody .grp:has(.mrmark)', '#mrBody .grp:has(.mrtable)', '.bay'],
+    title: 'Table up, laser on',
+    text: 'The part has to end up at the exact centre of the magnet, the <b>isocentre</b>, where the '
+      + 'field is most even. A laser at the mouth of the bore marks the place. The patient closes their '
+      + 'eyes first. For the head the landmark is the <b>glabella</b>, the bone between the eyebrows.',
+    before: mrDo('laser'),
+    goal: {
+      label: 'Hold Up until the table stops, then switch the laser on',
+      done: () => mrPast('landmark') || (MX().tab.y > -17.6 && (MX().laser || MX().lm.set)),
+    },
+  },
+  {
+    sel: ['#mrBody .grp:has(.mrtable)', '#mrBody .grp:has([data-act=set])', '.bay'],
+    title: 'The laser on the mark',
+    text: 'Hold <b>In</b> and watch the red line come down over the head. The table speeds up the longer you hold. '
+      + 'The readout says how far it is from the mark and which way, and the 1 mm keys finish the job. '
+      + '<b>Set</b> tells the scanner that this is the place. If you set it too soon, Clear and go again.',
+    before: mrDo('set'),
+    goal: {
+      label: 'Set the landmark within 5 mm',
+      done: () => MX().lm.set && Math.abs(MX().lm.err) <= 5,
+    },
+  },
+  {
+    sel: ['#mrBody .grp:has([data-act=set])', '#mrBody .grp:has([data-act=door])', '#mrBody .mrnext[data-at=landmark]', '.bay'],
+    title: 'To the centre, and shut the door',
+    leaves: true,
+    text: '<b>ISO</b> drives the landmark from the laser to the isocentre. Then leave the room and close '
+      + 'the door. The walls, the window and the door are a copper shield: with the door open, radio '
+      + 'noise from outside gets in and draws bright lines across the images.',
+    before: mrDo('iso'),
+    goal: { label: 'Move to the isocentre, close the door, go to the console', done: () => mrPast('landmark') },
+  },
+  {
+    sel: '#mrBody .grp:has(.mrprog)',
+    title: 'The program',
+    text: 'An MR exam is a list of separate measurements, each with its own contrast and its own time. '
+      + 'The number on the right is how long it takes. The first is always the <b>localizer</b>, a few '
+      + 'quick slices to plan the others on. <b>Repeat</b> adds a measurement again, for when the '
+      + 'patient moved. <b>Remove</b> takes out one that is not needed.',
+    before: mrOpen('loc', 'loc'),
+  },
+  {
+    sel: ['#mrCon .grp:has(#mrName)', '#mrStart'],
+    title: 'Run the localizer',
+    text: 'The scanner first <b>adjusts</b> to this patient: the exact frequency, the pulse strength, the '
+      + 'evenness of the field. Then it measures. The left square is <b>k-space</b>, the raw data coming '
+      + 'in line by line. The right one is the picture worked out from it. The time shown is the real '
+      + 'time. <b>Speed</b> runs it faster, and <b>Skip to the images</b> jumps to the end.',
+    before: mrOpen('loc', 'loc'),
+    goal: { label: 'Press Start and let the localizer finish, or skip it', done: () => mrDone('loc') },
+  },
+  {
+    sel: '#mrDesk .mrd-views',
+    title: 'Plan the slices',
+    text: 'The T2 is open, and its slices are drawn in yellow on the three localizer pictures. This head '
+      + 'lies a little crooked, as heads do, so the slices do not match it yet. Drag inside the stack to '
+      + 'move it, drag a round handle to turn it, and use the wheel or the small arrows to go through '
+      + 'the localizer. A brain needs cover from the top of the skull to the foramen magnum, square to '
+      + 'the midline.',
+    before: mrOpen('t2', 't2'),
+    goal: {
+      label: 'Move or turn the stack',
+      arm: () => JSON.stringify(mrStep('t2').st),
+      done: (a) => mrDone('t2') || JSON.stringify(mrStep('t2').st) !== a,
+    },
+  },
+  {
+    sel: '#mrDesk .mrd-tools',
+    title: 'Let the scanner line it up',
+    text: '<b>Auto align</b> finds the anatomy on the localizer and turns the stack to suit it. Look at '
+      + 'it afterwards all the same. <b>Tra, Sag, Cor</b> set the plane, <b>Centre</b> puts the stack at '
+      + 'the isocentre and <b>Reset</b> goes back to the protocol. <b>Copy slices from</b> gives this '
+      + 'measurement the slices of another, so that two contrasts can be compared slice for slice.',
+    before: mrOpen('t2', 't2'),
+    goal: { label: 'Press Auto align', done: () => mrDone('t2') || mrOff(mrStep('t2')) < 0.5 },
+  },
+  {
+    sel: ['#mrDesk .mrd-cards', '#mrDesk .mrd-line'],
+    title: 'Signal, detail and time',
+    text: 'The line at the top is what an operator reads before pressing start: the scan time '
+      + '(<b>TA</b>), the voxel size and the signal against the protocol as it came (<b>Rel. SNR</b>). '
+      + 'The three pull against each other. A voxel half as thick has half the signal, and averaging '
+      + 'twice to win it back doubles the time but gives only 1.4 times the signal. Values you change '
+      + 'turn amber.',
+    before: mrOpen('t2', 't2'),
+    goal: {
+      label: 'Change the slice thickness and watch Rel. SNR',
+      arm: () => mrStep('t2').p.thk,
+      done: (a) => mrDone('t2') || mrStep('t2').p.thk !== a,
+    },
+  },
+  {
+    sel: ['#mrDesk .mrd-cards', '#mrDesk .mrd-line'],
+    title: 'TR and TE make the contrast',
+    text: '<b>TR</b> is the time between pulses, <b>TE</b> the wait before listening. Both short gives '
+      + '<b>T1</b> weighting: fat and white matter bright, fluid dark. Both long gives <b>T2</b>: fluid '
+      + 'bright. A long TR with a short TE shows <b>proton density</b>. Some values cannot be done. Type '
+      + '<b>5</b> for TE: the first echo is not back that soon, so the scanner refuses and offers the '
+      + 'changes that would work. The next step puts the protocol back as it was.',
+    before: mrOpen('t2', 't2'),
+    goal: {
+      label: 'Set TE to 5, then take one of the offered changes',
+      arm: () => ({ seen: false }),
+      done: (a) => {
+        const now = !!document.querySelector('#mrDesk .mrd-warn .blk');
+        a.seen = a.seen || now; return mrDone('t2') || (a.seen && !now);
+      },
+    },
+  },
+  {
+    sel: '#mrCon .grp:has(#mrSarV)',
+    title: 'What limits a scan',
+    text: 'Heat, nerves and noise. <b>SAR</b> is the radio power each kilogram absorbs, which warms the '
+      + 'patient. It rises with the square of the field and of the flip angle. <b>Stimulation</b> is how '
+      + 'close the switching gradients come to making nerves twitch. A protocol over either limit will '
+      + 'not start. <b>Sound</b> is the level inside the bore, shown once the scan is running. '
+      + '<b>Energy</b> adds up what the whole exam has put into the patient.',
+    before: mrOpen('t2', 't2', 'console', true),
+  },
+  {
+    sel: '#mrCon .grp:has(#mrListen)',
+    title: 'What the patient hears',
+    text: 'The noise is the gradient coils being pushed about in the field each time their current '
+      + 'changes, so every sequence has its own rhythm. Here it is worked out from the protocol you are '
+      + 'about to run. Listen from the control room, from beside the magnet, or from inside the bore '
+      + 'through ear plugs and headphones.',
+    before: mrOpen('t2', 't2', 'console', true),
+    goal: {
+      label: 'Choose another place to listen from',
+      arm: () => MX().listen || 'control',
+      done: (a) => (MX().listen || 'control') !== a,
+    },
+  },
+  {
+    sel: ['#mrCon .grp:has(#mrName)', '#mrStart'],
+    title: 'Measure the T2',
+    text: 'Start it and give it a few seconds at normal speed. This sequence reads many lines of k-space '
+      + 'after each pulse, which is why it knocks so fast. The <b>middle</b> of k-space carries the '
+      + 'contrast and the <b>edges</b> carry the fine detail. All the slices are measured together, a '
+      + 'few lines at a time, so if the patient moves, every slice is spoiled.',
+    before: mrOpen('t2', 't2', 'console', true),
+    goal: { label: 'Run the T2, or skip to its images', done: () => mrDone('t2') },
+  },
+  {
+    sel: '#mrView',
+    title: 'Read the T2',
+    text: 'Fluid is white: the ventricles, the folds, the eyes. White matter is <b>darker</b> than grey. '
+      + 'Bone is black because it gives almost no signal. Swelling and most disease hold extra water, '
+      + 'so they are bright here too. The wheel goes through the slices and dragging changes the '
+      + 'window. The numbers have no fixed scale: a grey only means brighter or darker than its '
+      + 'neighbours.',
+    before: mrShow('flair', 't2'),
+    goal: {
+      label: 'Go to another slice',
+      arm: () => MR().viewer().V.panes[0].i,
+      done: (a) => MR().viewer().V.panes[0].i !== a,
+    },
+  },
+  {
+    sel: '#mrDesk .mrd-tools',
+    title: 'The same slices again',
+    text: 'Next is the <b>FLAIR</b>, a T2 with the fluid turned black. It will be read beside the T2, '
+      + 'so both need exactly the same slices. Copy them, and the angle and position come along.',
+    before: mrOpen('flair', 'flair'),
+    goal: {
+      label: 'Copy the slices from t2_tse_tra',
+      done: () => mrDone('flair') || JSON.stringify(mrStep('flair').st.c) === JSON.stringify(mrStep('t2').st.c),
+    },
+  },
+  {
+    sel: ['#mrCon .grp:has(#mrName)', '#mrStart'],
+    title: 'Measure the FLAIR',
+    text: 'An extra pulse first turns all the signal upside down. As it recovers, each tissue passes '
+      + 'through zero at its own time. Fluid does so after about two and a half seconds, the '
+      + '<b>TI</b>, and a picture started at that moment has no fluid in it. The wait is why FLAIR '
+      + 'takes longer than the T2. <b>STIR</b>, on the spine, does the same to fat with a much shorter TI.',
+    before: mrOpen('flair', 'flair'),
+    goal: { label: 'Run the FLAIR, or skip to its images', done: () => mrDone('flair') },
+  },
+  {
+    sel: '#mrView',
+    title: 'Side by side',
+    text: 'Same patient, same slice, two contrasts. The fluid is white on one and black on the other, '
+      + 'while the brain looks much alike. A lesion against a ventricle is hard to see beside white '
+      + 'fluid and plain beside black. With a sagittal in one half, <b>Reference lines</b> show where '
+      + 'the other slice cuts it.',
+    before: mrShow('end', 'flair', 't2'),
+    goal: { label: 'Press 2 to show both', done: () => MR().viewer().V.n >= 2 },
+  },
+  {
+    sel: '#mrBody .grp:has(.mrprog)',
+    title: 'The rest of the program',
+    text: '<b>T1 MPRAGE</b> is the whole brain in 1 mm cubes, so it can be cut in any plane afterwards. '
+      + '<b>Diffusion</b> shows where water cannot move freely, and an acute stroke lights up on it '
+      + 'within minutes. <b>T2*</b> turns old blood, iron and calcium black. Run any of them now if you '
+      + 'like, or go on.',
+    before: async () => { await MR().bring('end'); MR().setView('console'); },
+  },
+  {
+    sel: '#mrCon .mremer',
+    title: 'When something goes wrong',
+    text: '<b>Table out</b> stops the scan and brings the patient to you. Do that first for anyone who is '
+      + 'unwell, and treat them <b>outside</b> the magnet room, because the rescue team&rsquo;s equipment '
+      + 'is steel. <b>Quench</b> boils off the helium and takes the field down in about half a minute. '
+      + 'It is for someone pinned against the magnet, or a fire in the room, and the scanner is out of use '
+      + 'for days.',
+    before: mrDo('end'),
+  },
+  {
+    sel: '#mrEnd',
+    title: 'End the exam',
+    text: 'The table comes out, the coil comes off, a fresh patch goes on and the locker is emptied. '
+      + 'The review lists each measurement, how far its slices were off the right plane, how much '
+      + 'of the brain they covered, and anything to note from screening and set-up.',
+    before: mrDo('end'),
+    goal: { label: 'End the exam and read the review', done: () => MX().over },
+  },
+];
+export const MRI_END = {
+  title: 'That is a whole MR exam',
+  text: 'The spine, the knee and the liver go the same way, each with its own coil, landmark and list '
+    + 'of measurements. Open the mode and take one through on your own. The next patient&rsquo;s form '
+    + 'will be a different one.',
+};

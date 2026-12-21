@@ -17,6 +17,7 @@ const MODE_SOUNDS = {
   xray: ['press', 'start', 'buzz', 'end', 'cooldown', 'tableMove'],   // (the bucky's motor: the table motor, quiet)
   ct: ['breathIn', 'breathNormal', 'tableMove', 'ctExposureS1', 'buzz'],
   dxa: ['dxaStep'],
+  mri: ['breathIn', 'breathNormal', 'tableMove'],
 };
 
 export const Sound=(()=>{
