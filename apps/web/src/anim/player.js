@@ -292,6 +292,8 @@ function jumpStep(d) {
   sfx.stopAll();
 }
 function jumpTo(i) { if (!P?.flat[i]) return; P.pending = i; sfx.stopAll(); }
+// (development only: a step at a time into it, for checking a film's frames)
+if (import.meta.env.DEV) window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; };
 
 function paintChapters() {
   const d = P.dom;
@@ -368,7 +370,7 @@ function loopFrame() {
   if (p.playing && !document.hidden) p.tl += dt * p.speed * readingRate(p.flat[p.idx], p.tl);
   let enter = false;
   if (p.idx < 0) { p.idx = 0; p.tl = 0; enter = true; }
-  if (p.pending != null) { p.idx = p.pending; p.pending = null; p.tl = 0.001; enter = true; }
+  if (p.pending != null) { p.idx = p.pending; p.pending = null; p.tl = p.seekT || 0.001; p.seekT = 0; enter = true; }
   else if (p.autoplay && p.tl >= p.flat[p.idx].dur) { p.tl -= p.flat[p.idx].dur; p.idx = (p.idx + 1) % p.flat.length; enter = true; }
   const i = p.idx, st = p.flat[i], t = p.tl;
   if (enter) {
