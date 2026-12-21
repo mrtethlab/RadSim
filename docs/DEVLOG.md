@@ -8,14 +8,14 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
-### MRI: the animation
+### MRI: the animation — [#101](https://github.com/mrtethlab/RadSim/pull/101)
 - **How the picture is made, in 48 steps** (`src/anim/films/mri.js` and `films/mri/`): the scanner with its covers cut away (magnet, shims, gradients, radio coils, the field that never switches off); protons lining up, precessing and resonating; T1, T2, the spin echo, TR and TE, and a brain whose contrast is worked out live as they move; slice selection, frequency and phase encoding; k-space filling as the picture forms, one point and its stripes, centre and edges, wrap, scan time, turbo spin echo, echo-planar and parallel imaging.
 - **The kinds of scan and what each is for**: T1 and T2, FLAIR, diffusion, susceptibility, gadolinium, fat suppression, spine, joints, angiography, the dynamic liver, in and opposed phase, MRCP, cardiac cine, fMRI and spectroscopy, each on scans that show its finding (a stroke an hour old, multiple sclerosis, a tumour, a haemorrhage with microbleeds, a fracture, a herniated disc, a torn meniscus, a liver cancer and a haemangioma, a fatty liver, bile duct stones, an aneurysm). Last, four brain diseases in seven weightings, and which an exam uses for each question.
 - **The pictures are the app's own scanner's** (`scripts/build-anim-mri.mjs`): its simulator on the shipped models with the exams' protocols, disease painted in as tissue with its own relaxation, diffusion and gadolinium uptake. The marks find each finding by comparing with the healthy picture.
 - Captions are a sentence or two, placed beside what they name; on a phone the panels stack and long lists wrap.
 - **Checked:** every step at 1280x720 and 375x812 with no errors; the bake run twice to the same bytes. `npm test`: new `test/mri-film.test.js` (8 tests: contrast order, the inversion nulls, k-space and back, one point one pattern, wrap, centre and edges, the painted disease, the baked sheets), proved on five breakages.
 
-### MRI: a recorded compressor
+### MRI: a recorded compressor — [#101](https://github.com/mrtethlab/RadSim/pull/101)
 - **The helium compressor's chirp is now a recording** (`sounds/mri/coldHead.wav`) in place of the synthesised one, which is removed. It plays in stereo, at the loudness the old one had in the control room, in the magnet room and in the patient's ears.
 - The recording ended on a jump that would have clicked every four seconds. Its ends are overlapped by 16 ms, and the beat stays even through the join.
 - **Checked:** the join measured after the browser's own resampling; one sound playing after leaving the room and coming back; the three listening places; scans still heard when the file does not load. `npm test`: 417 passing (one new, proved on two breakages).
