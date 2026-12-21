@@ -18,8 +18,8 @@
      Wansapura 1999 (JMRI 9:531): white and grey matter T1 and T2* at 3 T, in vivo; at 1.5 T the
        usual in vivo 600 and 950 ms (Nishimura, Principles of MRI). Stanisz's grey matter T1 is an
        excised-tissue value a third longer than in vivo, and flattened the grey-white contrast.
-     de Bazelaire 2004 (Radiology 230:652): kidney, spleen, pancreas, prostate, uterus, fat, marrow
-     Gold 2004 (AJR 183:343): cartilage, muscle, synovial fluid, and fat as a fast spin echo sees it
+     de Bazelaire 2004 (Radiology 230:652): kidney, spleen, pancreas, prostate, uterus, marrow, fat's T2
+     Gold 2004 (AJR 183:343): cartilage, muscle, synovial fluid; fat's T1, and its T2 as a fast spin echo sees it
      Rakow-Penner 2006 (JMRI 23:87): fibroglandular breast
    The rest (skin, tendon, meniscus, disc, dura, gut contents) are rounded from the ranges the
    musculoskeletal and body literature gives: right in order, not to be quoted.
@@ -41,7 +41,7 @@ export const fatShiftHz = (b0) => FAT_PPM * GAMMA_MHZ * b0;
 /* FAT ITSELF, the pool every fatty tissue shares. t2: a single spin echo's. t2fse: a fast spin
    echo's train of close refocusing pulses stops the J-coupling that dephases fat between them, so
    fat decays far slower and stays bright on a fast T2, where a true spin echo has it grey. */
-export const FAT = { pd: 0.9, t1: [343, 382], t2: [74, 68], t2fse: [165, 133], t2s: [40, 25], adc: 0.05 };
+export const FAT = { pd: 0.9, t1: [288, 371], t2: [74, 68], t2fse: [165, 133], t2s: [40, 25], adc: 0.05 };
 
 const W = (o) => ({ pd: 0.8, ff: 0, adc: 1, gd: 0, t2s: null, flow: 0, kind: null, ...o });
 export const TISSUES = {

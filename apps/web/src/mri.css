@@ -79,17 +79,10 @@ body.mode-mri .bayctl, body.mode-mri .ctrst, body.mode-mri #palpPanel, body.mode
 .mrsteps .done::before,.mrsteps .cur::before{background:#2f6d4a}
 .mrsteps .cur{color:#fff}
 .mrsteps .cur i{border-color:var(--cyan); background:var(--cyan); color:#05252a}
-.mrtools{display:flex; justify-content:flex-end; gap:6px; margin-bottom:8px}
 .mrtgl{padding:5px 10px; border:1px solid var(--edge2); border-radius:3px; background:var(--panel2); color:var(--muted); font:500 12px/1.1 var(--disp); letter-spacing:.6px; cursor:pointer}
 .mrtgl:hover:not(:disabled){color:var(--txt); border-color:var(--cyan-dim)}
 .mrtgl.on{border-color:var(--cyan); background:var(--cyan-dim); color:#eafcff}
 .mrtgl:disabled{opacity:.4; cursor:not-allowed}
-.mrcmp{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--edge2); border-radius:4px; overflow:hidden; background:#0c1116}
-.mrcmp > div{padding:7px 9px 9px; border-top:2px solid var(--amber)}
-.mrcmp > .m{border-top-color:var(--cyan); border-left:1px solid var(--edge2)}
-.mrcmp b{display:block; margin-bottom:2px; color:var(--amber); font:400 10px/1 var(--seg); letter-spacing:2px}
-.mrcmp .m b{color:var(--cyan)}
-.mrcmp span{display:block; color:#b9c6d1; font-size:13px; line-height:1.28}
 .mrexams{display:grid; grid-template-columns:1fr 1fr; gap:7px}
 .mrexams button{display:flex; flex-direction:column; align-items:center; gap:5px; padding:9px 4px 8px; border:1px solid var(--edge2); border-radius:5px; background:var(--panel2); color:var(--txt); font:500 14px/1.1 var(--disp); letter-spacing:.4px; cursor:pointer}
 .mrexams button:hover{border-color:var(--cyan-dim)}
@@ -274,14 +267,6 @@ body.mode-mri .mrmodal.show{display:flex; align-items:center; justify-content:ce
 .mrd-card h3.r{color:#ff7a70}
 .mrd-card p{margin:0 0 6px; font-size:15.5px; line-height:1.4}
 .mrd-card .why{color:var(--amber)}
-.mrtab{width:100%; border-collapse:collapse; font-size:14.5px; line-height:1.3}
-.mrtab th,.mrtab td{padding:7px 9px; border-bottom:1px solid var(--edge); text-align:left; vertical-align:top}
-.mrtab tbody th{width:15%; color:#fff; font-weight:600}
-.mrtab td{width:42.5%; color:#bccad5}
-.mrtab td:last-child{background:#10242b; color:#dcf3f6}
-.mrtab thead th{font:400 12px/1 var(--seg); letter-spacing:2px}
-.mrtab .c{color:var(--amber)}
-.mrtab .m{color:var(--cyan)}
 .mrstats{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px}
 .mrstats div{padding:10px; border:1px solid var(--edge2); border-radius:5px; background:#0c1116}
 .mrstats b{display:block; font:400 23px/1 var(--seg); color:var(--amber)}
@@ -331,4 +316,3 @@ body.mobile .mrdeb{grid-template-columns:1fr}
 body.mobile .mrstats{grid-template-columns:1fr 1fr}
 body.mobile .mrmodal.show{align-items:flex-start; padding:56px 8px 84px; overflow:auto}
 body.mobile .mrd-card{padding:14px}
-body.mobile .mrtab{font-size:13px}

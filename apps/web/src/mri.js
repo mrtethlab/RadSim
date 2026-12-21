@@ -20,10 +20,9 @@ import { apply, applyT, judge, rotation, stack, toScanner, unit } from './core/m
 import { EXAMS, idealStack, program, protocolOf } from './core/mrProtocols.js';
 import { conflicts, derive, fmtTA, sarOf } from './core/mrSequence.js';
 import { ACTIONS, FORGOTTEN, makePatient, POCKETS, resolve } from './core/mrSafety.js';
-import { ACTION, STEP, TABLE } from './core/mrCompare.js';
 import { buildMRRoom, MAG } from './mriModel.js';
 import { ask, load, stop as stopWorkers } from './mriEngine.js';
-import { forget, newSeries, project3d, reformat, want, wantAll, windowOf } from './mriSeries.js';
+import { forget, newSeries, project3d, reformat, want, wantAll, windowOf, paint } from './mriSeries.js';
 import { MRSound } from './mriAudio.js';
 import { makeDesk } from './mriDesk.js';
 import { makeViewer } from './mriViewer.js';
@@ -35,7 +34,7 @@ const COILS = { head: 'Head 20', knee: 'Knee 15', spine: 'Spine 32', body: 'Body
 const ORDER = STAGES.map((s) => s[0]), idx = (s) => ORDER.indexOf(s);
 const HOLD_MAX = 22;                                       // seconds this patient holds a breath without moving
 
-let ctx = null, room = null, building = null, desk = null, viewer = null, loop = 0, last = 0, X = null, showCmp = true, seed = 1 + Math.floor(Math.random() * 9000), cold = null, prepTone = null;
+let ctx = null, room = null, building = null, desk = null, viewer = null, loop = 0, last = 0, X = null, seed = 1 + Math.floor(Math.random() * 9000), cold = null, prepTone = null;
 
 /* ---------------------------------------------------------------- the state of one exam */
 function fresh(o = {}) {
@@ -66,7 +65,6 @@ const grp = (t, inner, side = '') => `<div class="grp"><div class="lab">${t}${si
 const seg = (act, list, cur, cls = '') => `<div class="mrseg ${cls}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const task = (act, t, done, o = {}) => `<button type="button" class="mrtask${done ? ' done' : ''}${o.hot ? ' hot' : ''}" data-act="${act}"${o.v != null ? ` data-v="${o.v}"` : ''}${o.dis ? ' disabled' : ''}><i></i><span>${t}${o.sub ? ` <small>${o.sub}</small>` : ''}</span></button>`;
 const next = (label, act = 'next') => { const n = need(); return `<button type="button" class="mrnext${n.length ? '' : ' go'}" data-act="${act}">${label}</button>`; };
-const strip = (c) => (showCmp && c ? `<div class="mrcmp"><div class="c"><b>CT</b><span>${c.ct}</span></div><div class="m"><b>MR</b><span>${c.mr}</span></div></div>` : '');
 const ICON = {
   brain: '<path d="M16 26c-6-2-8-8-6-13S18 4 25 5s12 6 11 13c0 4 3 5 2 7l-3 2c0 5-2 7-7 6v5H16z"/>', lspine: '<path d="M20 4h9v6h-9zM19 12h9v6h-9zM19 20h9v6h-9zM20 28h9v6h-9zM22 36h8l-2 6h-5z"/>',
   knee: '<path d="M17 3h13v13l3 5-3 5v15H18V26l-3-5 2-5zM13 18a4 5 0 0 0 0 7"/>', abdomen: '<path d="M8 15c9-6 23-6 31-2 1 7-5 10-13 11-6 1-9 9-15 8-4-4-5-12-3-17z"/>',
@@ -120,16 +118,16 @@ const VIEW = {
   },
   console() {
     const rows = X.steps.map((s, i) => { const run = X.run?.s === s; return `<div class="mrstep ${s.status}${s === X.cur ? ' cur' : ''}${run ? ' run' : ''}" data-act="pick" data-v="${i}" role="button" tabindex="0"><i></i><span>${s.name}<small>${s.def.gd ? (s.def.gd < 100 || s.def.gd === 180 ? `+${s.def.gd} s ` : '+5 min ') : ''}${s.def.want ? s.def.want.split(':')[0] : 'Three planes'}</small></span><em>${fmtTA(derive(s.p, X.b0).taMs)}</em></div>`; }).join('');
-    const c = X.cur, cmp = !c ? STEP.console : c.def.loc ? ACTION.localizer : X.run?.phase === 'adjust' ? ACTION.prescan : c.status === 'todo' && X.run?.s !== c && !c.touched ? ACTION.plan : c.def.gd ? ACTION.gd : ACTION[c.p.ti && c.p.type === 'tse' ? 'tir' : c.p.type] || STEP.console;
+    const c = X.cur;
     return grp('Program', `<div class="mrprog">${rows}</div><div class="mrpair">${btn('again', 'Repeat', { dis: !c, title: 'Add this measurement again' })}${btn('drop', 'Remove', { dis: !c || c.status !== 'todo' || X.run?.s === c })}</div>`, `${fmtTA(X.steps.filter((s) => s.status === 'todo').reduce((a, s) => a + derive(s.p, X.b0).taMs, 0))} left`)
-      + (c ? grp('Open', `<div class="mropen"><b>${c.name}</b><span>${c.def.want || 'Three planes through the isocentre'}</span>${c.def.at ? `<b class="pl">Slices</b><span>${c.def.plan || E().plan[c.def.at[0]]}</span>` : ''}</div>`) : '') + `<div id="mrCmpC">${strip(cmp)}</div>`;
+      + (c ? grp('Open', `<div class="mropen"><b>${c.name}</b><span>${c.def.want || 'Three planes through the isocentre'}</span>${c.def.at ? `<b class="pl">Slices</b><span>${c.def.plan || E().plan[c.def.at[0]]}</span>` : ''}</div>`) : '');
   },
 };
 function column() {
   const el = $('mrCol'); if (!el || !X) return; const k = idx(X.stage), pad = el.querySelector('.pad'), top = pad.scrollTop;
   $('mrZone').textContent = `ZONE ${zoneNow()}`; $('mrZone').className = 'u z' + zoneNow(); $('mrColT').innerHTML = X.stage === 'console' ? '<b>PROGRAM</b> / MR' : '<b>PROCEDURE</b> / MR';
   $('mrSteps').innerHTML = STAGES.map(([id, t], i) => `<li class="${i < k ? 'done' : i === k ? 'cur' : ''}"><i>${i < k ? '✓' : i + 1}</i><span>${t}</span></li>`).join('');
-  $('mrBody').innerHTML = (X.stage === 'console' ? '' : strip(STEP[X.stage])) + VIEW[X.stage](); pad.scrollTop = top; $('mrCmpT').classList.toggle('on', showCmp);
+  $('mrBody').innerHTML = VIEW[X.stage](); pad.scrollTop = top;
 }
 function flash(list) { const n = $('mrToast'); n.innerHTML = list; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); clearTimeout(flash.t); flash.t = setTimeout(() => n.classList.remove('show'), 4200); }
 
@@ -157,7 +155,6 @@ const DO = {
     if (X.stage === 'landmark' && Math.abs(X.lm.err) > 60) { flash('The part is outside the even field: set the landmark again'); slip('Landmark', `The laser was ${Math.round(Math.abs(X.lm.err))} mm off the mark.`); X.lm.set = X.lm.iso = false; X.doorGoal = 1; X.laser = true; X.tab.goal = { z: X.tab.z + MAG.LASER }; return; }
     go(ORDER[idx(X.stage) + 1]);
   },
-  cmp() { showCmp = !showCmp; }, table() { modal('cmp'); },
 };
 function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled || !X) return; const f = DO[b.dataset.act]; if (!f) return; f(b.dataset.v); column(); mriSyncScene(); hud();
@@ -266,7 +263,7 @@ function consoleHtml() {
     <div class="grp"><div class="lab">Measurement<em id="mrName">—</em></div><div class="bod"><div class="mrbig"><output id="mrLeft">0:00</output><span id="mrPhase">—</span></div><div class="mrbar"><i id="mrBar"></i></div>
       <div class="mrlive"><figure><canvas id="mrK" width="128" height="128"></canvas><figcaption>k-space</figcaption></figure><figure><canvas id="mrLive" width="256" height="256"></canvas><figcaption>Last image</figcaption></figure></div>
       <div class="row"><div class="rl">Speed</div><div class="mrseg sm" id="mrSpeed">${[1, 2, 5, 10].map((v) => `<button type="button" data-v="${v}" class="${v === 1 ? 'on' : ''}">${v}×</button>`).join('')}</div></div><button class="mrskip" id="mrSkip" type="button" disabled>Skip to the images</button></div></div>
-    <div class="grp"><div class="lab">Limits<em>in place of dose</em></div><div class="bod mrlim">${[['Sar', 'SAR', 'heating'], ['Pns', 'Stimulation', 'nerves'], ['Db', 'Sound', 'in the bore']].map(([k, t, s]) => `<div class="mrm"><span>${t} <small>${s}</small></span><output id="mr${k}V">—</output><div><i id="mr${k}B"></i></div></div>`).join('')}<div class="row"><div class="rl">Energy <small>this exam</small></div><span class="valchip" id="mrSed">0.00 kJ/kg</span></div></div></div>
+    <div class="grp"><div class="lab">Limits</div><div class="bod mrlim">${[['Sar', 'SAR', 'heating'], ['Pns', 'Stimulation', 'nerves'], ['Db', 'Sound', 'in the bore']].map(([k, t, s]) => `<div class="mrm"><span>${t} <small>${s}</small></span><output id="mr${k}V">—</output><div><i id="mr${k}B"></i></div></div>`).join('')}<div class="row"><div class="rl">Energy <small>this exam</small></div><span class="valchip" id="mrSed">0.00 kJ/kg</span></div></div></div>
     <div class="grp mrinj" id="mrInj" hidden><div class="lab">Injector<em>gadolinium</em></div><div class="bod"><div class="row"><div class="rl">Dose <small>0.1 mmol/kg</small></div><span class="valchip" id="mrDose">—</span></div><div class="row"><div class="rl">Flow, flush</div><span class="valchip">2 mL/s · 20 mL</span></div><div class="row"><div class="rl">Since injection</div><span class="valchip cyanlit" id="mrSince">—</span></div></div></div>
     <div class="grp"><div class="lab">Listen</div><div class="bod"><div class="mrseg sm" id="mrListen"><button type="button" data-v="control" class="on">Control room</button><button type="button" data-v="room">In the room</button><button type="button" data-v="ears">Patient</button></div><div class="mrvol"><button type="button" id="mrMute" aria-label="Mute">♪</button><input type="range" id="mrVol" min="0" max="100" value="50" aria-label="Volume"></div></div></div>
     <div class="grp mremer"><div class="lab">Emergency</div><div class="bod mrpair"><button type="button" class="mrb red" id="mrTabStop">Table out</button><button type="button" class="mrb quench" id="mrQuench">Quench</button></div></div></div>`;
@@ -294,13 +291,12 @@ function live() {
     const im = g.createImageData(128, 128), a = s.thumb, etl = type === 'tse' ? Math.max(2, Math.min(24, s.d.etl)) : 1, blk = Math.ceil(128 / etl), n = type === 'epi' || type === 'haste' || type === 'gre' && s.p.sequential ? (f * s.count) % 1 : f;
     for (let y = 0; y < 128; y++) { const got = f >= 1 || (etl > 1 ? (y % blk) / blk < n : y / 128 < n); for (let x = 0; x < 128; x++) { const q = (y * 128 + x) * 4, v = got ? a[y * 128 + x] : 9; im.data[q] = v * 0.86; im.data[q + 1] = v; im.data[q + 2] = v; im.data[q + 3] = 255; } } g.putImageData(im, 0, 0);
   } else { g.fillStyle = '#05080a'; g.fillRect(0, 0, 128, 128); }
-  const L = $('mrLive'), h = L.getContext('2d'), i = r ? Math.min(s.count - 1, Math.floor(f * s.count)) : s.count >> 1, pic = r && f <= 0 ? null : s.sets[0].im[i], w = windowOf(s, 0); if (pic && w) { if (live.key !== s.id + ':' + i) { live.key = s.id + ':' + i; import('./mriSeries.js').then((m) => m.paint(h, pic, w, 0, 0, 256)); } } else if (r && live.key !== 'x') { live.key = 'x'; h.fillStyle = '#000'; h.fillRect(0, 0, 256, 256); }
+  const L = $('mrLive'), h = L.getContext('2d'), i = r ? Math.min(s.count - 1, Math.floor(f * s.count)) : s.count >> 1, pic = r && f <= 0 ? null : s.sets[0].im[i], w = windowOf(s, 0); if (pic && w) { if (live.key !== s.id + ':' + i) { live.key = s.id + ':' + i; paint(h, pic, w, 0, 0, 256); } } else if (r && live.key !== 'x') { live.key = 'x'; h.fillStyle = '#000'; h.fillRect(0, 0, 256, 256); }
 }
 
 /* ---------------------------------------------------------------- dialogs */
 function modal(k) {
   const m = $('mrModal'); if (!k) { m.classList.remove('show'); m.innerHTML = ''; return; } let h = '';
-  if (k === 'cmp') h = `<div class="mrd-card wide"><h3><b>CT</b> and <b>MR</b></h3><table class="mrtab"><thead><tr><th></th><th class="c">CT</th><th class="m">MR</th></tr></thead><tbody>${TABLE.map((r) => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table><div class="mrpair end"><button type="button" data-m="close" class="mrb go">Close</button></div></div>`;
   if (k === 'ball') h = '<div class="mrd-card"><h3 class="a">ALARM BALL</h3><p>The patient has squeezed the ball. The scan has stopped.</p><div class="mrpair"><button type="button" class="mrb go" data-m="talk">Speak on the intercom</button><button type="button" class="mrb red" data-m="out">Bring the table out</button></div></div>';
   if (k === 'talked') h = '<div class="mrd-card"><h3>INTERCOM</h3><p>“It got loud all of a sudden, I was not ready. I am all right to go on.”</p><div class="mrpair"><button type="button" class="mrb go" data-m="resume">Go on</button><button type="button" class="mrb red" data-m="out">Bring the table out</button></div></div>';
   if (k === 'quench') h = '<div class="mrd-card"><h3 class="r">QUENCH</h3><p>The helium boils off up the pipe and the field is gone in about half a minute. The magnet is out of use for days. For someone pinned to the magnet, or a fire that has to be fought in the room. Not for a patient who is unwell: they come out of the room first.</p><div class="mrpair"><button type="button" class="mrb go" data-m="close">Leave the field on</button><button type="button" class="mrb quench" data-m="quench">Quench</button></div></div>';
@@ -318,7 +314,7 @@ function verdict(s) {
 function debrief() {
   const done = X.steps.filter((s) => s.status === 'done'), rows = X.steps.map((s) => `<li class="${s.status}"><b>${s.name}</b><span>${s.status === 'done' ? (s.def.loc ? '' : verdict(s)) : '<em class="r">not done</em>'}</span></li>`).join(''), scan = done.reduce((a, s) => a + derive(s.p, X.b0).taMs, 0);
   const lm = Math.abs(X.lm.err), slips = X.log.slice(); if (lm > 15) slips.push({ where: 'Landmark', text: `Set ${lm.toFixed(0)} mm off the mark.` }); if (!X.pos.on.sheet) slips.push({ where: 'Comfort', text: 'No blanket: the room is kept cold.' }); if (X.exam !== 'knee' && !X.pos.on.wedge) slips.push({ where: 'Comfort', text: 'No wedge under the knees.' });
-  return `<div class="mrd-card wide"><h3>${E().title} <small>${X.pt.name} ${X.pt.tag}</small></h3>${X.why ? `<p class="why">${X.why}</p>` : ''}<div class="mrstats"><div><b>${fmtTA(X.clock - (X.t0 || 0))}</b><span>in the magnet</span></div><div><b>${fmtTA(scan)}</b><span>measuring</span></div><div><b>${X.sed.toFixed(2)}</b><span>kJ/kg of radio energy</span></div><div><b>0</b><span>mGy</span></div></div><div class="mrdeb"><div><h4>Measurements</h4><ul>${rows}</ul></div><div><h4>Safety and set-up</h4><ul>${slips.length ? slips.map((l) => `<li class="slip"><b>${l.where}</b><span>${l.text}</span></li>`).join('') : '<li class="done"><b>Nothing to note</b></li>'}</ul></div></div><div class="mrpair end">${X.series.length ? '<button type="button" class="mrb" data-m="images">Images</button>' : ''}<button type="button" class="mrb go" data-m="new">Next patient</button></div></div>`;
+  return `<div class="mrd-card wide"><h3>${E().title} <small>${X.pt.name} ${X.pt.tag}</small></h3>${X.why ? `<p class="why">${X.why}</p>` : ''}<div class="mrstats"><div><b>${fmtTA(X.clock - (X.t0 || 0))}</b><span>in the magnet</span></div><div><b>${fmtTA(scan)}</b><span>measuring</span></div><div><b>${X.sed.toFixed(2)}</b><span>kJ/kg of radio energy</span></div><div><b>${X.series.reduce((n, s) => n + s.count, 0)}</b><span>images</span></div></div><div class="mrdeb"><div><h4>Measurements</h4><ul>${rows}</ul></div><div><h4>Safety and set-up</h4><ul>${slips.length ? slips.map((l) => `<li class="slip"><b>${l.where}</b><span>${l.text}</span></li>`).join('') : '<li class="done"><b>Nothing to note</b></li>'}</ul></div></div><div class="mrpair end">${X.series.length ? '<button type="button" class="mrb" data-m="images">Images</button>' : ''}<button type="button" class="mrb go" data-m="new">Next patient</button></div></div>`;
 }
 function endExam(why = '') { if (X.over) return; X.over = true; X.why = why; X.doorGoal = 1; X.tab.goal = { z: MAG.HOME, slow: false }; setView(X.view === 'images' ? 'images' : 'room'); stageView(); lookAt(ORBIT.request); modal('end'); column(); hud(); }
 
@@ -387,7 +383,7 @@ export function initMRI(context) {
   $('mrListen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; X.listen = b.dataset.v; $('mrListen').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); listen(); });
   $('mrVol').addEventListener('input', (e) => MRSound.set({ vol: +e.target.value / 100, muted: false })); $('mrMute').addEventListener('click', (e) => { const m = !MRSound.get().muted; MRSound.set({ muted: m }); e.currentTarget.classList.toggle('off', m); });
   $('mrTabStop').addEventListener('click', () => { if (!X || X.stage !== 'console' || X.over) return; halt(); endExam('The table was brought out.'); }); $('mrQuench').addEventListener('click', () => { if (X && !X.over) modal('quench'); });
-  document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (e.key === 'Escape' && $('mrModal').querySelector('.mrtab')) modal(null); if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
+  document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
   new ResizeObserver(place).observe($('mrDesk')); window.addEventListener('resize', place);
   if (typeof window !== 'undefined') window.radsimMR = { state: () => X, room: () => room, go, DO, begin, desk: () => desk, viewer: () => viewer, column, setView, wanted, apply };
 }
