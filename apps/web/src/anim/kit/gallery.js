@@ -19,9 +19,10 @@ export function gallery(api, { pics, marks = [], draw = null, ar = null, cols = 
     const all = layout(px, pics.length, { ar: r, top, below, gap, max, cols: px.W > px.H ? cols : null });
     if (k == null) return all;
     const n = pics.length - 1, lab = 8, h = px.H - top - below, th = Math.floor((h - (n - 1) * (gap + lab)) / n), tw = Math.floor(Math.min(th / r, (px.W - 24) * 0.28)), tH = Math.floor(tw * r);
-    const w = Math.floor(Math.min(h / r, px.W - 24 - tw - 10)), H = Math.floor(w * r), x = Math.round((px.W - w - tw - 10) / 2);
+    const side = Math.max(10, Math.ceil((Math.max(...pics.map((p) => (p.label || '').length)) * 4 - tw) / 2) + 5);        // room for the longest name over a small picture
+    const w = Math.floor(Math.min(h / r, px.W - 24 - tw - 2 * side)), H = Math.floor(w * r), x = Math.round((px.W - w - tw - side) / 2);
     let j = 0;
-    return pics.map((_, i) => (i === k ? [x, top + Math.round((h - H) / 2), w, H] : [x + w + 10, top + j * (th + gap + lab) + (j++, 0), tw, tH]));
+    return pics.map((_, i) => (i === k ? [x, top + Math.round((h - H) / 2), w, H] : [x + w + side, top + j * (th + gap + lab) + (j++, 0), tw, tH]));
   };
   return {
     view: 'pixel', ...step,

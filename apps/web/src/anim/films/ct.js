@@ -1,4 +1,4 @@
-/* THE CT FILM: computed tomography from the machine to the dose report. Six chapters
+/* THE CT FILM: computed tomography from the machine to the dose report. Seven chapters
    (films/ct/*.js): the scanner (gantry, tube, generator, slip ring, bowtie, collimation, the
    detector, its rows along the patient and the slices made of them, its electronics); scanning
    (couch, lasers, scout, planning, axial and helical, pitch, rotation); projections and
@@ -8,7 +8,7 @@
    overlap in reformats); artefacts (beam hardening, dense objects, photon starvation, metal,
    partial volume, motion, rings, too few views, truncation, stair-step, windmill, cone beam:
    each a simulated scan of the model, ct/artsim.js); contrast and dose (injector, bolus
-   tracking, phases, CTDI, DLP, tube current modulation). Its sets: the app's own CT rig in a
+   tracking, phases, CTDI, DLP, tube current modulation); the exams, what each looks for and shows. Its sets: the app's own CT rig in a
    room with the patient and, under the covers, the rotating frame (ct/rig.js); its slices and
    their arithmetic (ct/slice.js, prepared once in ct/recon.js). */
 import { lights } from '../kit/stage.js';
@@ -24,11 +24,13 @@ import { artJobs } from './ct/artjobs.js';
 import { slabSlices } from './ct/simct.js';
 import { SLAB_TOP } from './ct/artsim.js';
 import { zaxis } from './ct/zaxis.js';
+import { exams } from './ct/exams.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   lights(api.scene);
-  const [S, img] = await Promise.all([buildSets(api), loadImages()]);
-  S.img = img;
+  const [S, img, pics] = await Promise.all([buildSets(api), loadImages(), loadSheets('ctexams.json')]);
+  S.img = img; S.pics = pics;
   S.R = prepare(img);
   // the lower chest's consecutive layers (the slab), and the artefact scans (computed in a worker)
   S.slabTop = SLAB_TOP;
@@ -38,7 +40,7 @@ export async function build(api) {
   // matrices current before a frame measures anything on screen (the player renders after it)
   S.sync = () => { api.camera.updateMatrixWorld(true); S.room.updateMatrixWorld(true); };
   const chapters = [];
-  for (const ch of [scanner, scanning, reconstruction, picture, artefacts, contrastDose]) {
+  for (const ch of [scanner, scanning, reconstruction, picture, artefacts, contrastDose, exams]) {
     const c = await ch(api, S);
     if (c?.steps.length) chapters.push(c);
   }
