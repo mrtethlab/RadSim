@@ -9,6 +9,7 @@
   background:linear-gradient(180deg,rgba(240,246,255,.92) 0 26%,rgba(14,20,48,.72) 26% 74%,rgba(240,246,255,.92) 74%); box-shadow:0 0 30px rgba(150,190,255,.45)}
 
 .mr-only,.mr-col,.mr-con{display:none}
+body:not(.mode-mri) .mr-only{display:none}      /* (outranks a component's own display, such as .mrseg) */
 body.mode-mri .app{grid-template-columns:1fr 300px 330px}
 body.mode-mri .app > .col:not(.mr-col):not(.mr-con){display:none}
 body.mode-mri .app > .mr-col, body.mode-mri .app > .mr-con{display:block}
@@ -185,7 +186,7 @@ body.mode-mri .bayctl, body.mode-mri .ctrst, body.mode-mri #palpPanel, body.mode
 
 /* ---- over the bay: the tabs, the desk, the pictures ---- */
 .mrtabs{position:absolute; right:12px; top:12px; z-index:14}
-body.mode-mri .mrtabs{display:flex}
+body.mode-mri .mr-only.mrtabs{display:flex}
 .mrtabs button{padding:9px 15px; background:rgba(16,22,28,.92)}
 .mrtoast{position:absolute; left:50%; bottom:28px; z-index:45; max-width:82%; padding:10px 18px; border-radius:6px; border:1px solid var(--amber-dim); background:rgba(34,25,8,.95); color:#ffe2ad; font-size:15px; line-height:1.3; text-align:center; opacity:0; transform:translate(-50%,10px); transition:.22s; pointer-events:none}
 .mrtoast.show{opacity:1; transform:translate(-50%,0)}
@@ -309,12 +310,14 @@ body.mobile.mode-mri .app > .mr-col.mpage-on, body.mobile.mode-mri .app > .mr-co
 body.mobile.mode-mri .mtabs button[data-mpage=image]{display:none}
 body.mobile.mr-desk #view{display:none}
 body.mobile .mrtabs{left:8px; right:8px; top:52px}
+body.mobile .mrtabs button{flex:1}
 body.mobile .mrdesk,body.mobile .mrview{padding:100px 8px 84px; overflow-y:auto}
 body.mobile .mrd-views{display:flex; overflow-x:auto; scroll-snap-type:x mandatory}
 body.mobile .mrd-vp{flex:0 0 86%; scroll-snap-align:start}
 body.mobile .mrd-vp canvas{height:80vw}
 body.mobile .mrd-bottom{display:block; flex:none}
 body.mobile .mrd-cam{display:none}
+body.mobile .mr-con .ctbtns-lab{display:none}      /* (the buttons are in the dock) */
 body.mobile .mrd-grid{grid-template-columns:1fr}
 body.mobile .mrd-row{min-height:44px}
 body.mobile .mrd-row > div > button{width:40px; height:36px}

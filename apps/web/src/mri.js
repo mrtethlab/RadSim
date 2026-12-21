@@ -149,7 +149,7 @@ const DO = {
   ear(v) { X.pos.on[v] = !X.pos.on[v]; }, put(v) { X.pos.on[v] = !X.pos.on[v]; }, arms(v) { X.pos.arms = v; if (v === 'belly') { slip('Burns', 'Hands clasped: the arms and trunk make a loop that can carry current.'); flash('Clasped hands close a loop: burns'); } },
   laser() { X.laser = !X.laser; if (X.laser) flash('Laser on: eyes closed'); },
   set() { X.lm.err = room.bodyZ(MAG.LASER - X.tab.z) - bodyPlace()[2]; X.lm.set = true; X.laser = false; MRSound.beep(1100, 0.12, 1, 'sine'); }, unset() { X.lm.set = false; X.lm.iso = false; X.laser = true; },
-  iso() { X.tab.goal = { z: X.tab.z - MAG.LASER, then: () => { X.lm.iso = true; column(); } }; }, door() { X.doorGoal = X.doorGoal ? 0 : 1; },
+  iso() { X.tab.goal = { z: X.tab.z - MAG.LASER, then: () => { X.lm.iso = true; } }; }, door() { X.doorGoal = X.doorGoal ? 0 : 1; },
   pick(v) { X.cur = X.steps[+v]; desk.refresh(); hud(); }, again() { const s = X.cur; if (!s) return; const n = makeStep(s.def, s); n.name = s.name.replace(/(_r\d+)?$/, (m) => `_r${m ? +m.slice(2) + 1 : 2}`); X.steps.splice(X.steps.indexOf(s) + 1, 0, n); X.cur = n; desk.refresh(); }, drop() { const i = X.steps.indexOf(X.cur); X.steps.splice(i, 1); X.cur = X.steps[Math.min(i, X.steps.length - 1)] || null; desk.refresh(); },
   next() {
     const n = need(); if (n.length) { flash(`<b>First</b> ${n.join(' · ')}`); document.querySelectorAll('#mrBody .mrtask:not(.done):not(:disabled), #mrBody .mrseg:not(:has(.on)), #mrBody .mrcoils').forEach((e) => { e.classList.add('miss'); setTimeout(() => e.classList.remove('miss'), 1600); }); return; }
@@ -283,13 +283,13 @@ function hud() {
   if (on && p) {
     const d = derive(p, X.b0), s = sarOf(p, X.b0, E().region, X.pt.kg, d), m = (k, v, f, warn) => { set(`mr${k}V`, v); const b = $(`mr${k}B`); b.style.width = `${Math.max(2, Math.min(100, 100 * f))}%`; b.className = warn > 1 ? 'r' : warn > 0.8 ? 'a' : ''; };
     m('Sar', `${s.sar.toFixed(s.sar < 0.1 ? 2 : 1)} W/kg`, s.pct / 100, s.pct / 100); m('Pns', `${Math.round(d.pns)} %`, d.pns / 100, d.pns / 100); const db = r?.tone?.db ?? c?.db; m('Db', db ? `${Math.round(db)} dB(A)` : '—', db ? (db - 60) / 70 : 0, 0);
-  }
+  } else for (const k of ['Sar', 'Pns', 'Db']) { set(`mr${k}V`, '—'); $(`mr${k}B`).style.width = '2%'; $(`mr${k}B`).className = ''; }
   $('mrInj').hidden = !X.gd || !on; if (X.gd) { set('mrDose', `${(X.pt.kg * 0.1).toFixed(1)} mL`); set('mrSince', X.inj == null ? 'Armed' : fmtTA(X.clock - X.inj)); }
   if (r && r.tone) r.s.db = r.tone.db;
 }
 /* The live pictures: lines of k-space going in, and the picture they make. */
 function live() {
-  const r = X.run, k = $('mrK'); if (!k || k.offsetParent === null) return; const s = (r ? r.s : X.steps.filter((q) => q.status === 'done').at(-1))?.series?.[0], g = k.getContext('2d'); if (!s) { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); return; }
+  const r = X.run, k = $('mrK'); if (!k || k.offsetParent === null) return; const s = (r ? r.s : X.steps.filter((q) => q.status === 'done').at(-1))?.series?.[0], g = k.getContext('2d'); if (!s) { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); if (live.key !== 'none') { live.key = 'none'; const b = $('mrLive').getContext('2d'); b.fillStyle = '#000'; b.fillRect(0, 0, 256, 256); } return; }
   const f = r ? (r.phase === 'recon' ? 1 : r.scanMs / Math.max(1, r.T.d.taMs)) : 1, type = s.p.type; if (s.thumb) {
     const im = g.createImageData(128, 128), a = s.thumb, etl = type === 'tse' ? Math.max(2, Math.min(24, s.d.etl)) : 1, blk = Math.ceil(128 / etl), n = type === 'epi' || type === 'haste' || type === 'gre' && s.p.sequential ? (f * s.count) % 1 : f;
     for (let y = 0; y < 128; y++) { const got = f >= 1 || (etl > 1 ? (y % blk) / blk < n : y / 128 < n); for (let x = 0; x < 128; x++) { const q = (y * 128 + x) * 4, v = got ? a[y * 128 + x] : 9; im.data[q] = v * 0.86; im.data[q + 1] = v; im.data[q + 2] = v; im.data[q + 3] = 255; } } g.putImageData(im, 0, 0);
@@ -338,7 +338,8 @@ let scr = 0;
 function frame(t) {
   loop = requestAnimationFrame(frame); if (!X) return; const dt = Math.min(0.1, (t - (last || t)) / 1000); last = t; const T = X.tab; let moving = false;
   if (glide) { glide.t = Math.min(1, glide.t + dt / 0.9); const e = glide.t * glide.t * (3 - 2 * glide.t), v = glide.a.map((a, i) => a + (glide.b[i] - a) * e); ctx.three.setOrbit({ az: v[0], el: v[1], rad: v[2], t: v.slice(3) }); if (glide.t >= 1) glide = null; }
-  if (T.goal) { const d = T.goal.z - T.z, k = Math.min(Math.abs(d), 26 * dt * Math.min(1, Math.abs(d) / 6 + 0.12)); T.z += Math.sign(d) * k; moving = true; if (Math.abs(T.goal.z - T.z) < 0.02) { T.z = T.goal.z; const f = T.goal.then; T.goal = null; f?.(); if (X.over) { T.goalY = MAG.YDOWN; } } }
+  if (T.goal) { const d = T.goal.z - T.z, k = Math.min(Math.abs(d), 26 * dt * Math.min(1, Math.abs(d) / 6 + 0.12)); T.z += Math.sign(d) * k; moving = true; if (Math.abs(T.goal.z - T.z) < 0.02) { T.z = T.goal.z; const f = T.goal.then; T.goal = null; f?.(); if (X.over) T.goalY = MAG.YDOWN; column(); } }       // (every arrival redraws the buttons: they are off while the table moves)
+  else if (T.goalY != null) { T.y = Math.max(T.goalY, T.y - 11 * dt); moving = true; if (T.y <= T.goalY) T.goalY = null; }
   else if (T.jog) { T.v = Math.min(1, (T.v || 0.12) + dt * 0.9); if (T.jog === 'up') T.y = Math.min(MAG.YUP, T.y + 11 * dt); if (T.jog === 'down') T.y = Math.max(MAG.YDOWN, T.y - 11 * dt); if (T.jog === 'in') T.z = Math.max(20, T.z - 34 * dt * T.v); if (T.jog === 'out') T.z = Math.min(MAG.HOME, T.z + 34 * dt * T.v); moving = true; if (T.jog === 'up' && T.y >= MAG.YUP) { T.y = MAG.YUP; T.jog = null; column(); } }
   if (moving !== !!frame.motor) { frame.motor = moving; if (moving) Sound.startTableSound(T.jog === 'up' || T.jog === 'down' ? 0.8 : 1.05, 0.35); else Sound.stopTableSound(); }
   if (X.door !== X.doorGoal) { const d = X.doorGoal - X.door; X.door += Math.sign(d) * Math.min(Math.abs(d), dt / 0.9); moving = true; if (X.door === 0) MRSound.beep(140, 0.12, 1, 'triangle', 0.2); }

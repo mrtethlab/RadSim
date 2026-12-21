@@ -63,7 +63,7 @@ function setPage(name) {
 /* The exposure controls belong under the thumb on every page, so the REAL button blocks —
    listeners and all — are reparented into the dock rather than duplicated. Their original
    slots are remembered so leaving mobile puts them back exactly where they were. */
-const docked = [];   // {el, home, next}
+const docked = [];   // {el, sel, home, next}
 function dockControls() {
   const dock = $('mdock');
   if (!dock) return;
@@ -75,39 +75,36 @@ function dockControls() {
     : document.body.classList.contains('mode-us') ? 'us'
     : document.body.classList.contains('mode-dxa') ? 'dxa'
     : document.body.classList.contains('mode-mri') ? 'mri' : null;
+  // a row already in the dock is no longer under its column, so it is looked for there first:
+  // without that, every change of a body class took it out and the next one put it back
+  const row = (sel) => { const el = docked.find((d) => d.sel === sel)?.el || q(sel); if (el) want.push({ el, sel }); };
   if (mode === 'xray') {
-    const b = q('#consoleCol .btns2');            // ROTOR + EXPOSE
-    if (b) want.push(b);
+    row('#consoleCol .btns2');        // ROTOR + EXPOSE
   } else if (mode === 'fluoro') {
-    const b = q('#flPedalRow');                   // the pedal lives under the thumb
-    if (b) want.push(b);
+    row('#flPedalRow');               // the pedal lives under the thumb
   } else if (mode === 'mammo') {
-    const b = q('#mmExposeRow');                  // one press, one exposure
-    if (b) want.push(b);
+    row('#mmExposeRow');              // one press, one exposure
   } else if (mode === 'ct') {
-    const b = q('#ctConsole .ctbtns');            // MOVE TO SCAN / START / STOP row
-    if (b) want.push(b);
+    row('#ctConsole .ctbtns');        // MOVE TO SCAN / START / STOP row
   } else if (mode === 'us') {
-    const b = q('#usScanRow');                    // freeze: the only button that must be
-    if (b) want.push(b);                          // reachable while the other hand scans
+    row('#usScanRow');                // freeze: the only button that must be
+                                      // reachable while the other hand scans
   } else if (mode === 'mri') {
-    const b = q('#mrCon .ctbtns');                // stop, start, end the exam
-    if (b) want.push(b);
+    row('#mrCon .ctbtns');            // stop, start, end the exam
   } else if (mode === 'dxa') {
-    const b = q('#dxScanRow');                    // SCAN, and the progress under it
-    if (b) want.push(b);
+    row('#dxScanRow');                // SCAN, and the progress under it
   }
   // put back anything docked that is no longer wanted (mode switch, or leaving mobile)
   for (let i = docked.length - 1; i >= 0; i--) {
     const d = docked[i];
-    if (isMobile() && want.includes(d.el)) continue;
+    if (isMobile() && want.some((w) => w.el === d.el)) continue;
     d.home.insertBefore(d.el, d.next);
     docked.splice(i, 1);
   }
   if (!isMobile()) return;
-  for (const el of want) {
+  for (const { el, sel } of want) {
     if (docked.some((d) => d.el === el)) continue;
-    docked.push({ el, home: el.parentNode, next: el.nextSibling });
+    docked.push({ el, sel, home: el.parentNode, next: el.nextSibling });
     dock.appendChild(el);
   }
   dock.classList.toggle('has', dock.children.length > 0);
