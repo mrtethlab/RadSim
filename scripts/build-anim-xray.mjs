@@ -155,6 +155,7 @@ const GROUPS = {
       withLesion(M, id, {}, (u) => { const m = middle(M, u); for (const [v, beam, right] of [['ap', [0, 1, 0], [1, 0, 0]], ['lat', [1, 0, 0], [0, 1, 0]]]) tiles[`${k}.${v}`] = film(M, { c: m, beam, right, up: [0, 0, 1], size: W, n: N, kv, lut: 'limb', gap: 8, photons: 30000 }); });
     const o = { c: G.at('patellofemoral'), beam: [0, 1, 0], right: [1, 0, 0], up: [0, 0, 1], size: W, n: N, kv: 65, lut: 'limb', gap: 8, photons: 30000 };
     tiles['knee.ap'] = film(G, o);
+    tiles['elbow.ap'] = film(U, { ...o, c: U.at('elbow'), kv: 60 });            // (the IV film's)
     return tiles;
   },
   // a child of 11 against the adult: the growth plates

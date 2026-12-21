@@ -76,10 +76,10 @@ export function point(api, b, f, t, c = 'yellow') {
   api.mark([b[0] + f[0] * b[2], b[1] + f[1] * b[3], f[2] * b[2], f[3] * b[3]], c, t);
 }
 /* A baked set of pictures (a scripts/build-anim-*.mjs sheet): { file, cols, w, h, tiles: { name: index } }
-   per group in the manifest. tile(group, name) is its canvas, made once. */
-export async function loadSheets(manifest) {
+   per group in the manifest. tile(group, name) is its canvas, made once. only: just these groups. */
+export async function loadSheets(manifest, only = null) {
   const base = import.meta.env.BASE_URL + 'anim/', man = await (await fetch(base + manifest)).json(), im = {}, cv = new Map();
-  await Promise.all(Object.entries(man).map(async ([g, e]) => { const i = new Image(); i.src = base + e.file; await i.decode(); im[g] = i; }));
+  await Promise.all(Object.entries(man).filter(([g]) => !only || only.includes(g)).map(async ([g, e]) => { const i = new Image(); i.src = base + e.file; await i.decode(); im[g] = i; }));
   const tile = (g, name) => {
     const key = g + '/' + name; let c = cv.get(key);
     if (!c) {

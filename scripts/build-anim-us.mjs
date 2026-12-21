@@ -117,6 +117,16 @@ const GROUPS = {
     { const W = 340, H = 300, sc = Math.min((W - 4) / 4.6, (H - 4) / 4), g = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const X = (x + 0.5 - W / 2) / sc, Z = (y - 2) / sc; if (Math.abs(X) > 1.5 || Z < 0.7 || Z > 3) continue; const d = mass(X, Z), v = 0.9 / (1 + Math.exp((d - 1.12) * 9)) + 0.14 + 0.09 * nz(X, Z, 0.35, 8); g[y * W + x] = 20 + 230 * clamp(v); } tiles.stiff = { nx: W, ny: H, g }; }
     return tiles;
   },
+  // the inner side of the upper arm (the IV film's): the basilic vein, the artery with its two veins, the nerve; across, and along the vein
+  access() {
+    const tiles = {}, o = { linear: 3.8, f: 11, depth: 3.2 }, skin = (x, z) => (z < 0.13 ? ['skin', 0, 0] : z < 0.85 ? ['fat', septa(x, z), 0] : z < 0.89 ? ['fascia', 0.4, 0] : null);
+    const tube = (x, z, cx, cz, a, b, w = 1.08) => { const e = ell(x, z, cx, cz, a, b); return e.d < 1 ? ['blood', 0, 0] : e.d < w ? ['muscle', 0.25, e.t, 5] : null; };
+    const across = (tip) => (x, z) => { if (tip) { const d = len(x + 0.25, z - 1.18); if (d < 0.05) return ['echo', 1.6, 0, 12]; for (const q of [0.16, 0.3, 0.44]) if (Math.abs(x + 0.25) < 0.05 && Math.abs(z - 1.18 - q) < 0.02) return ['echo', 0.35 - q * 0.4, 0]; } const s = skin(x, z); if (s) return s;
+      const v = tube(x, z, -0.25, 1.22, 0.36, tip ? 0.3 : 0.32, 1.05) || tube(x, z, 0.85, 1.95, 0.23, 0.23, 1.18) || tube(x, z, 0.5, 2.1, 0.12, 0.08) || tube(x, z, 1.2, 2.1, 0.13, 0.09); if (v) return v; const n = ell(x, z, 0.98, 1.5, 0.22, 0.13); if (n.d < 1) return Math.abs(nz(x, z, 0.09, 4)) < 0.13 ? ['echo', 0, 0, -2] : ['nodule', 0, 0]; if (n.d < 1.15) return ['fascia', 0.12, n.t]; if (z < 1.62 && x < 0.6) return ['fat', septa(x, z), 0]; return ['muscle', fibres(x, z), 0, -1]; };
+    tiles.across = scan(across(false), o); tiles.tip = scan(across(true), o);
+    tiles.along = scan((x, z) => { const s = skin(x, z); if (s && z < 0.85) return s; const c = 1.26 + 0.04 * Math.sin(x * 1.4), d = Math.abs(z - c); if (d < 0.32) return ['blood', 0, 0]; if (d < 0.35) return ['muscle', 0.4, 0, 5]; if (z < 1.8) return ['fat', septa(x, z), 0]; return ['muscle', fibres(x, z), 0, -1]; }, o);
+    return tiles;
+  },
   // a fetal head at 20 weeks, across: the skull, the midline, the box in front of it, the ventricle
   baby() {
     const tiles = {}, rot = -0.12, a = 3.05, b = 2.4, cx = 0.1, cz = 5.35;                    // about 4.8 cm across, 6.1 cm long (skull, outer)
