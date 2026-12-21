@@ -253,6 +253,79 @@ def neck(codes, origin):
     return np.concatenate([out, codes]), o
 
 
+# ---- in front of the atlas ------------------------------------------------------------------------
+def face(codes, origin, front=34.0):
+    """The atlas stops 90 mm in front of the commissure, through the nose. The rest of the face is the
+    neck's donor again, slid front to back at each height until its outline fits the cut."""
+    d = os.path.join(MODELS, 'headneck', 'headneck')
+    j = json.load(open(d + '.model.json'))
+    k = np.fromfile(d + '.mat.bin', np.uint8).reshape(j['dims'][::-1])
+    canal = [np.argwhere(k[q, 84:96, 140:175] == 10).mean(0)[1] + 140 for q in range(110, 138)]
+    cx = float(np.median(canal))
+    nz, ny, nx = codes.shape
+    nf = int(front / SP)
+    z, x = origin[2] + np.arange(nz) * SP, origin[0] + np.arange(nx) * SP
+    y0 = origin[1]
+
+    def ct(zq, yq, xq):
+        a, u = -(yq - FM[0]), zq - FM[1]
+        a, u = (a * np.cos(TURN) - u * np.sin(TURN)) / SCALE, (a * np.sin(TURN) + u * np.cos(TURN)) / SCALE
+        return np.stack([CTFM[0] + u / 1.5, CTFM[1] + a / 1.5, cx + xq / SCALE / 1.5])
+    # filled, so that a nostril is not taken for the outline
+    solid = ndi.binary_closing(np.pad(k > 0, 6), iterations=5)[6:-6, 6:-6, 6:-6]
+    solid = ndi.gaussian_filter(solid.astype(np.float32), 1.0)
+    cut = ndi.binary_fill_holes(ndi.binary_closing(np.pad(codes[:, :3].max(1) > 0, 8), iterations=6)[8:-8, 8:-8])
+    dl = np.arange(-24, 26, 1.0)
+    Z, X = np.meshgrid(z, x, indexing='ij')
+    miss = np.stack([(np.abs((ndi.map_coordinates(solid, ct(Z, np.full_like(Z, y0 + t), X), order=1) > 0.5) ^ cut)).sum(1) for t in dl])
+    miss = miss + 0.02 * np.abs(dl)[:, None]
+    has = cut.sum(1) > 8
+    best = dl[miss.argmin(0)].astype(float)
+    best[~has] = np.nan
+    ok = ~np.isnan(best)
+    best = ndi.gaussian_filter1d(ndi.median_filter(np.interp(z, z[ok], best[ok]), 25), 14)
+    print('face: slide', best[ok].min().round(1), best[ok].max().round(1), 'mm; rows cut', int(has.sum()))
+    y = y0 - (nf - np.arange(nf)) * SP
+    Zg, Yg, Xg = np.meshgrid(z, y, x, indexing='ij')
+    P = ct(Zg, Yg + best[:, None, None], Xg)
+    soft = lambda m, g=0.7: ndi.map_coordinates(ndi.gaussian_filter(m.astype(np.float32), g), P, order=1)
+    # the outline goes from the cut's own to the donor's over 9 mm
+    sd = lambda m: (ndi.distance_transform_edt(m) - ndi.distance_transform_edt(~m)) * SP
+    s0 = ndi.gaussian_filter(sd(cut), 1.5)
+    out3 = ndi.map_coordinates(solid, P, order=1) > 0.5
+    s1 = ndi.gaussian_filter(sd(np.pad(out3, ((2, 2), (0, 8), (2, 2)), mode='edge')), 1.2)[2:-2, :-8, 2:-2]
+    t = np.clip((y0 - Yg) / 9, 0, 1)
+    t = t * t * (3 - 2 * t)
+    body = (s0[:, None, :] - 0.55 * (y0 - Yg)) * (1 - t) + s1 * t > 0
+    body &= (s1 > -4) | (t < 0.6)
+    whole = largest(np.concatenate([body, np.repeat(cut[:, None], 4, 1)], 1))[:, :nf]
+    near = ndi.map_coordinates(k, P, order=0)
+    rng = np.random.default_rng(3)
+    grain = ndi.gaussian_filter(rng.standard_normal(body.shape).astype(np.float32), 1.6)
+    grain /= grain.std()
+    fat = soft(np.isin(k, (2,)))
+    out = np.zeros(body.shape, np.uint8)
+    # the lips and the nose: more fat and gland than muscle, streaked
+    out[whole] = ramp(132, 32, np.clip(0.45 + 0.5 * fat + 0.09 * grain, 0.05, 0.95))[whole]
+    # the septum and the wings: cartilage, inside the nose only
+    ds = ndi.distance_transform_edt(np.concatenate([whole, np.repeat(whole[:, -1:], 6, 1)], 1))[:, :nf] * SP
+    nose = (np.abs(Xg) < 17) & (Zg > -72) & (Zg < -26)
+    out[whole & nose & (np.abs(Xg) < 1.3) & (ds > 2.4)] = CODE['cartilage']
+    out[whole & nose & (ds > 2.6) & (ds < 3.7) & (np.abs(Xg) > 2.5)] = CODE['cartilage']
+    # the airway: the donor's nostrils, opening downward
+    gas = whole & nose & (soft(np.isin(k, (0, 1, 47)), 0.6) > 0.5) & (ds > 1.6) & (np.abs(Xg) > 1.6)
+    out[ndi.binary_dilation(gas, iterations=1) & whole & ~gas] = CODE['mucosa']
+    teeth = whole & (soft(np.isin(k, (17, 18, 19)), 0.6) > 0.5) & (ds > 3)
+    out[teeth] = CODE['cortical']
+    out[whole & (ds < 1.7)] = CODE['skin']
+    out[gas] = 0
+    codes = codes.copy()
+    # the cut face itself: the skin the atlas never had
+    rim = (codes[:, :3] > 0) & ~np.repeat((sd(cut) > 1.7)[:, None], 3, 1)
+    codes[:, :3][rim] = CODE['skin']
+    return np.concatenate([out, codes], 1), (origin[0], float(y[0]), origin[2])
+
+
 def finish(codes, origin):
     low = 4.0
     f = codes
@@ -277,4 +350,4 @@ def finish(codes, origin):
 
 if __name__ == '__main__':
     c, o = main()
-    finish(*neck(c, o))
+    finish(*face(*neck(c, o)))
