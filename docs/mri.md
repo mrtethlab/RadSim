@@ -4,7 +4,7 @@ One patient at a time, from the request to the last image: screening, preparatio
 landmark, console, debrief. Two scanners (1.5 T and 3 T) and four exams (brain, lumbar spine,
 right knee, liver), with a time-of-flight angiogram and gadolinium as options on the brain.
 
-Status: **shipped**, with a tutorial; no animations yet.
+Status: **shipped**, with a tutorial and an animation.
 
 ## 1. The exam
 
@@ -55,6 +55,11 @@ the exam is always ready for the one showing.
 | `core/mrGeom.js` | Oblique slices, the patient's tilt, drawing one stack on another image, judging a prescription |
 | `core/mrSound.js` | The sound, worked out from the gradient switches through the coil's resonances, and its level in dB(A) |
 
+The helium compressor's chirp is a recording, `public/sounds/mri/coldHead.wav`: five beats at 72 a minute,
+stereo. It was raised 11.9 dB and its ends were overlapped by 16 ms so that it loops without a click. The
+file carries 50 ms of the loop's other end at each end (`COLD_PAD` in `mriAudio.js`), because the browser
+resamples a file as it decodes it.
+
 Images are computed when they are asked for, in up to three workers (`mriEngine.js`, `mri-worker.js`).
 Nothing is a stored picture: change TE and the contrast changes.
 
@@ -86,7 +91,31 @@ Credits and licences:
   Subjects s0913 and s1082, relabelled and resampled.
 - **VSD Full Body**, z035 (CC BY-NC 3.0) and z045 (CC BY-NC-SA 3.0), relabelled and resampled.
 
-## 5. Not modelled
+## 5. The animation
+
+The **Animation** button on the MRI card plays `src/anim/films/mri.js`: 48 steps in seven chapters.
+
+| Chapter | What it shows |
+|---|---|
+| The scanner | The room, the cradle into the bore, the covers cut away: main coils, shims, the three gradient coils, the body and head coils, the field that is always on |
+| Protons | Hydrogen, the few in a million that line up, precession at 127.7 MHz, resonance, the signal |
+| Relaxation and contrast | T1 recovery and T2 decay per tissue, the spin echo, TR and TE, and a brain worked out live as the two are moved (T1, PD, T2) |
+| Locating the signal | Slice selection on a head, any plane, frequency encoding (a chord and its Fourier bars), phase encoding |
+| K-space | Its lines filling as the image forms, one point and its stripe pattern, the centre and the edges, wrap, lines and averages against time, turbo spin echo, echo-planar, parallel imaging folded and unfolded |
+| Kinds of scan | T1 and T2, FLAIR, diffusion, susceptibility, gadolinium, fat suppression, the spine, joints, angiography, the dynamic liver, in and opposed phase, MRCP, the beating heart, fMRI and spectroscopy |
+| Which scan, when | A stroke, multiple sclerosis, a tumour and a haemorrhage in seven weightings each, and the sequences an exam uses for each question |
+
+The live pictures (contrast, k-space, wrap, parallel imaging) are computed as they play by
+`films/mri/signal.js` on a slice of the brain model's tissue codes; `test/mri-film.test.js` checks the
+arithmetic. The others are baked by `scripts/build-anim-mri.mjs` (about 15 s; the same input writes the same
+files) into `public/anim/mri_*.png` and `mri.json`: each is `simulateSlice` on a shipped model with an exam's own
+protocol. Disease is painted into the anatomy as tissue (`scripts/build-anim-mri-lesions.mjs`, palette codes
+234 and up, which the models leave blank), so every lesion is as bright on each weighting as its relaxation,
+diffusion and gadolinium uptake make it. Where the film marks a finding it finds it by comparing the picture
+with the healthy one, so the marks follow a new bake.
+
+## 6. Not modelled
 
 Motion from a restless patient, metal artefact, spectroscopy, functional and perfusion imaging, cardiac
-gating. No pathology: every exam is of healthy anatomy.
+gating. No pathology: every exam is of healthy anatomy (the animation's pictures carry disease; the exams
+do not). The animation's fMRI and spectroscopy are drawings, not scans.

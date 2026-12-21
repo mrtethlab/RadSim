@@ -9,6 +9,7 @@ const FILES = {
   breathIn: 'sounds/CTBreathIn.wav', breathNormal: 'sounds/CTBreathNormal.wav',
   tableMove: 'sounds/TableMovement.wav', ctExposureS1: 'sounds/CTExposure_S1.wav',
   dxaStep: 'sounds/dxa/scanStep.mp3',          // the densitometer's arm stepping between passes
+  coldHead: 'sounds/mri/coldHead.wav',         // the magnet's helium compressor (played by mriAudio.js)
 };
 // What each room needs. CT borrows the x-ray buzz as its classic scan tone, and its timing
 // (breath-hold, the contrast acquisition clock) reads the breath sounds' DURATIONS — so
@@ -17,7 +18,7 @@ const MODE_SOUNDS = {
   xray: ['press', 'start', 'buzz', 'end', 'cooldown', 'tableMove'],   // (the bucky's motor: the table motor, quiet)
   ct: ['breathIn', 'breathNormal', 'tableMove', 'ctExposureS1', 'buzz'],
   dxa: ['dxaStep'],
-  mri: ['breathIn', 'breathNormal', 'tableMove'],
+  mri: ['breathIn', 'breathNormal', 'tableMove', 'coldHead'],
 };
 
 export const Sound=(()=>{
@@ -39,6 +40,8 @@ export const Sound=(()=>{
   function need(mode){ init(); return Promise.all((MODE_SOUNDS[mode]||[]).map(load)); }
   function resume(){ if(ctx&&ctx.state==="suspended") ctx.resume(); }
   function play(name,onended){ if(!ctx||!buf[name])return; const s=ctx.createBufferSource(); s.buffer=buf[name]; s.connect(ctx.destination); if(onended)s.onended=onended; try{s.start();}catch(e){} }
+  // the sample itself, for a room with its own mix (undefined if it did not load)
+  async function sample(name){ init(); await load(name); return buf[name]; }
   function duration(name){ return buf[name] ? buf[name].duration : 0; }
   function startBuzz(){ if(!ctx||!buf.buzz)return; stopBuzz(); const s=ctx.createBufferSource(); s.buffer=buf.buzz; s.loop=true; s.connect(ctx.destination); try{s.start();}catch(e){} buzzSrc=s; }
   function stopBuzz(){ if(buzzSrc){ try{buzzSrc.stop();}catch(e){} buzzSrc=null; } }
@@ -72,5 +75,5 @@ export const Sound=(()=>{
     const t=ctx.currentTime;
     try{ g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value,t); g.gain.linearRampToValueAtTime(0, t+0.1); s.stop(t+0.12); }catch(e){}
   }
-  return {init,need,resume,play,duration,startBuzz,stopBuzz,startScan,stopScan,preview,startTableSound,stopTableSound};
+  return {init,need,sample,resume,play,duration,startBuzz,stopBuzz,startScan,stopScan,preview,startTableSound,stopTableSound};
 })();

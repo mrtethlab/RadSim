@@ -116,18 +116,3 @@ export function render(p, b0 = 3, { rate = 22050, spanMs = 2400 } = {}) {
 }
 // set so that a 3 T diffusion EPI sits near 113 dB(A), where scanners of that class are measured
 const REF_DB = 73;
-
-/* The cold head: the helium refrigerator's piston, a chirp a little over once a second, day and
-   night, scan or no scan. */
-export function coldHead(rate = 22050) {
-  const T = 1 / 1.17, n = Math.round(T * rate), out = new Float32Array(n); let a = 7 >>> 0, lp = 0, lp2 = 0;
-  const noise = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 2147483648 - 1; };
-  for (let i = 0; i < 2 * n; i++) {
-    const t = (i % n) / rate; let v = 0;
-    for (const [at, amp, f, dur] of [[0.02, 1, 1250, 0.10], [0.44, 0.62, 860, 0.13]]) {
-      const u = t - at; if (u > 0 && u < dur * 4) v += amp * Math.exp(-u / dur * 2.6) * (0.75 * noise() + 0.35 * Math.sin(2 * Math.PI * f * u * (1 - 0.6 * u)));
-    }
-    lp += 0.28 * (v - lp); lp2 += 0.05 * (lp - lp2); if (i >= n) out[i - n] = 0.9 * (lp - lp2) + 0.02 * Math.sin(2 * Math.PI * 58.5 * (i - n) / rate);
-  }
-  return { data: out, rate, seconds: n / rate };
-}
