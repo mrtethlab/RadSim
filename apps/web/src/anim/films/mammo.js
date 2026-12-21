@@ -1,10 +1,10 @@
-/* THE MAMMOGRAPHY FILM: the whole of a mammogram, from the tube to the reading room. Five chapters
+/* THE MAMMOGRAPHY FILM: the whole of a mammogram, from the tube to the reading room. Six chapters
    (films/mammo/*.js): the unit and its tube; the beam (the molybdenum target, its characteristic
    lines, K-edge filters, the target/filter pairs, the low kV); the breast (compression,
    positioning, the low-energy interactions, microcalcifications, the cellular grid); the
    detector (the AEC, direct conversion in amorphous selenium, small pixels); the image (the
    mammograms themselves, cast by the mode's own projector, hanging, density, dose) and
-   tomosynthesis. Its sets: the unit (films/mammo/rig.js, the app's own rig, its tube and detector
+   tomosynthesis; what is found and what is done about it. Its sets: the unit (films/mammo/rig.js, the app's own rig, its tube and detector
    inside), the reading workstation. One set shows at a time. */
 import * as THREE from 'three';
 import { lights, std, mesh } from '../kit/stage.js';
@@ -14,6 +14,8 @@ import { beamChapter } from './mammo/beam.js';
 import { breastChapter } from './mammo/breast.js';
 import { detectorChapter } from './mammo/detector.js';
 import { imageChapter } from './mammo/image.js';
+import { signsChapter } from './mammo/signs.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   const { scene } = api;
@@ -33,7 +35,7 @@ export async function build(api) {
   await R.loads;
 
   const S = {
-    sets, R,
+    sets, R, signs: await loadSheets('mammosigns.json'),
     only(key) { for (const [k, g] of Object.entries(sets)) g.visible = k === key; },
     // load an image from public/anim as a 0..1 grey array
     img: (name) => new Promise((res) => {
@@ -51,7 +53,7 @@ export async function build(api) {
     meta: await fetch(import.meta.env.BASE_URL + 'anim/mammo.json').then((r) => r.json()).catch(() => null),
   };
   const chapters = [];
-  for (const ch of [unitChapter, beamChapter, breastChapter, detectorChapter, imageChapter]) {
+  for (const ch of [unitChapter, beamChapter, breastChapter, detectorChapter, imageChapter, signsChapter]) {
     const c = await ch(api, S);
     if (c) chapters.push(c);
   }
