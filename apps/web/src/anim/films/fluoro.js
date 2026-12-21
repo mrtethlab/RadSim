@@ -1,7 +1,7 @@
-/* THE FLUOROSCOPY FILM: the whole of fluoroscopy, from the C-arm to the staff's lead. Five chapters
+/* THE FLUOROSCOPY FILM: the whole of fluoroscopy, from the C-arm to the staff's lead. Six chapters
    (films/fluoro/*.js): the C-arm; the image intensifier (and the flat panel); pulses, the automatic
    brightness control and the image on the screen; collimation and the contrast studies (barium,
-   DSA, roadmap); radiation protection. Its sets: the suite (fluoro/suite.js: the app's own C-arm,
+   DSA, roadmap); radiation protection; what it is used for. Its sets: the suite (fluoro/suite.js: the app's own C-arm,
    monitor cart and stretcher, the chest/abdomen/pelvis patient), the intensifier's insides built in
    the C's receptor (fluoro/ii3d.js), the x-ray film's tube insert under the table, and a close-up of
    the collimator. The live image is a real projection of the patient model (fluoro/live.js). */
@@ -16,6 +16,8 @@ import { iiChapter } from './fluoro/c2ii.js';
 import { controlChapter } from './fluoro/c3control.js';
 import { contrastChapter } from './fluoro/c4contrast.js';
 import { protectChapter } from './fluoro/c5protect.js';
+import { examsChapter } from './fluoro/c6exams.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   const { scene } = api;
@@ -23,7 +25,7 @@ export async function build(api) {
   scene.fog = new THREE.Fog(0x0a0c0f, 420, 1100);         // the floor fades into the dark room
   const sets = {};
 
-  const [suite, live] = await Promise.all([buildSuite(api), loadLive()]);
+  const [suite, live, pics] = await Promise.all([buildSuite(api), loadLive(), loadSheets('fluoroexams.json')]);
   sets.suite = suite.g;
   const ii = buildII(suite);
 
@@ -40,7 +42,7 @@ export async function build(api) {
   // the screens on the monitor cart: what they show is drawn into their canvases
   const screenCache = frameCache(8);
   const S = {
-    sets, suite, ii, live, T,
+    sets, suite, ii, live, T, pics,
     only(key) { for (const [k, g] of Object.entries(sets)) g.visible = k === key; },
     /* The suite as it stands at rest; each step's enter() starts from here. */
     reset() {
@@ -92,7 +94,7 @@ export async function build(api) {
   };
 
   const chapters = [];
-  for (const ch of [carmChapter, iiChapter, controlChapter, contrastChapter, protectChapter]) {
+  for (const ch of [carmChapter, iiChapter, controlChapter, contrastChapter, protectChapter, examsChapter]) {
     const c = await ch(api, S);
     if (c) chapters.push(c);
   }

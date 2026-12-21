@@ -7,17 +7,16 @@
    stamped into its tissue where there is any, cast at a real exam's kV and SID through the console's
    spectrum, detector noise, automatic rescaling and display curve. Each group is one sheet of equal
    tiles, 8-bit grey, and an entry in xray.json: { file, cols, w, h, tiles: { name: index } }. */
-import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { png } from './build-anim-mri-tools.mjs';
+import { bake, OUT } from './bake-sheets.mjs';
 import { VoxelPhantom, muOverBins } from '../apps/web/src/core/voxelPhantom.js';
 import { Spectrum } from '../apps/web/src/core/spectrum.js';
 import { computeRescale } from '../apps/web/src/core/displayWindow.js';
 import { boxBlurMasked, latitudeImage, equalisedSignal } from '../apps/web/src/core/equalise.js';
 import { makeCtx, stampPathology, undoPathology } from '../apps/web/src/core/pathology.js';
 
-const APP = new URL('../apps/web/', import.meta.url), OUT = new URL('public/anim/', APP);
+const APP = new URL('../apps/web/', import.meta.url);
 const json = (f) => JSON.parse(readFileSync(new URL(`src/data/${f}.json`, APP), 'utf8'));
 const LM = json('landmarks'), CP = json('centring'), JT = json('joints'), LUTS = json('luts').luts;
 const ROLLED = new Set(['chestabdopelvis', 'headneck']);          // app.js ROLLED_180
@@ -25,7 +24,7 @@ const ROLLED = new Set(['chestabdopelvis', 'headneck']);          // app.js ROLL
 // seeded unit Gaussian noise: the same film every bake
 let seed = 1;
 const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; };
-const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+export const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
 
 export function open(sub) {
   const h = JSON.parse(readFileSync(new URL(`public/models/${sub}/${sub}.model.json`, APP), 'utf8'));
@@ -83,7 +82,7 @@ function develop(sig, nx, ny, mask, name, win) {
   return { nx, ny, g, rs };
 }
 // the model with a lesion in it, for one film (or several), then as it was
-function withLesion(M, id, opts, f) {
+export function withLesion(M, id, opts, f) {
   const u = id ? stampPathology(M.vol, id, M.ctx, { force: true, ...opts }) : null;
   try { return f(u); } finally { if (u) undoPathology(M.vol, u); }
 }
@@ -94,7 +93,7 @@ function middle(M, u) {
   return s.map((v, a) => (v / n + 0.5) * M.vol.spacingMM[a] / 10 - M.half[a]);
 }
 // the trunk's own directions: L the patient's left, A anterior, S up
-const trunk = (M) => { const t = M.ctx.trunk(); return { L: t.right.map((v) => -v), A: t.ant, S: [0, 0, 1], P: t.ant.map((v) => -v) }; };
+export const trunk = (M) => { const t = M.ctx.trunk(); return { L: t.right.map((v) => -v), A: t.ant, S: [0, 0, 1], P: t.ant.map((v) => -v) }; };
 
 const GROUPS = {
   // the hand: its own bones for the image chapter, and a wrist fracture that one view hides
@@ -170,26 +169,4 @@ function handRaw(M) {
   const a = r.sig.map((t) => -Math.log(Math.max(1e-6, t))), s = Float32Array.from(a).sort(), lo = s[Math.floor(s.length * 0.02)], hi = s[Math.floor(s.length * 0.998)];
   png(new URL('hand_pa.png', OUT), r.nx, r.ny, Uint8Array.from(a, (v) => Math.round(255 * Math.max(0, Math.min(1, (v - lo) / (hi - lo))))));
 }
-const COLS = 4;
-function pack(group, tiles) {
-  const names = Object.keys(tiles), w = Math.max(...names.map((k) => tiles[k].nx)), h = Math.max(...names.map((k) => tiles[k].ny)), cols = Math.min(COLS, names.length), rows = Math.ceil(names.length / cols);
-  const o = new Uint8Array(cols * w * rows * h);
-  names.forEach((k, i) => { const t = tiles[k], x0 = (i % cols) * w, y0 = Math.floor(i / cols) * h; for (let y = 0; y < t.ny; y++) o.set(t.g.subarray(y * t.nx, (y + 1) * t.nx), (y0 + y) * cols * w + x0); });
-  png(new URL(`xr_${group}.png`, OUT), cols * w, rows * h, o);
-  return { file: `xr_${group}.png`, cols, w, h, tiles: Object.fromEntries(names.map((k, i) => [k, i])) };
-}
-const me = fileURLToPath(import.meta.url);
-if (process.argv[1] && fileURLToPath(new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`)) === me) {
-  const one = process.argv[2];
-  if (one) { const e = pack(one, GROUPS[one]()); console.log('@@' + JSON.stringify(e)); }
-  else {
-    // a process a group: they share nothing
-    const names = Object.keys(GROUPS), out = await Promise.all(names.map((g) => new Promise((res, rej) => {
-      const p = spawn(process.execPath, [me, g], { stdio: ['ignore', 'pipe', 'inherit'] }); let s = '';
-      p.stdout.on('data', (b) => { s += b; });
-      p.on('close', (code) => (code ? rej(new Error(`${g}: exit ${code}`)) : res([g, JSON.parse(s.split('@@')[1])])));
-    })));
-    writeFileSync(new URL('xray.json', OUT), JSON.stringify(Object.fromEntries(out)));
-    for (const [g, e] of out) console.log(g, Object.keys(e.tiles).join(' '));
-  }
-}
+await bake(import.meta.url, GROUPS, { prefix: 'xr', manifest: 'xray.json' });

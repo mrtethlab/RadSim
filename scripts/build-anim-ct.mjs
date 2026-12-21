@@ -8,18 +8,17 @@
    with a disease painted into the tissue where there is one, a scan's noise, and the window that exam
    is read in. Sheets of equal tiles, 8-bit grey, as build-anim-xray.mjs makes them. The 3D rendering's
    tiles hold a class (bone, vessel, kidney) and a shade in each byte. */
-import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { png, loadVol, fork, paint } from './build-anim-mri-tools.mjs';
+import { readFileSync } from 'node:fs';
+import { bake } from './bake-sheets.mjs';
+import { loadVol, fork, paint } from './build-anim-mri-tools.mjs';
 import { HU as HUMR, ctSlice } from '../apps/web/src/core/mrAsCT.js';
 import { huTable } from '../apps/web/src/anim/films/ct/slice.js';
 import { noise3 } from '../apps/web/src/core/pathology.js';
 
-const APP = new URL('../apps/web/', import.meta.url), OUT = new URL('public/anim/', APP);
+const APP = new URL('../apps/web/', import.meta.url);
 // the trunk models: which way the patient's left, front and head lie in the volume
 const DIR = { chest: { L: [1, 0, 0], A: [0, -1, 0], S: [0, 0, 1] }, chestabdopelvis: { L: [-1, 0, 0], A: [0, 1, 0], S: [0, 0, 1] } };
-function open(sub) {
+export function open(sub) {
   const h = JSON.parse(readFileSync(new URL(`public/models/${sub}/${sub}.model.json`, APP), 'utf8'));
   const V = { sub, dims: h.dims, s: h.spacing[0], data: new Uint8Array(readFileSync(new URL(`public/models/${sub}/${h.volume}`, APP))), ...DIR[sub] };
   if (sub === 'chestabdopelvis') smallArteries(V);
@@ -264,19 +263,4 @@ const GROUPS = {
     return tiles;
   },
 };
-function pack(group, tiles) {
-  const names = Object.keys(tiles), w = Math.max(...names.map((k) => tiles[k].nx)), h = Math.max(...names.map((k) => tiles[k].ny)), cols = Math.min(4, names.length), rows = Math.ceil(names.length / cols), o = new Uint8Array(cols * w * rows * h);
-  names.forEach((k, i) => { const t = tiles[k], x0 = (i % cols) * w, y0 = Math.floor(i / cols) * h; for (let y = 0; y < t.ny; y++) o.set(t.g.subarray(y * t.nx, (y + 1) * t.nx), (y0 + y) * cols * w + x0); });
-  png(new URL(`ctx_${group}.png`, OUT), cols * w, rows * h, o);
-  return { file: `ctx_${group}.png`, cols, w, h, tiles: Object.fromEntries(names.map((k, i) => [k, i])) };
-}
-const me = fileURLToPath(import.meta.url), one = process.argv[2];
-if (one) console.log('@@' + JSON.stringify(pack(one, GROUPS[one]())));
-else {
-  const out = await Promise.all(Object.keys(GROUPS).map((g) => new Promise((res, rej) => {
-    const p = spawn(process.execPath, [me, g], { stdio: ['ignore', 'pipe', 'inherit'] }); let s = '';
-    p.stdout.on('data', (b) => { s += b; }); p.on('close', (code) => (code ? rej(new Error(`${g}: exit ${code}`)) : res([g, JSON.parse(s.split('@@')[1])])));
-  })));
-  writeFileSync(new URL('ctexams.json', OUT), JSON.stringify(Object.fromEntries(out)));
-  for (const [g, e] of out) console.log(g, Object.keys(e.tiles).join(' '));
-}
+await bake(import.meta.url, GROUPS, { prefix: 'ctx', manifest: 'ctexams.json' });
