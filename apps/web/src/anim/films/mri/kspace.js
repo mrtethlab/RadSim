@@ -15,7 +15,7 @@ const N = 256;
 
 export function kspace(api, S) {
   const { px, span, sfx } = api, H = S.H, T2 = S.T2;
-  const K = toK(T2, N), KL = kLog(K), KLcv = greyCanvas(KL, N, N);
+  const K = S.K || (S.K = toK(T2, N)), KL = kLog(K), KLcv = greyCanvas(KL, N, N);
   const imgCv = greyCanvas(T2, N, N);
   const win = (v, cv) => greyCanvas(v, N, N, { lo: 0, hi: 1, cv });
   // a cache of computed pictures by key

@@ -11,7 +11,7 @@ export function exams(api, S) {
     gallery(api, {
       title: 'Two views', dur: 17, scale: '1 cm', fadeIn: 0.4,
       pics: [{ src: T('limb', 'patella.ap'), label: 'AP' }, { src: T('limb', 'patella.lat'), label: 'LATERAL', at: 5.5 }],
-      marks: [[1, 5.5, 0, [0.34, 0.36, 0.34, 0.2]], [6.5, 11, 1, [0.32, 0.38, 0.2, 0.22], 'lime']],
+      marks: [[1, 5.5, 0, [0.34, 0.38, 0.4, 0.27]], [6.5, 11, 1, [0.04, 0.37, 0.24, 0.27], 'lime']],
       caption: [
         { from: 0.5, to: 5.5, text: 'A film flattens the body onto one plane. From the front, this kneecap lies over the femur: a break is easy to miss, and nothing says how far apart its halves are.' },
         { from: 5.5, to: 11, text: 'From the side the gap is plain. Two views at <b>right angles</b>: each shows what the other hides.' },

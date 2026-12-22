@@ -8,6 +8,16 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### MRI animation: the spin echo, the timeline and the console; a LOOP button — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **Why the 180° pulse is sent**, in two steps before the spin echo: protons in one voxel turning at slightly different paces and cancelling out, then the pulse turning them over beside three runners told to turn round. Everything is back in step as long after the 180° as that came after the 90°.
+- **Three timelines** (`films/mri/timeline.js`): the body coil sending and the head coil listening; the slice, phase and read gradients one after another, with the brain's rows and columns twisting under them; the echo sampled into one line of k-space. The timings and gradient areas are `films/mri/seq.js`.
+- **A chapter on setting the contrast** (`films/mri/console.js`): TR, TE and turbo factor clicked up on a protocol card while the picture, the two waits and the scan time answer; the usual ranges for T1, PD and T2; and slices against TR (raise TR, or two passes).
+- **The signal step is plainer**: no field lines from the magnet. The loop's face is coloured by the field through it.
+- **Finished captions stay put** in every film. Moving drawing under one used to push it about; now only something that stays over it for 0.8 s does, once, and a second time the caption goes.
+- **LOOP**, under AUTO in every animation (key L): the step begins again each time it ends. One of the two at a time.
+- **The knee, tibia and femur films are positioned as the app's own exams are**: rolled 23° out for the AP and 117° for the lateral (that leg lies toes in). The child's knee is rolled 12° out.
+- **Checked:** the 13 films at 1280x720, and the MRI one at 375x700, with no errors; the signal step in real playback, each caption in one place throughout. A few captions in other films still move once. `npm test`: 443 passing, three new, proved on eight breakages.
+
 ### X-ray animation: grouped by subject, and a grid that absorbs — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **Eight chapters, one to a subject**: making the x-rays; in the patient (with barium); mAs, kV and contrast (with motion, AEC and dose); scatter and the grid; sharpness and distortion (with penumbra); the detector; the image (with the exposure index); the exams. The order is one list, `films/xray/order.js`.
 - **Scattered photons end on the grid's lead.** Each red photon's path is traced to the strip it meets (`films/xray/grid.js`), which lights up where it takes the photon. Green primary photons pass down the gaps. The grid ratio step is redrawn the same way, with h and D marked.

@@ -8,6 +8,7 @@ import { INK } from './pixel.js';
 
 const FARMOVE = 180;                                                // px: a caption moved further than this fades across
 
+const ASIDE = 0.8;                                                  // s: how long something must lie over a finished caption to move it
 export const GAP = 10, EDGE = 10;
 
 export const boxOf = (l, t, w, h) => ({ l, t, r: l + w, b: t + h });
@@ -214,7 +215,12 @@ export function runCaptions(p, st, t, dist = 100) {
     if (there && r.home) { const m = things.find((o) => alike(o, r.home) > 0.6); if (m) { r.home = m; r.gone = 0; } else r.gone = (r.gone || 0) + 1; there = !r.gone || r.gone < 6; }
     else if (there && flat && r.scene) there = r.scene.every((o) => things.some((q) => alike(o, q) > 0.6));
     if (there && view && viewMoved(view, r.view, dist)) there = false;
-    if (there && (coverOf(r.box) > r.cover0 + area(r.box) * 0.06 || (flat && ink(r.box) > r.ink0 + area(r.box) * 0.25))) {
+    // something has come in over it, to stay (not a line sweeping by): it steps aside, once; a second time it goes
+    const over = there && (coverOf(r.box) > r.cover0 + area(r.box) * 0.06 || (flat && ink(r.box) > r.ink0 + area(r.box) * 0.25));
+    if (!over) r.over = null; else if (r.over == null || t < r.over) r.over = t;
+    if (over && r.aside && t - r.over > ASIDE) there = false;
+    else if (over && !r.aside && t - r.over > ASIDE) {
+      r.aside = true; r.over = null;
       const z = r.size, s = findSpot({ W, H, sizes: [z], anchor: r.anchor, home: r.home, avoid, ink, solid: solid(), taken: [...p.caps].filter(([q]) => q !== k).map(([, o]) => o.box) });
       if (s && s.cover < area(r.box) * 0.05 && s.far < 90) { Object.assign(r, { spot: { x: s.x, y: s.y, i: 0 }, box: boxOf(s.x, s.y, z.w, z.h), cover0: s.cover }); settle(r); r.ink0 = ink(r.box); } else there = false;
     }

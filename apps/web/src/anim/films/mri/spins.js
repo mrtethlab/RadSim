@@ -3,12 +3,15 @@
    excess that is the signal; precession at the Larmor frequency; resonance (the pulse at the wrong
    frequency does nothing, at the right one tips M over); the signal in the coil. Then T1 recovery
    and T2 decay of fat, white matter and fluid (their curves at 3 T, core/mrTissue.js); the spin
-   echo; TR and TE; and weighting, worked live on a slice of the brain (its tissue codes, each at
-   its own T1 and T2, signal.js) as TR and TE move. */
+   echo (with timeline.js's steps round it); TR and TE; and, for the chapter on contrast, weighting,
+   worked live on a slice of the brain (its tissue codes, each at its own T1 and T2, signal.js) as TR
+   and TE move. */
 import { backdrop, arrow, view3, plot, sequence, sinc, ellipse, key } from './draw.js';
 import { codeSignals, render, relax, recovery, decay } from './signal.js';
 import { greyCanvas, quantile } from './hires.js';
 import { GAMMA_MHZ } from '../../../core/mrTissue.js';
+import { echoSteps } from './timeline.js';
+import { consoleSteps } from './console.js';
 
 const PIX = { view: 'pixel' };
 const TIS = [['FAT', 'fatpure', 'yellow'], ['WHITE (BRAIN)', 'wm', 'pink'], ['FLUID', 'csf', 'cyan']];
@@ -121,23 +124,15 @@ export function protons(api, S) {
     if (t > 11.2) { px.text('90°', W / 2 + s * 0.9, H * 0.44 - 8, 'yellow', span(t, 11.2, 12)); }
   }
   // ---------------------------------------------------------------- the signal
-  /* M as a bar magnet turning in the plane, its field's loops turning with it; a loop of wire standing
-     beside it, facing it. The field through the loop goes as cos(wt), so the voltage goes as sin(wt):
+  /* M as a bar magnet turning in the plane; a loop of wire standing beside it, facing it, its face
+     coloured by the field through it. That goes as cos(wt), so the voltage goes as sin(wt):
      the charges in the wire are pushed one way, then the other, and the trace is drawn as they go. */
   const W0 = 2.4, FADE = 14, envOf = (t) => (t < FADE ? 1 : Math.exp(-(t - FADE) / 2.6)), volt = (t) => (t < 1 ? 0 : envOf(t) * Math.sin(t * W0) * span(t, 1, 1.8));
   function signal(t) {
     backdrop(px);
-    const W = px.W, H = px.H, wide = W > H, s = wide ? Math.min(W * 0.115, H * 0.19) : W * 0.17, cy = wide ? H * 0.31 : H * 0.24, P = view3(W / 2 - s * 1.35, cy, s, 0.28, 0.55);
-    const env = envOf(t), ph = t * W0, cx3 = 2.75, R = 1.0, cur = volt(t), up = Math.sqrt(Math.max(0, 1 - env * env));
+    const W = px.W, H = px.H, wide = W > H, s = wide ? Math.min(W * 0.115, H * 0.19) : W * 0.17, cy = wide ? H * 0.31 : H * 0.24, P = view3(W / 2 - s * 1.1, cy, s, 0.28, 0.55);
+    const env = envOf(t), ph = t * W0, cx3 = 2.3, R = 1.0, cur = volt(t), up = Math.sqrt(Math.max(0, 1 - env * env));
     P.ring(px, [0, 0, 0], 0, 1.05, 'dkgrey', 1, 2);
-    // the magnet's field: loops from its north pole round to its south, in the plane it turns in, dots running along them
-    const f = env * span(t, 0.6, 1.8);
-    for (const side of [-1, 1]) for (const r0 of [0.95, 1.5, 2.2, 3.1]) {
-      let last = null;
-      const at = (u) => { const r = r0 * Math.sin(u) ** 2, a = ph + side * u; return P(r * Math.cos(a), 0, r * Math.sin(a)); };
-      for (let k = 0; k <= 40; k++) { const q = at(0.06 + (Math.PI - 0.12) * k / 40); if (last) px.line(last[0], last[1], q[0], q[1], 'cyan', f * (0.62 - r0 * 0.12), 0, 0.7); last = q; }
-      for (let k = 0; k < 3; k++) { const q = at(0.3 + 2.5 * ((t * 0.35 + k / 3 + r0) % 1)); px.circle(q[0], q[1], 0.6, 'white', f * 0.8, true); }
-    }
     // the magnetisation
     const d = [env * Math.cos(ph), up * 0.95, env * Math.sin(ph)];
     const p0 = P(-d[0] * 0.55, -d[1] * 0.55, -d[2] * 0.55), pm = P(0, 0, 0), p1 = P(d[0] * 0.8, d[1] * 0.8, d[2] * 0.8);
@@ -146,20 +141,19 @@ export function protons(api, S) {
     // the wire: a loop across the field's path, its two ends down to the meter
     const loop = (a) => P(cx3, R * Math.sin(a), R * Math.cos(a)), glowW = Math.abs(cur), N0 = 72, gap = 0.16;
     const col = `rgb(${Math.round(lerp(150, 255, glowW))},${Math.round(lerp(105, 215, glowW))},${Math.round(lerp(40, 90, glowW))})`, A = (k) => -Math.PI / 2 + gap + (2 * Math.PI - 2 * gap) * k;
+    // the field through its face: red as the one pole swings by, blue as the other does, as sure as cos(wt)
+    const flux = env * Math.cos(ph) * span(t, 4, 5), g = px.g;
+    g.globalAlpha = 0.5 * Math.abs(flux); g.fillStyle = px.col(flux > 0 ? 'red' : 'blue'); g.beginPath(); for (let k = 0; k <= 48; k++) { const q = loop(k / 48 * 2 * Math.PI); g.lineTo(q[0] + 0.5, q[1] + 0.5); } g.fill(); g.globalAlpha = 1;
     for (let k = 0; k < N0; k++) { const q = loop(A(k / N0)), r = loop(A((k + 1) / N0)); px.line(q[0], q[1], r[0], r[1], col, 1, 0, 3); }
-    // the flux through it: arrows along its axis, as long and as sure as cos(wt)
-    const flux = env * Math.cos(ph) * span(t, 4, 5);
-    for (const [y, z] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.5], [0, -0.5]]) if (Math.abs(flux) > 0.06) { const q = P(cx3 - flux * 0.45, y, z), r = P(cx3 + flux * 0.45, y, z); arrow(px, q[0], q[1], r[0], r[1], 'cyan', 0.35 + 0.6 * Math.abs(flux), 2.5); }
-    // the charges in the wire, pushed to and fro (their place is the current's sum so far), and arrows for the way they go
+    // the charges in the wire, pushed to and fro (their place is the current's sum so far)
     const shift = -env * Math.cos(ph) * 0.075 * span(t, 1, 1.8);
     for (let k = 0; k < 18; k++) { const u = ((k + 0.5) / 18 + shift + 1) % 1, q = loop(A(u)); px.circle(q[0], q[1], 1.1, 'white', 1, true); px.circle(q[0], q[1], 0.7, 'blue', 1, true); }
-    if (glowW > 0.12) for (const u of [0.18, 0.5, 0.82]) { const q = P(cx3, 1.28 * R * Math.sin(A(u)), 1.28 * R * Math.cos(A(u))), r = P(cx3, 1.28 * R * Math.sin(A(u) + 0.5 * cur), 1.28 * R * Math.cos(A(u) + 0.5 * cur)); arrow(px, q[0], q[1], r[0], r[1], 'yellow', glowW, 3); }
     // the trace, with the leads into it
-    const bw = Math.min(W - 40, 250), box = [(W - bw) / 2, wide ? H * 0.63 : H * 0.5, bw, wide ? 34 : 40], e0 = loop(A(0)), e1 = loop(A(1)), jx = Math.max(e0[0], e1[0]);
+    const bw = Math.min(W - 40, 250), box = [(W - bw) / 2, wide ? H * 0.63 : H * 0.5, bw, wide ? 34 : 40], e0 = loop(A(0)), e1 = loop(A(1));
     const pr = plot(px, box, [{ f: volt, c: 'lime' }, { f: (x) => (x > FADE ? envOf(x) : null), c: 'mid' }], { xmax: 21, lo: -1.1, hi: 1.1, upto: t, zero: true });
     for (const q of [e0, e1]) { px.line(q[0], q[1], q[0], box[1] - 9, col, 1, 0, 1.6); }
     px.rect(Math.min(e0[0], e1[0]) - 4, box[1] - 10, Math.abs(e0[0] - e1[0]) + 9, 6, 'dkgrey'); px.frame(Math.min(e0[0], e1[0]) - 4, box[1] - 10, Math.abs(e0[0] - e1[0]) + 9, 6, 'mid');
-    if (t < 21) { const x = pr.X(Math.min(21, t)), y = pr.Y(volt(t)); px.glow(x, y, 4, 'lime', 0.8); px.circle(x, y, 1.2, 'white', 1, true); px.line(jx, box[1] - 4, x, y, 'lime', 0.25, 1.5, 0.6); }
+    if (t < 21) { const x = pr.X(Math.min(21, t)), y = pr.Y(volt(t)); px.glow(x, y, 4, 'lime', 0.8); px.circle(x, y, 1.2, 'white', 1, true); }
     px.text('CURRENT IN THE LOOP', box[0], box[1] - 8, 'lime', span(t, 1, 2));
     const lp = [P(cx3, 0, 0)[0] - s * 0.75, cy - s * 1.45, s * 1.5, s * 2.75], mg = [pm[0] - s * 1.15, pm[1] - s * 0.95, s * 2.3, s * 1.9];
     api.keepOut(box); api.keepOut(lp); api.keepOut([pm[0] - s * 1.6, pm[1] - s * 1.25, s * 3.2, s * 2.5]);
@@ -210,8 +204,8 @@ export function protons(api, S) {
       title: 'The signal', dur: 21, ...PIX, scale: null, minW: 170,
       frame: signal, cues: [[1, () => sfx.tone(440, 440, 12, 'sine', 0.05)]],
       caption: [
-        { from: 0.5, to: 5, text: 'Tipped over, <b>M</b> is a magnet turning on its side. Its magnetic field sweeps round with it.' },
-        { from: 5, to: 11, text: 'Beside it, a loop of wire. The field through the loop keeps <b>changing</b>, and that pushes the charges in the wire: one way, then the other.' },
+        { from: 0.5, to: 5, text: 'Tipped over, <b>M</b> is a magnet turning on its side: first one pole goes by, then the other.' },
+        { from: 5, to: 11, text: 'Beside it, a loop of wire: the receiver coil. The field through it keeps <b>changing</b>, and that pushes the charges in the wire one way, then the other.' },
         { from: 11, to: 15, text: 'A moving magnet has made an electric <b>current</b>. This alternating current is the MRI signal.' },
         { from: 15, to: 21, text: 'It fades within a fraction of a second, as M grows back along the field: the protons <b>relax</b>.' },
       ],
@@ -219,6 +213,8 @@ export function protons(api, S) {
   ];
   return { title: 'Protons', steps };
 }
+
+export const contrast = (api, S) => ({ title: 'Setting the contrast', steps: S.contrast });
 
 export function relaxation(api, S) {
   const { px, span, ease, lerp, rng } = api, H = S.H, P = S.P;
@@ -359,9 +355,9 @@ export function relaxation(api, S) {
       title: 'The spin echo', dur: 16, ...PIX, scale: '1 µm', frame: echoScene,
       cues: [[1.5, () => api.sfx.blip(660)], [5.5, () => api.sfx.blip(990)], [9.5, () => api.sfx.ping(1320)]],
       caption: [
-        { from: 0.5, to: 5.5, text: 'Small unevenness in the field makes them drift apart much faster (<b>T2*</b>): some spins run ahead, some lag.' },
-        { from: 5.5, to: 9.5, text: 'A <b>180° pulse</b> flips them over. Now the fast ones are behind, and catching up.' },
-        { from: 9.5, to: 16, text: 'They come back together: an <b>echo</b>, at the echo time, <b>TE</b>. Only the true T2 loss remains.' },
+        { from: 0.5, to: 5.5, text: 'Now every proton in the voxel, and the signal they make. It dies away as they drift apart.' },
+        { from: 5.5, to: 9.5, text: 'The <b>180° pulse</b>. The fast ones are behind now, and the signal starts to climb.' },
+        { from: 9.5, to: 16, text: 'In step again: the <b>echo</b>, at the echo time, <b>TE</b>. It is a little lower than at the start: that is the true T2 loss, which nothing undoes.' },
       ],
     },
     {
@@ -380,5 +376,9 @@ export function relaxation(api, S) {
       ],
     },
   ];
-  return { title: 'Relaxation and contrast', steps };
+  // the weighting waits for the console's chapter (after k-space, as its scan time counts lines)
+  const weigh = steps.pop(), [early, turned, coils] = echoSteps(api, S);
+  steps.splice(2, 0, early, turned); steps.splice(5, 0, coils);
+  S.contrast = [weigh, ...consoleSteps(api, S)];
+  return { title: 'Relaxation and the echo', steps };
 }

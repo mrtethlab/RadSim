@@ -111,6 +111,25 @@ test('words that have been read do not stay on top of a picture', () => {
   assert.ok(!p.caps.has(0) && p.caps.has(1));
 });
 
+test('words that have been read stay where they are while drawing sweeps under them; drawing that comes to stay moves them once', () => {
+  const run = (sweeps, lands, chases, first = 9) => {
+    const { p, els } = stage(), one = [40, 12, 100, 60], two = [180, 12, 100, 60], seen = new Set(), m = p.px.inkW;
+    const st = { view: 'pixel', dur: 14, caption: [{ from: 0, to: 4, text: 'about the first' }, { from: 4, to: 14, text: 'about the second' }] };
+    let b = null, gone = null;
+    for (let t = 0; t < 13; t += 0.05) {
+      // ink through the caption's place: on and off every half second, or come to stay
+      p.px.ink.fill(0); if (chases) b = p.caps.get(0)?.box || b; if (b && ((sweeps && t > 4.5 && Math.floor(t * 2) % 2) || (lands && t > first))) for (let y = b.t; y < b.b; y += 4) for (let x = b.l; x < b.r; x += 4) p.px.ink[Math.floor(y / 4 / INK) * m + Math.floor(x / 4 / INK)] = 1;
+      p.keep = [one, two];
+      runCaptions(p, st, t); const r = p.caps.get(0);
+      if (r) { if (!b) b = { ...r.box }; if (t > 4.2) seen.add(`${Math.round(r.box.l)},${Math.round(r.box.t)}`); } else if (b) gone ??= t;
+    }
+    return { places: seen.size, gone, els };
+  };
+  assert.deepEqual([run(true, false).places, run(true, false).gone], [1, null]);
+  const l = run(false, true); assert.deepEqual([l.places, l.gone], [2, null], 'one step aside, and it is still up');
+  const c = run(false, true, true); assert.ok(c.places === 2 && c.gone > 10, `followed by the drawing it goes, rather than move again: ${c.places} places, gone ${c.gone}`);
+});
+
 test('sprites are smoothed: a stair becomes a slope, a solid block keeps its shape', () => {
   const n = 6, v = Array.from({ length: n * n }, (_, i) => (i % n >= Math.floor(i / n) ? 'r' : null)), o = smoothPixels(v, n, n), N = n * 4;
   assert.equal(o.length, N * N);

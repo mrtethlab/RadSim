@@ -95,6 +95,13 @@ function middle(M, u) {
 // the trunk's own directions: L the patient's left, A anterior, S up
 export const trunk = (M) => { const t = M.ctx.trunk(); return { L: t.right.map((v) => -v), A: t.ant, S: [0, 0, 1], P: t.ant.map((v) => -v) }; };
 
+/* A leg film's directions with the leg rolled about its length (degrees, internal +), as the exam rolls it:
+   the shipped legs lie toes in, so square to the volume is an oblique. The rolls are the app's own exams'
+   (data/protocols.json, measured on the bone): 23 out brings the patella midline, 117 lays the condyles
+   one on the other. The same picture as turning the leg, with the beam turned instead. */
+const EXAM = (proj) => { let v = null; JSON.stringify(json('protocols'), (k, o) => { if (o?.proj === proj && v == null) v = o.pose.roll; return o; }); return v; };
+const rolled = (deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), q = Math.sin(a); return { beam: [q, c, 0], right: [c, -q, 0] }; };
+
 const GROUPS = {
   // the hand: its own bones for the image chapter, and a wrist fracture that one view hides
   hand() {
@@ -150,17 +157,17 @@ const GROUPS = {
   },
   // the long bones: each fracture across it, and a joint that has worn
   limb() {
-    const tiles = {}, W = [14, 18], N = 252, U = open('upperextremity'), G = open('lowerextremity');
+    const tiles = {}, W = [14, 18], N = 252, U = open('upperextremity'), G = open('lowerextremity'), AP = rolled(EXAM('AP knee')), LAT = rolled(EXAM('Lateral knee')), ARM = [{ beam: [0, 1, 0], right: [1, 0, 0] }, { beam: [1, 0, 0], right: [0, 1, 0] }];
     for (const [k, M, id, kv] of [['forearm', U, 'forearmShaftFx', 60], ['tibia', G, 'tibialShaftFx', 62], ['femur', G, 'femurShaftFx', 72], ['patella', G, 'patellaFx', 65]])
-      withLesion(M, id, {}, (u) => { const m = middle(M, u); for (const [v, beam, right] of [['ap', [0, 1, 0], [1, 0, 0]], ['lat', [1, 0, 0], [0, 1, 0]]]) tiles[`${k}.${v}`] = film(M, { c: m, beam, right, up: [0, 0, 1], size: W, n: N, kv, lut: 'limb', gap: 8, photons: 30000 }); });
+      withLesion(M, id, {}, (u) => { const m = middle(M, u), kn = G.at('knee'), pf = G.at('patellofemoral'), at = k === 'patella' ? [pf, [kn[0], kn[1], pf[2]]] : [m, m]; for (const [i, v] of ['ap', 'lat'].entries()) tiles[`${k}.${v}`] = film(M, { c: at[i], ...(M === G ? [AP, LAT] : ARM)[i], up: [0, 0, 1], size: W, n: N, kv, lut: 'limb', gap: 8, photons: 30000 }); });
     const o = { c: G.at('patellofemoral'), beam: [0, 1, 0], right: [1, 0, 0], up: [0, 0, 1], size: W, n: N, kv: 65, lut: 'limb', gap: 8, photons: 30000 };
-    tiles['knee.ap'] = film(G, o);
+    tiles['knee.ap'] = film(G, { ...o, ...AP });
     tiles['elbow.ap'] = film(U, { ...o, c: U.at('elbow'), kv: 60 });            // (the IV film's)
     return tiles;
   },
   // a child of 11 against the adult: the growth plates
   child() {
-    const M = open('pediatric'), tiles = {}, o = { beam: [0, 1, 0], right: [1, 0, 0], up: [0, 0, 1], kv: 58, lut: 'limb', gap: 7, photons: 60000 };
+    const M = open('pediatric'), tiles = {}, o = { ...rolled(-12), up: [0, 0, 1], kv: 58, lut: 'limb', gap: 7, photons: 60000 };
     for (const [k, q, size] of [['knee', 'kneeR', [14, 18]]]) tiles[k] = film(M, { ...o, c: M.at(q), size, n: 252 });
     return tiles;
   },

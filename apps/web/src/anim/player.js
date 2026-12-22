@@ -5,7 +5,8 @@
 
    By default a step HOLDS when it ends: its time runs on (frame(t) is called with t past dur), the
    camera stays on its last key, its last caption stays up, until the viewer presses next. With
-   AUTOPLAY on (the toggle under play), the film runs on from step to step and loops. So a frame
+   AUTOPLAY on (the toggle under play), the film runs on from step to step and loops; with LOOP on
+   (under that; one or the other), the step begins again each time it ends. So a frame
    must stay sensible for t well past dur (streams that keep flowing, not ones that run dry).
 
    A film is a module under ./films exporting build(api) -> { title, chapters }:
@@ -125,13 +126,14 @@ function buildDom() {
   const stack = el('div', 'anim-playstack', ctl);
   const play = el('button', 'anim-play', stack, '&#10074;&#10074;'); play.title = 'Play / pause (Space)';
   const auto = el('button', 'anim-auto', stack, 'AUTO'); auto.title = 'Autoplay: run on to the next step by itself (A)';
+  const loop = el('button', 'anim-auto anim-loop', stack, 'LOOP'); loop.title = 'Loop: repeat this step (L)';
   const next = el('button', '', ctl, '&#9197;'); next.title = 'Next step (→)';
   const steps = el('div', 'anim-steps', bar);
   const right = el('div', 'anim-ctl', bar);
   const speed = el('button', 'anim-speed', right, '1&times;'); speed.title = 'Speed';
   const mute = el('button', '', right, '&#128264;'); mute.title = 'Sound on / off';
   const stepName = el('div', 'anim-stepname', root);
-  return { root, stage, c3, cp, fade, load, scale, title, chaps, close, prev, play, auto, next, steps, speed, mute, stepName };
+  return { root, stage, c3, cp, fade, load, scale, title, chaps, close, prev, play, auto, loop, next, steps, speed, mute, stepName };
 }
 
 export async function openAnimation(mode) {
@@ -172,7 +174,7 @@ export async function openAnimation(mode) {
 
   let autoplay = false;
   try { autoplay = localStorage.getItem('radsim.anim.autoplay') === '1'; } catch (_) { /* a per-viewer convenience */ }
-  P = { mode, dom, renderer, scene, cam, px, film: null, tl: 0, pending: null, autoplay, playing: true, speed: 1, idx: -1,
+  P = { mode, dom, renderer, scene, cam, px, film: null, tl: 0, pending: null, autoplay, loop: false, playing: true, speed: 1, idx: -1,
         markCache: new Map(), marks: [], keep: [], caps: new Map(), silhouette, small,
         mosaic: 0, raf: 0, last: 0, total: 0, flat: [], mosaicRT, quad, quadScene, quadCam, disposers: [] };
 
@@ -274,6 +276,7 @@ function wire(p) {
   d.prev.addEventListener('click', () => jumpStep(-1));
   d.next.addEventListener('click', () => jumpStep(1));
   d.auto.addEventListener('click', () => setAutoplay(!p.autoplay));
+  d.loop.addEventListener('click', () => setLoop(!p.loop));
   paintAuto();
   d.mute.addEventListener('click', () => { sfx.setMuted(!sfx.muted); paintMute(); if (sfx.muted) sfx.stopAll(); });
   d.speed.addEventListener('click', () => {
@@ -289,11 +292,17 @@ function setPlaying(on) {
   if (!on) sfx.stopAll();
 }
 function setAutoplay(on) {
-  P.autoplay = on;
+  P.autoplay = on; if (on) P.loop = false;
   try { localStorage.setItem('radsim.anim.autoplay', on ? '1' : '0'); } catch (_) { /* fine without it */ }
   paintAuto();
 }
-function paintAuto() { if (!P) return; P.dom.auto.classList.toggle('on', P.autoplay); P.dom.auto.setAttribute('aria-pressed', String(P.autoplay)); }
+// the step over and over: instead of running on (so autoplay goes off), and playing if it was paused
+function setLoop(on) {
+  P.loop = on;
+  if (on) { if (P.autoplay) setAutoplay(false); if (!P.playing) setPlaying(true); }
+  paintAuto();
+}
+function paintAuto() { if (!P) return; for (const [b, on] of [[P.dom.auto, P.autoplay], [P.dom.loop, P.loop]]) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
 function jumpStep(d) {
   if (!P?.flat.length) return;
   const cur = P.idx < 0 ? 0 : P.idx;
@@ -345,6 +354,7 @@ function onKey(e) {
   else if (e.key === 'ArrowRight') { jumpStep(1); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { jumpStep(-1); e.preventDefault(); }
   else if (e.key === 'a' || e.key === 'A') setAutoplay(!P.autoplay);
+  else if (e.key === 'l' || e.key === 'L') setLoop(!P.loop);
 }
 function onVis() { if (P && document.hidden) sfx.stopAll(); }
 
@@ -415,14 +425,15 @@ function loopFrame() {
     return;
   }
   /* The clock is the step's own. At a step's end: with autoplay, on to the next (the film loops
-     after its last); without, the step holds: its time runs on in the last camera shot, its last
+     after its last); looping, back to its own start; without either, the step holds: its time runs on in the last camera shot, its last
      caption stays, until next is pressed. */
   const prevTl = p.tl;
   if (p.playing && !document.hidden) p.tl += dt * p.speed * readingRate(p.flat[p.idx], p.tl);
-  let enter = false;
+  let enter = false, again = false;
   if (p.idx < 0) { p.idx = 0; p.tl = 0; enter = true; }
   if (p.pending != null) { p.idx = p.pending; p.pending = null; p.tl = p.seekT || 0.001; p.seekT = 0; enter = true; }
   else if (p.autoplay && p.tl >= p.flat[p.idx].dur) { p.tl -= p.flat[p.idx].dur; p.idx = (p.idx + 1) % p.flat.length; enter = true; }
+  else if (p.loop && p.tl >= p.flat[p.idx].dur) { p.tl = 0.001; enter = again = true; }
   const i = p.idx, st = p.flat[i], t = p.tl;
   if (enter) {
     const wasPlaying = p.playing;
@@ -436,7 +447,7 @@ function loopFrame() {
     st.enter?.();
     paintProgress();
     d.stepName.textContent = st.title || '';
-    d.stepName.classList.remove('show'); void d.stepName.offsetWidth; d.stepName.classList.add('show');
+    if (!again) { d.stepName.classList.remove('show'); void d.stepName.offsetWidth; d.stepName.classList.add('show'); }
     if (wasPlaying) for (const [ct, fn] of st.cues || []) if (ct <= t && ct >= 0 && t - ct < 0.05) fn();
   } else if (p.playing) {
     for (const [ct, fn] of st.cues || []) if (prevTl < ct && ct <= t) fn();

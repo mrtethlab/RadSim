@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { backdrop, arrow, plot } from './draw.js';
 import { codeSignals, render, wave } from './signal.js';
 import { greyCanvas, layout } from './hires.js';
+import { encodeSteps } from './timeline.js';
 
 const PIX = { view: 'pixel' };
 const N = 256;
@@ -210,5 +211,5 @@ export function encoding(api, S) {
       ],
     },
   ];
-  return { title: 'Locating the signal', steps };
+  return { title: 'Locating the signal', steps: [...steps, ...encodeSteps(api, S)] };
 }
