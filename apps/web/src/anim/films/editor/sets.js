@@ -11,9 +11,9 @@
 import * as THREE from 'three';
 import { std, mesh, beamCone, rayLines, setOpacity } from '../../kit/stage.js';
 import { buildRoom, buildTubeHead } from '../../../room.js';
-import { buildCarm, CARM } from '../../../carm.js';
+import { buildCarm, flex, CARM } from '../../../carm.js';
 import { RGB, SLICE, ZE, hex } from './data.js';
-import { capMeshFrame } from '../capFrame.js';
+import { capMeshFrame, wearShorts } from '../capFrame.js';
 
 export const BORE_R = 35;
 const GANT_IN = 38, GANT_OUT = 92, GANT_D = 56;
@@ -139,7 +139,7 @@ export function buildSets(api, S, D) {
       if (!g) return null;
       capMeshFrame(g);
       g.scale.setScalar(0.1);
-      g.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; o.castShadow = true; } });
+      g.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; if (g === skin) wearShorts(o); o.castShadow = true; } });
       return g;
     };
     S.meshes.skin = prep(skin, new THREE.MeshStandardMaterial({ color: 0xd8a080, roughness: 0.6, metalness: 0 }));
@@ -257,7 +257,7 @@ export function buildSets(api, S, D) {
   const colX = iso[0] - CARM.LARM;
   carm.holder.position.set(...iso); carm.c.position.set(...iso);
   carm.boom.position.set(colX, iso[1], iso[2]); carm.column.position.set(colX, iso[1], iso[2]);
-  carm.base.position.set(colX, FLOOR, iso[2]);
+  carm.base.position.set(colX, FLOOR, iso[2]); flex(carm);
   // a stretcher: a thin top cantilevered from a pedestal past the feet (so the C reaches under)
   const strTop = 5.0;
   fluoro.add(mesh(new THREE.BoxGeometry(56, 1.6, 250), std(0x2a2f36, 0.5, 0.2), 0, strTop - 0.8, -35));

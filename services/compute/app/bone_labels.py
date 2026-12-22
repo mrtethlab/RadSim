@@ -83,8 +83,42 @@ def tight(body, mat, lab, pad=4):
     return mat[box], lab[box]
 
 
+def within_mesh(path, shape, s):
+    """Where the bone mesh first shipped for a model stood (it was cut from the labelled bones), within
+    two voxels: the labels again, when the segmentation itself is not at hand."""
+    import io, subprocess
+    import trimesh
+    from app.repair_headneck import BEFORE
+    raw = subprocess.run(['git', 'show', f'{BEFORE}:apps/web/public/models/{path}'], capture_output=True, check=True).stdout
+    m = trimesh.load(io.BytesIO(raw), file_type='glb', force='mesh')
+    p, _ = trimesh.sample.sample_surface(m, 1_500_000, seed=1)
+    i = np.rint((p + np.array(shape[::-1]) * s / 2) / s).astype(int)
+    g = np.zeros(shape, bool)
+    i = i[((i >= 0) & (i < np.array(shape[::-1]))).all(1)]
+    g[i[:, 2], i[:, 1], i[:, 0]] = True
+    return ndi.binary_dilation(ndi.binary_fill_holes(ndi.binary_dilation(g)), iterations=1)
+
+
 def labelled_bone(name, mat):
     import app.build_model as bm
+    if name == 'headneck':
+        # the face was put back by hand (repair_headneck.py), where the segmentation has no label for the
+        # upper jaw at all: its bones are the labelled ones, and whatever is solid in the face
+        from app.repair_headneck import original
+        first = original()
+        if not np.array_equal(mat, first):
+            hard = np.isin(mat, [bm.TRABECULAR, bm.CORTICAL, 19])
+            face = np.zeros(mat.shape, bool)
+            face[88:168, 118:, 100:220] = True
+            face[168:192, 148:, 100:220] = True             # the brow, and the frontal sinus in it
+            pieces, n = ndi.label(hard & face)
+            big = np.bincount(pieces.ravel()) >= 150
+            big[0] = False
+            keep = labelled_bone(name, first)
+            if keep is None:
+                keep = within_mesh('headneck/headneck_bone.glb', mat.shape, 1.5)
+            face[:, :134, :] = False                        # (behind the jaws the labels hold)
+            return (keep & hard) | (big[pieces] & face)
     graft = 0
     if SOURCES.get(name, (None,) * 6)[5] == 'thighs':
         # the rows grafted at the foot hold the donor's femurs and no other bone: all of it is bone

@@ -8,10 +8,10 @@
    x = -125 (CARM.LARM) across from the beam; the C opens toward +x; at rest the beam points
    straight up through the isocentre, the patient's mid-plane over the table's centre. */
 import * as THREE from 'three';
-import { buildCarm, buildTower, setReceptor, CARM } from '../../../carm.js';
+import { buildCarm, buildTower, setReceptor, flex, CARM } from '../../../carm.js';
 import { std, mesh, setOpacity } from '../../kit/stage.js';
 import { fanBeam, fieldOutline } from './util.js';
-import { capMeshFrame } from '../capFrame.js';
+import { capMeshFrame, wearShorts } from '../capFrame.js';
 import { buildStaff } from './staff.js';
 import { rbox, cord, limb, sheet } from '../../kit/form.js';
 
@@ -81,7 +81,7 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     patient.add(m); return m;
   };
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd8a080, transparent: false, opacity: 1, roughness: 0.6, side: THREE.DoubleSide, depthWrite: true });
-  const skinG = add(skin, (o) => { o.material = skinMat; o.castShadow = true; });
+  const skinG = add(skin, (o) => { o.material = skinMat; wearShorts(o); o.castShadow = true; });
   const boneG = add(bone, (o) => { o.material = std(0xe8e0c8, 0.5, 0.05); });
   const gutG = add(gut, (o) => {
     const part = o.name || o.parent?.name;
@@ -103,18 +103,12 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   skinAlpha(1);
 
   // ---- the C-arm and its cart
-  const carm = buildCarm(OEK.SID, OEK.SRC_ISO);
+  const carm = buildCarm(OEK.SID, OEK.SRC_ISO, { renderer: api.renderer });
   for (const p of Object.values(carm)) g.add(p);
   const DET = OEK.SID - OEK.SRC_ISO;
-  const named = { ii: carm.c.getObjectByName('ii'), fpd: carm.c.getObjectByName('fpd') };
-  // the C's other pieces, found by what they are (carm.js builds them unnamed)
-  for (const ch of carm.c.children) {
-    if (ch.isGroup && !ch.name) named.tube = ch;                                    // the tube and collimator housing
-    if (ch.isMesh && Math.abs(ch.position.y - (DET + 32)) < 0.5) named.cap = ch;   // the cap over the receptor
-    if (ch.isMesh && Math.abs(ch.position.y - (DET + 21.4)) < 0.3) named.trim = ch; // its lavender trim
-    if (ch.isMesh && ch.geometry?.type === 'LatheGeometry') (named.ring ??= []).push(ch);  // the C's arc and its rails
-  }
-  named.head = carm.column.children.find((o) => o.isMesh && Math.abs(o.position.x + 2) < 0.1 && Math.abs(o.position.y - 22) < 0.1);   // the control head
+  const named = Object.fromEntries(['ii', 'fpd', 'cap', 'trim', 'tube'].map((k) => [k, carm.c.getObjectByName(k)]));
+  named.ring = carm.c.children.filter((o) => o.name === 'arc' || o.name === 'rail');            // the C's arc, its scale and rails
+  named.head = carm.column.getObjectByName('head');                                            // the control head
   const pose = { orbital: 0, tilt: 0, over: 0, wig: 0, ext: 0, lift: 0, slide: 0 };
   /* fluoroSyncScene's chain: wig-wag yaws the cross-arm about the column; the holder turns on the
      arm's end by flip-flop (over, 0..1 of half a turn) and tilt; the C slides through the holder
@@ -135,7 +129,7 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     carm.boom.position.set(colX + Math.cos(w) * pose.ext, ISO[1] + pose.lift, colZ - Math.sin(w) * pose.ext);
     carm.boom.quaternion.copy(qw);
     carm.column.position.set(colX, ISO[1] + pose.lift, colZ);
-    carm.base.position.set(colX, FLOOR_Y, colZ);
+    carm.base.position.set(colX, FLOOR_Y, colZ); flex(carm);
     for (const p of Object.values(carm)) p.updateMatrixWorld(true);
     return iso;
   }
@@ -150,16 +144,15 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     beam.userData.set([0, -OEK.SRC_ISO, 0], fieldOutline(R, s, rot, square).map(([u, v]) => [u, DET, v]));
   }
   setBeam();
-  const flat = (on) => setReceptor(carm, on);
 
   // ---- the monitor cart (fluoro.js places it past the foot of the table, turned up toward it)
-  const tower = buildTower();
+  const tower = buildTower({ renderer: api.renderer }), flat = (on) => { setReceptor(carm, on); tower.setFlat(on); };
   tower.group.position.set(55, FLOOR_Y, -165);
   tower.group.rotation.y = -Math.PI / 2 + 0.4;
   g.add(tower.group);
   // its screens' meshes (for marking): the two planes carm.js gives the canvases to
   const screens = [];
-  tower.group.traverse((o) => { if (o.isMesh && o.material?.map && (o.material.map === tower.live.texture || o.material.map === tower.ref.texture)) screens[o.material.map === tower.live.texture ? 0 : 1] = o; });
+  for (const k of [0, 1]) screens[k] = tower.group.getObjectByName('screen' + k);              // (the intensifier's cart)
 
   // ---- the foot pedal: a low housing on the floor, its cable back to the C-arm's cart
   const pedal = new THREE.Group(); pedal.position.set(46, FLOOR_Y, -42); pedal.rotation.y = -0.35; g.add(pedal);

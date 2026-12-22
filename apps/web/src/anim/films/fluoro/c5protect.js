@@ -278,7 +278,7 @@ export function protectChapter(api, S) {
     },
     {
       title: 'Lead', dur: 18, scale: '10 cm',
-      enter() { room(); },
+      enter() { room(); U.tower.group.visible = false; },         // (its back would fill the view from the foot of the table)
       cam: [[0, [150, 70, -250], [55, 15, -30], 40], [18, [165, 80, -240], [55, 20, -30], 40]],
       cues: [[1, () => sfx.thud()], [4.5, () => sfx.click()], [7.5, () => sfx.click()], [10.5, () => sfx.thud()], [14, () => sfx.thud()]],
       frame(t) {

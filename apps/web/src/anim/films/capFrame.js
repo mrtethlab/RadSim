@@ -19,3 +19,20 @@ export function capVolumeFrame(data, dims) {
   const [nx, ny, nz] = dims;
   return { data: data.subarray(CAP_FOOT * nx * ny), dims: [nx, ny, nz - CAP_FOOT] };
 }
+
+/* The shorts the model wears (services/compute/app/build_skin.py colours them on its skin), under a
+   film's own skin tone: the mesh's colours become what they are to that tone, the skin's own staying 1. */
+export function wearShorts(o) {
+  const c = o.geometry?.attributes.color; if (!c || c.isRelative) return;
+  const tone = o.material.color.toArray(), out = new Float32Array(c.count * 3).fill(1);
+  for (let i = 0; i < c.count; i++) if (c.getZ(i) > c.getX(i)) for (let k = 0; k < 3; k++) out[i * 3 + k] = c.getComponent(i, k) / tone[k];
+  o.geometry.setAttribute('color', new o.geometry.attributes.position.constructor(out, 3)); o.geometry.attributes.color.isRelative = true;
+  o.material.vertexColors = true; o.material.needsUpdate = true;
+}
+
+/* The cloth folded aside on one side for a procedure: skin from x (the mesh's mm) outward. */
+export function foldAside(o, x) {
+  const c = o.geometry.attributes.color, p = o.geometry.attributes.position; if (!c?.isRelative) return;
+  for (let i = 0; i < c.count; i++) if (p.getX(i) > x) c.setXYZ(i, 1, 1, 1);
+  c.needsUpdate = true;
+}

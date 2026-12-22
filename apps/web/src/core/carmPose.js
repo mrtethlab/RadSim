@@ -19,3 +19,23 @@ export function carmBeam({ orbital = 0, tilt = 0, over = false, wig = 0 }) {
   const w = wig * D, c = Math.cos(w), s = Math.sin(w);
   return [x * c + z * s, y, -x * s + z * c];                     // Ry(wig)
 }
+
+/* ---- where the machine stands ----
+   base: the isocentre with every motion at 0 (cm, the room's frame); larm: the column's axis to the
+   beam's. Lift raises the whole C, extend slides the cross-arm across the table, wig-wag swings it
+   about the column, and long rolls the cart along the patient's long axis (+ toward the head). */
+export function carmIso({ lift = 0, ext = 0, wig = 0, long = 0 }, base, larm) {
+  const w = wig * D, r = larm + ext;
+  return [base[0] - larm + Math.cos(w) * r, base[1] + lift, base[2] + long - Math.sin(w) * r];
+}
+const Rx = ([x, y, z], a) => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+const Ry = ([x, y, z], a) => [x * Math.cos(a) + z * Math.sin(a), y, -x * Math.sin(a) + z * Math.cos(a)];
+const Rz = ([x, y, z], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+/* A point of one of the machine's parts (carm.js: 'c', 'boom', 'column', 'base'; its own frame) in the room. */
+export function partPoint(part, p, q, base, larm, floor = -90) {
+  const { orbital = 0, tilt = 0, over = false, wig = 0, ext = 0, lift = 0, long = 0 } = q, w = wig * D, cx = base[0] - larm, cz = base[2] + long;
+  const at = (v, o) => [v[0] + o[0], v[1] + o[1], v[2] + o[2]];
+  if (part === 'c') return at(Ry(Rx(Rx(Rz(p, -orbital * D), tilt * D), over ? Math.PI : 0), w), carmIso(q, base, larm));
+  if (part === 'boom') return at(Ry(p, w), [cx + Math.cos(w) * ext, base[1] + lift, cz - Math.sin(w) * ext]);
+  return at(p, [cx, part === 'column' ? base[1] + lift : floor, cz]);
+}

@@ -15,19 +15,11 @@
    ============================================================================ */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { environment } from './studio.js';
 
 export const MAG = { BORE: 35, HALF: 84, W: 111, TOP: 116, FLOOR: -98, LASER: 95, HOME: 214, YUP: -17.5, YDOWN: -44, CRADLE: 236 };
 const { BORE, HALF, W, TOP, FLOOR } = MAG;
 
-let env = null;
-function environment(renderer) {
-  if (env) return env;
-  const g = new THREE.PMREMGenerator(renderer);
-  env = g.fromScene(new RoomEnvironment(), 0.04).texture;
-  g.dispose();
-  return env;
-}
 function mats(renderer) {
   const e = environment(renderer);
   const std = (color, roughness = 0.5, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: e, envMapIntensity: 0.45, ...extra });
@@ -36,7 +28,7 @@ function mats(renderer) {
     std, gloss, shell: gloss(0xe9edf1), shell2: gloss(0xc9d3dc), grey: std(0x9aa5b0, 0.55), greyD: std(0x4b555f, 0.5), dark: std(0x1d2329, 0.45),
     pad: std(0x3c4a57, 0.86), coil: gloss(0xdfe5ea), rubber: std(0x1a1d21, 0.9), steel: std(0xb9c1c8, 0.32, 0.75),
     foam: std(0x5f7f96, 0.95), sheet: std(0xeaf0f3, 0.95, 0, { side: THREE.DoubleSide }), accent: std(0x2aa9ba, 0.45),
-    skin: std(0xc99a7e, 0.72), hair: std(0x33251c, 0.95), gown: std(0x8db4cb, 0.93), wall: std(0xd7dde1, 0.93), wall2: std(0xaebdc8, 0.93),
+    skin: std(0xc99a7e, 0.72), hair: std(0x33251c, 0.95), gown: std(0x8db4cb, 0.93), sock: std(0x3f6f86, 0.95), wall: std(0xd7dde1, 0.93), wall2: std(0xaebdc8, 0.93),
   };
 }
 const rbox = (w, h, d, r, seg = 4) => new RoundedBoxGeometry(w, h, d, seg, Math.max(0.01, Math.min(r, w / 2, h / 2, d / 2) - 1e-3));
@@ -185,12 +177,15 @@ async function gunzip(url) {
 async function loadPatient(M) {
   const base = import.meta.env.BASE_URL + 'models/mrpatient/mrpatient';
   const [j, ab] = await Promise.all([fetch(base + '.json').then((r) => r.json()), gunzip(base + '.bin.gz')]);
-  const g = new THREE.Group(), mat = { head: M.skin, hair: M.hair, body: M.skin, gown: M.gown }; let o = 0;
+  const g = new THREE.Group(), tinted = (m) => { const q = m.clone(); q.color.setHex(0xffffff); q.vertexColors = true; return q; };
+  const mat = { head: tinted(M.skin), hair: M.hair, body: tinted(M.skin), gown: tinted(M.gown), socks: M.sock }; let o = 0;
   for (const p of j.parts) {
     const v = new Int16Array(ab.slice(o, o + p.verts * 6)); o += p.verts * 6;
     const ix = new Uint32Array(ab.slice(o, o + p.tris * 12)); o += p.tris * 12;
     const f = new Float32Array(v.length); for (let i = 0; i < f.length; i++) f[i] = v[i] * j.unit / 10;
-    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(f, 3)); q.setIndex(new THREE.BufferAttribute(ix, 1)); q.computeVertexNormals();
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(f, 3)); q.setIndex(new THREE.BufferAttribute(ix, 1));
+    if (p.tint) { q.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(ab.slice(o, o + p.verts * 4)), 4, true)); o += p.verts * 4; }
+    q.computeVertexNormals();
     const m = mesh(q, mat[p.name]); m.name = p.name; g.add(m);
   }
   const H = j.top, Y = (i, k) => H.y[k * H.nx + i];
@@ -223,6 +218,8 @@ function drape(P, z0, z1, { half = 330, thick = 1.0, lift = 0, nx = 64, nz = 90,
       h[k * S + i] = at(i, k) * 0.35 + s / n * 0.65;
     }
   }
+  // (and what stands up narrow, the toes, is not smoothed through)
+  for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) h[k * S + i] = Math.max(at(i, k), P.at(X(i), Z(k)), P.at(X(i) - 9, Z(k)), P.at(X(i) + 9, Z(k)));
   for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) {
     const x = X(i), z = Z(k), t = at(i, k), hem = Math.min(1, 0.55 + 0.45 * Math.min(k, nz - k) / 3);
     const w = ripple * (0.35 * Math.sin(x / 23 + z / 71) + 0.3 * Math.sin(z / 33 - x / 90) + 0.2 * Math.sin(z / 14 + x / 19));
@@ -309,8 +306,8 @@ function plugs(M) {
   return g;
 }
 function squeeze(M) {
-  const g = new THREE.Group(), b = mesh(new THREE.SphereGeometry(2.5, 24, 18), M.std(0x51606d, 0.6)); b.scale.set(0.85, 0.85, 1.25); b.position.set(-21.6, 1.6, 9);
-  g.add(b, tube([[-21.6, 1.6, 6], [-24, 6, 0], [-25, 12.4, -16], [-24.6, 13.2, -50], [-24.6, 13.2, -76]], 0.32, M.greyD));
+  const g = new THREE.Group(), b = mesh(new THREE.SphereGeometry(2.5, 24, 18), M.std(0x8796a1, 0.55)); b.scale.set(0.85, 0.85, 1.25); b.position.set(-19.4, 2.7, 5.2);
+  g.add(b, tube([[-19.4, 3.0, 2.4], [-19.8, 9.4, -3], [-23.4, 13.0, -14], [-24.2, 13.2, -50], [-24.2, 13.2, -76]], 0.32, M.greyD));
   return g;
 }
 function wedge(M) {
@@ -323,7 +320,7 @@ function kneePads(M) {
 }
 function skinPads(M) {                                                               // foam between the arms and the body, and against the bore
   const g = new THREE.Group();
-  for (const s of [-1, 1]) { const m = mesh(rbox(2.4, 9.5, 46, 1), M.foam, s * 20.5, 8.6, 22); m.rotation.y = s * 0.05; g.add(m); }
+  for (const s of [-1, 1]) { const m = mesh(rbox(1.8, 8.5, 26, 0.8), M.foam, s * 18.3, 8.4, 31); m.rotation.y = s * -0.03; g.add(m); }
   return g;
 }
 

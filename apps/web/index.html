@@ -319,6 +319,22 @@
         </button>
       </div>
     </div>
+    <!-- fluoroscopy: a drag turns the view, or moves the C-arm and its workstation by hand (fluoroHands.js) -->
+    <div class="roomsel flsel" id="flDragSel" role="group" aria-label="Drag in the room">
+      <div class="roomsel-g">
+        <button type="button" data-fldrag="orbit" class="on" title="Orbit: drag to turn the view round the room" aria-label="Orbit">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path class="ln" d="M37 21a13.5 13.5 0 0 0-24.5-6"/>
+            <path d="M8 8.5l1.8 11 10-5z"/><path class="ln" d="M11 27a13.5 13.5 0 0 0 24.5 6"/>
+            <path d="M40 39.5l-1.8-11-10 5z"/><circle cx="24" cy="24" r="4.5"/></svg>
+        </button>
+        <button type="button" data-fldrag="equip" title="Move equipment: drag the C-arm by its handles, or the workstation" aria-label="Move equipment">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path class="ln" d="M33 10.5A15 15 0 1 0 33 36" stroke-width="4"/>
+            <rect x="27" y="5" width="13" height="9" rx="2"/><rect x="27" y="32" width="13" height="9" rx="2"/>
+            <path class="ln" d="M4 23.5h7"/><path d="M36 18l4.5 5.5L36 29l-4.5-5.5z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="flgrab" id="flGrab" hidden></div>
     <div class="roomsel" id="roomSel" role="group" aria-label="Room set-up">
       <div class="roomsel-g">
         <button type="button" data-room="wall" title="Wall stand: the patient standing" aria-label="Wall stand">
@@ -1316,6 +1332,9 @@
           <div class="row" style="margin-top:8px"><div class="rl">Wig-wag <small>boom swivel</small></div>
             <div class="valchip" id="flWigV">0&deg;</div></div>
           <input type="range" id="flWig" min="-10" max="10" value="0" step="1">
+          <div class="row" style="margin-top:8px"><div class="rl">Long axis <small>cart feet / head</small></div>
+            <div class="valchip" id="flLongV">0 cm</div></div>
+          <input type="range" id="flLong" min="-20" max="20" value="0" step="1">
           <div class="row" style="margin-top:10px"><div class="rl">Noise reduction <small>recursive filter</small></div></div>
           <div class="seg" id="flNrSeg">
             <button data-nr="0">Off</button><button data-nr="1">Low</button>

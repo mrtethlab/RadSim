@@ -29,14 +29,16 @@ from app.build_model import TRABECULAR, CORTICAL, CARTILAGE, TITANIUM, STEEL, AL
 from app.build_limbs import MODELS
 from app.bone_labels import labelled_bone
 
-BONE = [TRABECULAR, CORTICAL] + [b[0] for b in BONE_GRADES]
+ENAMEL = 19
+BONE = [TRABECULAR, CORTICAL, ENAMEL] + [b[0] for b in BONE_GRADES]
 METAL = [TITANIUM, STEEL, ALUMINUM, LEAD]
 BODY = ['hand', 'foot', 'skull', 'lowerextremity', 'upperextremity', 'headneck', 'chest', 'chestabdopelvis',
         'wholebody', 'pediatric']
 BONE_RGBA = (236, 228, 205, 255)          # an ivory, as the plain mesh's bone
+ENAMEL_RGBA = (250, 249, 244, 255)        # the crowns of the teeth, whiter
 # the triangles' size, mm: a hand's and a foot's small bones at 1 mm, the skull's (its sinus walls and foramina) at
-# three of its 0.6 mm voxels, the limbs and the chest at 2
-# (at the grid's own 1 mm a whole leg came to 1.2 M faces and 25 MB), the head and neck at 3 and the
+# three of its 0.6 mm voxels, the head and neck's at its own 1.5 (its teeth), the limbs and the chest at 2
+# (at the grid's own 1 mm a whole leg came to 1.2 M faces and 25 MB), and the
 # trunks on their 2 mm grids at 4 (at 2 they were 15-19 MB: a skeleton's worth of ribs and
 # vertebrae, centimetres across). The surface is interpolated in the blurred field between samples,
 # so it keeps within a fraction of a voxel of the bone at any of these.
@@ -46,12 +48,31 @@ SOLID = 0.3                               # the share of a bone's voxels inside 
 CLOSE_MM = 2.0                            # the widest cortical gap bridged, each bone by itself
 
 
-def surface(mask, s, step=1, sigma_vox=0.6, taubin=6):
+# where the surface is found on planes closer together (voxels z, y, x; the spacing outside and in): the face, whose
+# thin plates (a sinus' wall is one voxel) are kept whole besides
+FACE = {'headneck': ((88, 190), (128, 180), (112, 208), 2, 1), 'pediatric': ((812, 890), (6, 70), (112, 226), 2, 1),
+        'skull': ((0, 200), (30, 230), (40, 256), 3, 2)}
+
+HEAD_FROM = {'pediatric': 806, 'headneck': 84}         # the slice a head is parted at, through the neck
+
+
+def surface(mask, s, step=1, sigma_vox=0.6, taubin=6, fine=None):
     import trimesh
     from skimage import measure
     pad = 3
     field = ndi.gaussian_filter(np.pad(mask, pad).astype(np.float32), sigma=sigma_vox)
-    verts, faces, _, _ = measure.marching_cubes(field, level=0.5, step_size=step)
+    if fine:
+        *box, coarse, close = fine
+        sl = tuple(slice(a + pad, b + pad) for a, b in box)
+        solid = np.pad(mask, pad)[sl]
+        if close > 1:
+            solid = ndi.maximum_filter(solid, close)        # (no plate falls between two planes)
+        field[sl] = np.where(solid, np.maximum(field[sl], 0.58), field[sl])
+        keep = [np.array([i for i in range(n) if (a + pad <= i <= b + pad and (i - a - pad) % close == 0) or (not a + pad <= i <= b + pad and (i - a - pad) % coarse == 0)]) for n, (a, b) in zip(field.shape, box)]
+        verts, faces, _, _ = measure.marching_cubes(ndi.gaussian_filter(field, 0.35)[np.ix_(*keep)], level=0.5)
+        verts = np.column_stack([np.interp(verts[:, i], np.arange(len(keep[i])), keep[i]) for i in range(3)])
+    else:
+        verts, faces, _, _ = measure.marching_cubes(field, level=0.5, step_size=step)
     verts = verts - pad
     m = trimesh.Trimesh(vertices=np.column_stack([verts[:, 2], verts[:, 1], verts[:, 0]]) * s, faces=faces, process=True)
     m.update_faces(m.nondegenerate_faces())
@@ -138,12 +159,24 @@ def build(name):
     scene = trimesh.Scene()
     faces = 0
     for label, rgba, mask in masks(name, mat, s):
-        m = surface(mask, s, step=max(1, round(EDGE_MM.get(name, 2.0) / s)))
+        step = max(1, round(EDGE_MM.get(name, 2.0) / s))
+        if name in HEAD_FROM:
+            # the head by itself, so the planes set close for its face do not run on through the body
+            up, down = mask.copy(), mask.copy()
+            up[:HEAD_FROM[name]] = False
+            down[HEAD_FROM[name]:] = False
+            m = trimesh.util.concatenate([surface(down, s, step=step), surface(up, s, fine=FACE[name])])
+        else:
+            m = surface(mask, s, step=step, fine=FACE.get(name))
         # and the crumbs the coarser triangles leave, specks of a few mm^3 (a 1 mm voxel is 1)
         parts = m.split(only_watertight=False)
         m = trimesh.util.concatenate([q for q in parts if abs(q.volume) >= 20.0])
         m.vertices -= centre
-        m.visual.vertex_colors = np.tile(np.array(rgba, np.uint8), (len(m.vertices), 1))
+        col = np.tile(np.array(rgba, np.uint8), (len(m.vertices), 1))
+        if label == 'bone' and (mat == ENAMEL).any():
+            i = np.clip(np.rint((m.vertices + centre - m.vertex_normals * 0.8 * s) / s).astype(int), 0, [nx - 1, ny - 1, nz - 1])
+            col[mat[i[:, 2], i[:, 1], i[:, 0]] == ENAMEL] = ENAMEL_RGBA
+        m.visual.vertex_colors = col
         scene.add_geometry(m, node_name=label, geom_name=label)
         faces += len(m.faces)
     if not faces:

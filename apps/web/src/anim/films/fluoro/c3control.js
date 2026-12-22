@@ -274,7 +274,7 @@ export function controlChapter(api, S) {
         px.text(ak.toFixed(1) + ' mGy', x + w - 4, y + 26, 'mid', 1, 1, 'right');
         px.text(dap.toFixed(1) + ' Gycm', x + w - 8, y + 36, 'mid', 1, 1, 'right'); px.text('2', x + w - 7, y + 34, 'mid');
         if (blink) px.frame(x - 1, y - 1, w + 2, 48, 'red');
-        if (U.parts.head) api.mark(boxLocal(api, U.parts.head, [-19, -10, -15], [15, 10, 15]), alarm ? 'red' : 'yellow', t);
+        if (U.parts.head) api.mark(boxLocal(api, U.parts.head, [-31.5, 18.6, -16.5], [-2.5, 43, 16.5]), alarm ? 'red' : 'yellow', t);
       },
       caption: [
         { from: 0.6, to: 5, text: 'The console adds up every second the beam is on, the <b>fluoroscopy time</b>, with the dose so far: air kerma and dose–area product.' },

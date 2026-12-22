@@ -6,6 +6,22 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-22
+
+### Patients with whole faces, an operating room for the C-arm, and equipment moved by hand — [#103](https://github.com/mrtethlab/RadSim/pull/103)
+- **The patients look like people.** The MRI patient is rebuilt, and the head & neck, child and skull models have a sculpted face blended into the scan's own skin (`services/compute/app/face.py`, `build_skin.py`). The trunk and leg models wear shorts. Appearance only: no x-ray, CT or MR image reads these surfaces.
+- **Softer, smoother skin on every model.** The scan's voxel steps are gone. Faces have flesh over the cheekbones, temples and jaw; the neck has its front (chin to breastbone); the child's shoulders slope instead of ending in a shelf where two scans met. The sheet caught between the whole-body model's legs is removed.
+- **Missing anatomy put back in the volumes the images are made from**: the jaws, teeth and sinus walls, the back of the skull model, the little-finger side of the hand. Built by hand, so it is plausible anatomy and not that patient's.
+- **A stray hand no longer sits inside every x-ray patient.** Entering the x-ray room asked for the hand twice and drew two; only one was ever hidden again. A second request now waits for the first (`loadSubject`, `app.js`), which also halves that download.
+- **The MRI gown no longer cuts into the thigh.**
+- **MRI: Skip to scanning**, at the foot of every step before the console. The preparation is done for the user and the console opens ready to start.
+- **The C-arm is modelled again** (`carm.js`): a curved C with its scale, a column with handles and brakes, a cart with a control head, and an image intensifier. *Flat panel detector* swaps the receptor for the square flat-panel housing.
+- **The fluoroscopy room is an operating room** (`orModel.js`): theatre lights, an operating table, a scrub window, a safety checklist screen, cabinets. The floor holds only the table, the C-arm and its workstation. The operator wears whatever protection is ticked.
+- **Orbit / Move equipment**, two buttons at the bottom right of the room. In Move equipment each place a hand would go is marked with a faint sphere and moves one joint only: the receptor's head or foot side tilts, its other sides swing the orbital, then the control panel's handle (wig-wag), the top of the column (lift), the back of the boom (extend) and the cart's rear handles (long axis). The workstation rolls over the floor and stops at the walls and the table (`core/carmDrag.js`, `fluoroHands.js`).
+- **Long axis** is a new C-arm slider, ±20 cm.
+- The animations use the new C-arm and the clothed patients. The fluoroscopy tutorial has a step on moving the equipment; the MRI one mentions Skip to scanning.
+- **Checked:** each handle dragged with a real pointer in the running app: its own joint moved and no other. The fluoroscopy and three injection films looked at step by step, the lumbar puncture, x-ray, DXA, ultrasound and editor films in part. `npm test`: 452 passing, six new, proved on three breakages (sides swapped, travel limit ignored, long axis dropped). The head skins looked at under the collimator lamp; short-wave ripple on the child's temple down from 1.9° to 1.4° (95th percentile), the adult's is 1.1°. One patient on show after each of five protocol changes; two before.
+
 ## 2026-12-21
 
 ### Fluoroscopy models rebuilt; no surface flickers against another — [#102](https://github.com/mrtethlab/RadSim/pull/102)
