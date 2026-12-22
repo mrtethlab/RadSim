@@ -162,7 +162,7 @@ function initScene(){
   lamp.shadow.mapSize.set(1024,1024);
   lamp.shadow.camera.near=8; lamp.shadow.camera.far=280;
   lamp.shadow.camera.up.set(0,0,-1);                    // deterministic cookie orientation
-  lamp.shadow.bias=-0.0006;
+  lamp.shadow.bias=-0.0006; lamp.shadow.normalBias=0.35;   // (a cheek the light only grazes shaded itself, in ragged triangles)
   rig.add(lamp); rig.add(lamp.target);
 
   // retired flat overlays (kept as hidden refs for compatibility)
@@ -418,6 +418,38 @@ function loadFailed(title, err, retry){
   $('loadErrRetry').onclick=()=>{ box.hidden=true; retry(); };
   $('loadErrClose').onclick=()=>{ box.hidden=true; };
 }
+/* A subject's files, read once: asked for again while they are still coming (entering the x-ray room asks
+   for the hand twice), the second request waits for the first. Two copies used to go into the scene, and
+   the one the app had lost track of stayed on show inside every patient chosen after it. */
+const subjectLoads={};
+function loadSubject(sub){
+  return subjectLoads[sub] || (subjectLoads[sub]=readSubject(sub).finally(()=>{ delete subjectLoads[sub]; }));
+}
+async function readSubject(sub){
+  const vm=await loadVoxelModel(import.meta.env.BASE_URL+'models/'+sub, sub);
+  // the arm's chest-wall slab is solid where the source had lung (core/thoraxFill.js)
+  if(sub==='upperextremity' && vm.data) fillThoraxLung({ data:vm.data, dims:vm.dims, spacingMM:vm.spacingMM });
+  await loadJointFields(sub);
+  S.voxelCache[sub]=vm;
+  if(vm.meshUrl){
+    // Display meshes live in one wrapper so the CT/x-ray transforms treat the subject
+    // as a single object: the material-shaded mesh plus, when the model ships one, a
+    // photo-textured SKIN. Only one child is visible at a time (see applyPhotoSkin).
+    const grp=await loadModelUrl(vm.meshUrl);
+    prepVoxelMesh(grp, sub==='metalphantom');
+    grp.userData.role='plain';
+    const wrap=new THREE.Group(); wrap.add(grp);
+    if(vm.skinUrl){
+      try{
+        const sk=await loadModelUrl(vm.skinUrl);
+        prepSkinMesh(sk); sk.userData.role='skin'; wrap.add(sk);
+      }catch(e){ console.warn(sub+' skin mesh failed to load',e); }
+    }
+    wrap.visible=false; three.handGroup.add(wrap); three.voxelMeshes[sub]=wrap;
+    applyPhotoSkin();
+  }
+  return vm;
+}
 async function setSubject(sub){
   const req=++subjectReq;
   const le=$('loadErr'); if(le) le.hidden=true;
@@ -445,28 +477,7 @@ async function setSubject(sub){
     if(hint) hint.textContent='Loading '+cfg.title+'…';
     S.subjectLoading=true;   // guards CT START/exposure until the swap completes
     try{
-      vm=await loadVoxelModel(import.meta.env.BASE_URL+'models/'+sub, sub);
-      // the arm's chest-wall slab is solid where the source had lung (core/thoraxFill.js)
-      if(sub==='upperextremity' && vm.data) fillThoraxLung({ data:vm.data, dims:vm.dims, spacingMM:vm.spacingMM });
-      await loadJointFields(sub);
-      S.voxelCache[sub]=vm;
-      if(vm.meshUrl){
-        // Display meshes live in one wrapper so the CT/x-ray transforms treat the subject
-        // as a single object: the material-shaded mesh plus, when the model ships one, a
-        // photo-textured SKIN. Only one child is visible at a time (see applyPhotoSkin).
-        const grp=await loadModelUrl(vm.meshUrl);
-        prepVoxelMesh(grp, sub==='metalphantom');
-        grp.userData.role='plain';
-        const wrap=new THREE.Group(); wrap.add(grp);
-        if(vm.skinUrl){
-          try{
-            const sk=await loadModelUrl(vm.skinUrl);
-            prepSkinMesh(sk); sk.userData.role='skin'; wrap.add(sk);
-          }catch(e){ console.warn(sub+' skin mesh failed to load',e); }
-        }
-        wrap.visible=false; three.handGroup.add(wrap); three.voxelMeshes[sub]=wrap;
-        applyPhotoSkin();
-      }
+      vm=await loadSubject(sub);
     }catch(err){ console.error(sub+' load failed',err); if(hint) hint.textContent='Load failed: '+err.message;
       if(sel) sel.value=S.subject; if(req===subjectReq) loadFailed(cfg.title, err, ()=>{ if(sel) sel.value=sub; setSubject(sub); });
       return; }

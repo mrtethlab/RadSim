@@ -26,7 +26,7 @@ import json, pathlib, sys
 import numpy as np
 from scipy import ndimage as ndi
 
-from scipy.interpolate import RegularGridInterpolator
+from scipy.interpolate import PchipInterpolator
 
 from app import face
 
@@ -57,14 +57,15 @@ HEADS = {
 SHORTS = {'chestabdopelvis': (372, 74, None, 60, 14), 'wholebody': (1088, 730, (62, 426), 60, 14), 'pediatric': (816, 606, (96, 420), 30, 10),
           'lowerextremity': (2000, 705, None, 40, 10)}
 
-
-def planes(lo, hi, coarse, fine):
-    """Grid planes from lo to hi, `coarse` apart, and closer within each (a, b, step) of fine."""
-    out, v = [lo], lo
-    while v < hi:
-        st = min([coarse] + [q for a, b, q in fine if a - coarse < v < b])
-        v += st; out.append(v)
-    return np.array(out)
+# the necks (voxels). The front of a neck is soft: from under the chin over the hyoid and the larynx to the notch of
+# the breastbone, which these scans show sunken (the heads lay back on a rest) or cut where two scans meet.
+# neck: rows of height, front y, back y, half width, middle x; trap: the slope from the neck to the shoulder
+# (from, to, mm radii); seam: slices between which the scan's joint is melted, and over how many mm
+NECKS = {
+    'headneck': dict(neck=[(28, 126, 40, 40, 160), (44, 134, 44, 39, 160), (62, 141, 50, 38, 160), (78, 145, 56, 38, 160), (92, 146, 60, 38, 160), (108, 140, 62, 36, 160)]),
+    'pediatric': dict(neck=[(770, 62, 126, 34, 168), (786, 66, 128, 33, 168), (800, 65, 128, 33, 168), (814, 62, 126, 33, 168), (828, 66, 121, 31, 168), (842, 72, 114, 27, 168)],
+                      trap=[((152, 100, 800), (92, 104, 768), 20, 22), ((184, 100, 800), (246, 104, 768), 20, 22)], seam=(764, 822, 13)),
+}
 
 
 def sdf(mask, s):
@@ -88,71 +89,190 @@ def shorts_field(body, s, lo, hi, xr, span, soft):
     return d
 
 
-def dressed(name, mat, body, s, coarse):
-    """The surface of a model with a sculpted face, shorts, or both: (vertices mm from the corner, faces, colours)."""
+def st(v, a, c):
+    """0 below a, 1 above c, smoothly between."""
+    t = np.clip((v - a) / (c - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def graded(lo, hi, coarse, fine):
+    """Grid planes from lo to hi, `coarse` apart and closer within each (a, b, step) of fine, let out gradually from the fine parts (no row of long thin triangles beside them)."""
+    out, v = [lo], lo
+    while v < hi:
+        q = coarse
+        for a, b, f in fine:
+            q = min(q, f + 0.22 * max(0.0, a - v - f, v - b))
+        v += q; out.append(v)
+    return np.array(out)
+
+
+def soft_scan(body, s, name):
+    """The scan's outside with its voxel steps gone: blurred over 4-5 mm where the body is thick, less at a finger or
+    an ear, whose own size that would take away. (1.7 mm, about a voxel, left every slice a terrace.)"""
+    d = np.clip(sdf(body, s), -24, 24)
+    thick = ndi.zoom(ndi.gaussian_filter(body[::2, ::2, ::2].astype(np.float32), 9 / (2 * s)), 2, order=1, grid_mode=True, mode='nearest')
+    thick = np.pad(thick, [(0, max(0, n - m)) for n, m in zip(body.shape, thick.shape)], mode='edge')[tuple(slice(0, n) for n in body.shape)]
+    w = st(thick, 0.24, 0.42)
+    fine, broad = ndi.gaussian_filter(d, max(2.0, 1.15 * s) / s), ndi.gaussian_filter(d, {'skull': 6.0, 'lowerextremity': 3.0}.get(name, 4.6) / s)
+    return (fine + (broad - fine) * w).astype(np.float32), d
+
+
+def tube(p, k):
+    """A neck: sections of a rounded box, k rows of (z, front y, back y, half width, middle x), mm."""
+    k = np.array(k, float)
+    f, b, h, m = (PchipInterpolator(k[:, 0], k[:, i])(np.clip(p[2], k[0, 0], k[-1, 0])) for i in (1, 2, 3, 4))
+    c, r = (f + b) / 2, np.abs(b - f) / 2
+    e = (np.abs((p[0] - m) / h) ** 2.3 + np.abs((p[1] - c) / r) ** 2.3 + 1e-9) ** (1 / 2.3)
+    return np.minimum((1 - e) * np.minimum(h, r), np.minimum(p[2] - k[0, 0], k[-1, 0] - p[2]) + 4)
+
+
+def dressed(name, mat, body, s, half, coarse):
+    """A model's surface, with its sculpted face, neck and shorts where it has them: (vertices mm from the corner, faces, colours)."""
     from skimage import measure
     nz, ny, nx = body.shape
     pad = int(np.ceil(36 / s))
     body = np.pad(body, pad)
-    scan = ndi.gaussian_filter(sdf(body, s), (4.5 if name == 'skull' else 1.7) / s)        # (the skull's scalp is a ragged one)
+    scan, raw = soft_scan(body, s, name)
     ax = [(np.arange(n) - pad) * s for n in body.shape]
     zf, yf, xf = [], [], []
-    H, S = HEADS.get(name), SHORTS.get(name)
+    H, S, N = HEADS.get(name), SHORTS.get(name), NECKS.get(name)
+    if N and N.get('seam'):
+        # where two scans were joined the shoulders end in a shelf: melted over a wider span there
+        lo, hi, mm_ = N['seam']
+        zz = (np.arange(body.shape[0]) - pad)[:, None, None]
+        w = st(zz, lo - 12, lo) * (1 - st(zz, hi, hi + 10))
+        scan = scan + (ndi.gaussian_filter(raw, mm_ / s) - scan) * w.astype(np.float32)
+    del raw
+    fields, low = {'scan': scan}, 0
     if S:
         hem, waist = S[1], min(S[0], (nz - 1) * s + 30)
         zf += [(hem - 6, hem + 12, 1.5), (waist - 14, waist + 6, 1.5)]
-        cloth = shorts_field(body, s, int(hem / s) + pad, int(waist / s) + pad, S[2] and [v + pad * s for v in S[2]], *S[3:])
+        fields['cloth'] = shorts_field(body, s, int(hem / s) + pad, int(waist / s) + pad, S[2] and [v + pad * s for v in S[2]], *S[3:])
     if H:
-        mm = {k: np.array(v, float) * s for k, v in H.items()}
+        mm = {k: np.array(v, float) * (s / 2 if half else s) for k, v in H.items()}
         front = np.sign(mm['nasion'][1] - mm['ear'][1])     # which way the face looks along y
+        slim = 5.0 if name == 'pediatric' else 0.0          # (a child's jaw)
         flip = lambda p: (p[0], -front * p[1], p[2])
+        low = min([mm['chin'][2] - 75] + [q[0] * s - 40 for q in (N or {}).get('neck', ())])      # nothing below is changed by the head
         to, k = face.fit({q: flip(v) for q, v in mm.items()})
         z0, z1, y0, y1 = mm['chin'][2] - 14, mm['nasion'][2] + 18, *sorted((mm['ear'][1] + front * 45, mm['nasion'][1] + front * 34))
-        fine = 1.6 if S else 1.2                            # (a whole body carries the face's planes all the way down)
-        zf.append((z0, z1, fine)); yf.append((y0, y1, fine)); xf.append((mm['ear2'][0] - 34, mm['ear'][0] + 34, fine))
-    g = [planes(a[0] + 2, a[-1] - 2, coarse, f) for a, f in zip(ax, (zf, yf, xf))]
-    P = np.meshgrid(*g, indexing='ij')
-    at = lambda f: RegularGridInterpolator(ax, f, bounds_error=False, fill_value=-50)(np.stack([q.ravel() for q in P], -1)).reshape(P[0].shape).astype(np.float32)
-    d = at(scan)
-    if H:
-        hz = g[0] > mm['chin'][2] - 60
-        q = to(flip((P[2][hz], P[1][hz], P[0][hz])))
-        sc = face.head(*q, neck=0 if name == 'skull' else 58.0, ears=False) / k
-        e = face.ear((np.sqrt(q[0] ** 2 + 0.6), q[1], q[2])) / k
-        bone = np.isin(mat, [17, 18]) | (mat >= 53)
-        b = at(ndi.gaussian_filter(sdf(np.pad(ndi.binary_opening(bone), pad), s), 2.0 / s))[hz] + 3.2       # never through the bone
-        st = lambda v, a, c: np.clip((v - a) / (c - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (c - a), 0, 1))
-        zc = -98 + 0.35 * (q[1] + 86)
-        w = st(q[2], zc - 9, zc + 9) * (1 - st(q[1], 30, 62)) * (1 - st(q[2], 78, 112))
-        # folds of skin under the jaw, pushed up by the head rest: no further out than a neck
-        fold = face.head(*q, ears=False) / k + 3 + np.clip(-92 - q[2], 0, None)
-        d[hz] = np.where(q[2] < 0, face.smin(d[hz], fold, 5), d[hz])
-        d[hz] = face.smax(face.smax(d[hz] * (1 - w) + sc * w, np.where(w > 0.02, b, -50), 5), e, 2.6)
-    if S:
-        mid = (P[0] > hem) & (P[0] < waist)
-        if S[2]:
-            mid &= (P[2] > S[2][0]) & (P[2] < S[2][1])
-        d = np.where(mid, np.maximum(at(cloth), d + 1.5), d)
-    v, f, _, _ = measure.marching_cubes(d, 0.0)
+        fine = 1.6 if S else 1.3                            # (a whole body carries the face's planes all the way down)
+        ears = sorted((mm['ear'][1] - front * 24, mm['ear'][1] + front * 45))
+        zf.append((z0, z1, fine)); yf += [(y0, y1, fine), (*ears, fine + 0.6)]; xf.append((mm['ear2'][0] - 34, mm['ear'][0] + 34, fine + 0.3))
+        base = max(0, int((mm['chin'][2] - 50) / s))        # (the head's own slices)
+        m = mat[base:]
+        bone = np.pad(ndi.binary_opening(np.isin(m, [17, 18, 19]) | (m >= 53)), pad)
+        bone[:max(0, int(mm['chin'][2] / s) - base + pad - int(12 / s))] = False
+        # (closed over 9 mm first, so a thin plate keeps its place under a blur wide enough to lose the voxels' steps)
+        solid = ndi.distance_transform_edt(ndi.distance_transform_edt(~bone) <= 9 / s) > 9 / s
+        fields['bone'] = ndi.gaussian_filter(sdf(solid, s), 4.6 / s)
+        # flesh over the bone: the hollows under the cheekbone and at the temple bridged, softly
+        R = 34 / s
+        grown = ndi.distance_transform_edt(~bone) <= R
+        fields['flesh'] = ndi.gaussian_filter(sdf(ndi.distance_transform_edt(grown) > R, s), 8.0 / s)
+        del bone, grown, solid
+
+    def f(x, y, z, order=1):
+        """The model's signed distance (mm, inside > 0) at points."""
+        idx = [np.asarray(q) / s + pad for q in (z, y, x)]
+
+        def at(n):
+            i = [idx[0] - (base if n in ('bone', 'flesh') else 0), *idx[1:]]
+            return ndi.map_coordinates((fields if order == 1 else coef)[n], i, order=order, mode='constant' if order == 1 else 'nearest', cval=-50, prefilter=False)
+        d = at('scan')
+        if H and np.max(z) > low:
+            q = to(flip((x, y, z)))
+            sc = face.head(*q, neck=0 if name == 'skull' else 58.0, ears=False) / k
+            sc = face.smax(sc, face.cap((np.sqrt(q[0] ** 2 + 0.6), q[1], q[2]), (45, -26, -56), (21, -67, -69), 16.5 - slim, 14.5 - slim) / k, 16)      # a soft jawline
+            if slim:                                        # a child's short lower face folds the sculpture under the cheek: full there
+                sc = face.smax(sc, face.ell((np.sqrt(q[0] ** 2 + 0.6), q[1], q[2]), (31, -57, -56), (21, 21.5, 23)) / k, 14)
+            e = face.ear((np.sqrt(q[0] ** 2 + 0.6), q[1], q[2])) / k
+            up = np.asarray(z) > mm['chin'][2] - 60
+            zc = -98 + 0.35 * (q[1] + 86)
+            # the sculpted face, from under the chin to the brow; the forehead over it is the head's own, padded
+            w = st(q[2], zc - 9, zc + 9) * (1 - st(q[1], 22, 62)) * (1 - st(q[2], 44, 82)) * up
+            fold = face.head(*q, ears=False) / k + 5 + np.clip(-92 - q[2], 0, None)       # skin pushed up by the head rest
+            d = d + (face.smin(d, fold, 6) - d) * (1 - st(q[2], -40, 6)) * st(z, mm['chin'][2] - 60, mm['chin'][2] - 35)
+            d = d * (1 - w) + sc * w
+            # never through the bone, and flesh over it: 3 mm on the forehead, 9 at the cheek and the jaw's side
+            ax_ = np.abs(q[0])
+            cheek = st(ax_, 30, 58) * (1 - st(q[2], 24, 84)) * st(q[2], -106, -78) * st(q[1], -66, -22) * (1 - st(q[1], -6, 50))
+            side = np.maximum(st(q[2], 22, 62), st(ax_, 36, 66)) * st(q[2], -108, -80)     # not over the eyes, nose or mouth
+            side = side * np.maximum(st(q[1], -72, -34), st(q[2], 22, 62))                # (the sculpted cheek in front),
+            side = side * (1 - st(q[1], -10, 66))                                         # nor the back of the head, which lies on the table
+            guard, fl = at('bone') + 1.2, at('flesh')
+            guard = guard + (fl - guard) * (1 - st(q[2], -24, -4))                        # (across the bite, not into it)
+            d = face.smax(d, np.where(up, guard, -50), 14)
+            d = d + (face.smax(d, fl + 3.4 + 5.8 * cheek, 9) - d) * side
+            if N:
+                d = face.smax(d, tube((x, y, z), np.array(N['neck'], float) * s), 16)
+                for a, b, ra, rb in N.get('trap', ()):
+                    d = face.smax(d, face.cap((x, y, z), np.array(a) * s, np.array(b) * s, ra, rb), 22)
+            d = face.smax(d, np.where(up, e, -50), 2.6)
+        if S:
+            mid = (z > hem) & (z < waist)
+            if S[2]:
+                mid = mid & (x > S[2][0]) & (x < S[2][1])
+            d = np.where(mid, np.maximum(at('cloth'), d + 1.5), d)
+        return d
+
+    g = [graded(a[0] + 2, a[-1] - 2, coarse, q) for a, q in zip(ax, (zf, yf, xf))]
+    d = np.empty([len(q) for q in g], np.float32)
+    Y, X = np.meshgrid(g[1], g[2], indexing='ij')
+    for i in range(0, len(g[0]), 24):                       # (a slab at a time)
+        zz = g[0][i:i + 24]
+        d[i:i + 24] = f(np.broadcast_to(X, (len(zz), *X.shape)), np.broadcast_to(Y, (len(zz), *X.shape)), np.broadcast_to(zz[:, None, None], (len(zz), *X.shape)))
+    v, t, _, _ = measure.marching_cubes(d, 0.0)
     v = np.column_stack([np.interp(v[:, i], np.arange(len(g[i])), g[i]) for i in (2, 1, 0)])
+    # each vertex carried onto the smooth surface itself: the grid leaves them up to half a millimetre off it, which shades as facets
+    coef = {n: ndi.spline_filter(q, 3, output=np.float32) for n, q in fields.items()}
+    still = np.zeros(len(v), bool)
+    if S:
+        still = (np.abs(v[:, 2] - hem) < 4) | (np.abs(v[:, 2] - waist) < 4)
+    order = np.argsort(v[:, 2])
+    parts = np.split(order, [np.searchsorted(v[order, 2], low - 5)])
+
+    def F(p):                                               # (the head's sums for the head only)
+        o = np.empty(len(p))
+        for q in parts:
+            if len(q):
+                o[q] = f(*p[q].T, order=3)
+        return o
+    for _ in range(2):
+        d0 = F(v)
+        gr = np.stack([(F(v + e_) - F(v - e_)) / 1.4 for e_ in np.eye(3) * 0.7], 1)
+        step = -(d0 / np.maximum((gr ** 2).sum(1), 0.25))[:, None] * gr
+        ln = np.linalg.norm(step, axis=1, keepdims=True)
+        step *= np.minimum(1, 0.8 / np.maximum(ln, 1e-9))
+        v = np.where(still[:, None], v, v + step)
+    v = relax(v, t, still, 6)
     c = np.tile(np.array(SKIN_RGBA[:3], float), (len(v), 1))
     if H:
         hv = v[:, 2] > mm['chin'][2] - 60
         lin = lambda u: (u / 255) ** 2.2
-        t = face.tint(np.column_stack(to(flip(v[hv].T))))
-        c[hv] = np.clip(c[hv] * lin(t) / lin(face.SKIN), 0, 255)
+        tn = face.tint(np.column_stack(to(flip(v[hv].T))))
+        c[hv] = np.clip(c[hv] * lin(tn) / lin(face.SKIN), 0, 255)
     if S:
         on = (v[:, 2] > hem - 0.1) & (v[:, 2] < waist + 0.1)
         if S[2]:
             on &= (v[:, 0] > S[2][0]) & (v[:, 0] < S[2][1])
         c[on] = CLOTH
         c[on & ((v[:, 2] < hem + 9) | (v[:, 2] > waist - 13))] = BAND
-    return v, f, c
+    return v, t, c
 
 
-def build(name, smooth_mm=None, tri_mm=2.6):
+def relax(v, f, still, n):
+    """Taubin's smoothing (no shrinking), to even the triangles out."""
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.vstack([e, e[:, ::-1]])
+    deg = np.maximum(np.bincount(e[:, 0], minlength=len(v)), 1).astype(float)[:, None]
+    for _ in range(n):
+        for lam in (0.4, -0.42):
+            v = np.where(still[:, None], v, v + lam * (np.stack([np.bincount(e[:, 0], v[e[:, 1], c], len(v)) for c in range(3)], 1) / deg - v))
+    return v
+
+
+def build(name):
     import trimesh
-    from skimage import measure
     hdr_path = MODELS / name / f'{name}.model.json'
     h = json.loads(hdr_path.read_text(encoding='utf-8'))
     nx, ny, nz = h['dims']
@@ -168,30 +288,26 @@ def build(name, smooth_mm=None, tri_mm=2.6):
         sizes = ndi.sum(body, lab, range(1, n + 1))
         body = lab == (int(np.argmax(sizes)) + 1)
     body = ndi.binary_fill_holes(body)
+    if name == 'wholebody':
+        # the sheet the body lay in, read as skin in threads and folds between the legs: opened away
+        z1, r = int(SHORTS[name][1] / s) + 8, 7 / s
+        low = np.pad(body[:z1], 8, mode='edge')
+        low = ndi.distance_transform_edt(~(ndi.distance_transform_edt(low) > r)) <= r
+        body[:z1] &= low[8:-8, 8:-8, 8:-8]
+        lab, n = ndi.label(body)
+        body = lab == int(np.bincount(lab.ravel())[1:].argmax()) + 1
     centre = np.array([nx, ny, nz]) * s / 2.0
-    if name in HEADS or name in SHORTS:
-        v, faces, c = dressed(name, mat, body, s, {'headneck': 3.0, 'skull': 2.6, 'pediatric': 5.0}.get(name, 4.0))
-        mesh = trimesh.Trimesh(vertices=v - centre, faces=faces, process=False)
-        mesh.visual.vertex_colors = np.column_stack([c, np.full(len(c), 255)]).astype(np.uint8)
-        sigma_mm, step = 1.7, 1
-        if mesh.volume < 0:
-            mesh.invert()
-    else:
-        # a blur of about a voxel and a half smooths the staircase without melting fingers and ears
-        sigma_mm = smooth_mm if smooth_mm else max(1.4, 1.1 * s)
-        pad = 3
-        field = ndi.gaussian_filter(np.pad(body, pad).astype(np.float32), sigma=sigma_mm / s)
-        # ~2.6 mm triangles, rounded UP: at 2 mm voxels one step meant 600k-1.1M faces (12-23 MB) for
-        # a trunk, and two (4 mm, then smoothed) is indistinguishable at the distance it is viewed
-        step = max(1, int(np.ceil(tri_mm / s - 0.25)))
-        verts, faces, _, _ = measure.marching_cubes(field, level=0.5, step_size=step)
-        verts = verts - pad
-        v = np.column_stack([verts[:, 2], verts[:, 1], verts[:, 0]]) * s - centre
-        mesh = trimesh.Trimesh(vertices=v, faces=faces, process=True)
-        mesh.update_faces(mesh.nondegenerate_faces())
-        mesh.remove_unreferenced_vertices()
-        mesh = trimesh.smoothing.filter_taubin(mesh, lamb=0.55, nu=-0.58, iterations=14)
-        mesh.visual.vertex_colors = np.tile(np.array(SKIN_RGBA, np.uint8), (len(mesh.vertices), 1))
+    half = s < 0.9                                          # (a skin smoothed over millimetres needs no 0.6 mm voxels)
+    if half:
+        cut = tuple(slice(0, n // 2 * 2) for n in body.shape)
+        body = body[cut].reshape(nz // 2, 2, ny // 2, 2, nx // 2, 2).mean((1, 3, 5)) >= 0.5
+        mat = mat[cut].reshape(nz // 2, 2, ny // 2, 2, nx // 2, 2).max((1, 3, 5))
+        s *= 2
+    v, faces, c = dressed(name, mat, body, s, half, {'headneck': 3.0, 'skull': 2.8, 'upperextremity': 2.8, 'pediatric': 4.0}.get(name, 3.8))
+    mesh = trimesh.Trimesh(vertices=v - centre, faces=faces, process=False)
+    mesh.visual.vertex_colors = np.column_stack([c, np.full(len(c), 255)]).astype(np.uint8)
+    if mesh.volume < 0:
+        mesh.invert()
     out = MODELS / name / f'{name}_skin.glb'
     scene = trimesh.Scene(); scene.add_geometry(mesh); scene.export(str(out))
     # point the header at it (display-only; physics ignores it) by inserting the one key, so the
@@ -205,7 +321,7 @@ def build(name, smooth_mm=None, tri_mm=2.6):
         indent = line[:len(line) - len(line.lstrip())]
         txt = txt.replace(key, key + f',\n{indent}"skinMesh": "{out.name}"', 1)
         hdr_path.write_text(txt, encoding='utf-8')
-    print(f'{name:22s} {len(mesh.faces):8d} faces  sigma {sigma_mm:.1f} mm  step {step}  '
+    print(f'{name:22s} {len(mesh.faces):8d} faces  '
           f'{out.stat().st_size / 1e6:5.1f} MB')
 
 
