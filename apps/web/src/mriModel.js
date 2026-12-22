@@ -406,7 +406,7 @@ function room(M) {
   const cab = new THREE.Group(); cab.add(mesh(rbox(48, 150, 190, 2), M.wall2, 0, FLOOR + 75, 0));
   const inside = M.std(0x5b6a76, 0.9); for (const y of [36, 78, 120]) cab.add(mesh(new THREE.BoxGeometry(44, 34, 182), inside, -4, FLOOR + y - 12, 0));
   for (const [y, z, w, d, m] of [[34, -60, 26, 40, M.foam], [34, -10, 24, 30, M.coil], [34, 46, 26, 56, M.pad], [76, -56, 24, 44, M.coil], [76, 4, 26, 34, M.foam], [76, 56, 24, 40, M.coil], [118, -50, 26, 52, M.sheet], [118, 14, 26, 52, M.sheet], [118, 66, 22, 24, M.coil]])
-    cab.add(mesh(rbox(w, 15, d, 4), m, -14, FLOOR + y - 21, z));
+    cab.add(mesh(rbox(w, 15, d, 4), m, w / 2 - 27.8, FLOOR + y - 21, z));       // (each out past its shelf's face, at -26)
   cab.position.set(X1 - 26, 0, 40); g.add(cab);
   // the injector on its stand, for exams with contrast: gadolinium in one barrel, saline in the other
   const inj = new THREE.Group(), hd = new THREE.Group();

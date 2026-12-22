@@ -8,6 +8,16 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### Fluoroscopy models rebuilt; no surface flickers against another — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **The healthcare worker** (`films/fluoro/staff.js`) is one smooth figure instead of cylinders and boxes: scrubs, cap, mask, eyes, gloved hands, clogs, a wrap-round lead apron with straps and a belt, a thyroid collar with a dosimeter, leaded glasses.
+- **The sharps bin, tray and tables** (`films/surg/props.js`): a tapered bin with a red lid, a real slot, a flap, a handle and a biohazard label; a tray moulded in one sheet with a well for each thing; a turned bottle; steel tables with shelves; a new bowl and clamp. The sterile wrap is one cloth that unfolds, hangs over the table's edge and is taped shut.
+- Also the stretcher, foot pedal, ceiling shield, table skirt and RF generator. The smooth shapes come from `kit/form.js`; the gloved hand moved to `kit/hand.js` so three films share it.
+- **Flicker had four causes**, each fixed in the 13 films and the app's own rooms: two surfaces in the same plane (C-arm, CT gantry foot, MRI cabinet, IV supplies, mammography shield); see-through objects at the same depth swapping order (`drawOrder.js`, used by both renderers, and a set order where the camera is square on); surfaces shading themselves in fine stripes (a shadow offset in `kit/stage.js`); and surfaces built inside out, which that offset made worse (the drape, the CT bore).
+- **The drape no longer cuts through** the patient's hands, the foam pads or the table's rail.
+- **The mammography paddle's lip goes down with the paddle.** It used to stay behind in the air.
+- The tray is cleared away before the instruments are re-packed; the wrap used to open through it.
+- **Checked:** a detector turned the camera by a hair at three moments of every 3D step and counted the pixels that changed: up to 13,713 in one view before, at most 22 after (single edge pixels). The same in 72 views of each of the app's nine rooms: at most 92 over all 72. The fluoroscopy and lumbar puncture steps looked at one by one, the other films in part. `npm test`: 446 passing, three new, proved on two breakages.
+
 ### Animations: no more text tables — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **The 17 steps that were a list of words on a black screen are removed**, with their shared helper: CT (before the contrast; the question and its CT), DXA (from density to risk; who, and when), fluoroscopy (what is done under it), IV (which line for contrast), mammography (BI-RADS), ultrasound (is it safe; the question and its scan), MRI (the exam), the Model Editor (one voxel, every question), and the hip, epidural and RFA films (other uses, before, afterwards, what to tell the patient, when to ring).
 - **Checked:** the 13 films stepped through at three moments of every step, no errors, and no step left that is only a list. `npm test`: 443 passing.

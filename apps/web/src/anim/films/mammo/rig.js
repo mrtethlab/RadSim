@@ -42,7 +42,7 @@ export function buildUnit(api) {
   gantry.add(plate);
   const paddle = new THREE.Group(); gantry.add(paddle);
   const paddleSheet = mesh(new THREE.BoxGeometry(26, 0.8, 24), M.paddle, 0, 0, 4);
-  const lip = mesh(new THREE.BoxGeometry(26, 3.4, 0.8), M.paddle, 0, 1.6, 15.6);
+  const lip = mesh(new THREE.BoxGeometry(26, 2.9, 0.8), M.paddle, 0, 1.86, 15.6);
   paddle.add(paddleSheet, lip);
   // the paddle's bracket up to the carriage on the C-arm
   paddle.add(mesh(new THREE.BoxGeometry(10, 1.2, 10), M.dark, 0, 0.6, -11));
@@ -67,8 +67,8 @@ export function buildUnit(api) {
   tubeArm.add(nose);
   const shield = new THREE.Group(); tubeArm.add(shield);
   shield.add(mesh(new THREE.BoxGeometry(24, 30, 0.5), M.shield, 0, SID - H0 / 2 - 20, 25.2));
-  shield.add(mesh(new THREE.BoxGeometry(24, 0.6, 0.7), M.dark, 0, SID - H0 / 2 - 5, 25.2));
-  shield.add(mesh(new THREE.BoxGeometry(24, 0.6, 0.7), M.dark, 0, SID - H0 / 2 - 35, 25.2));
+  shield.add(mesh(new THREE.BoxGeometry(24.3, 0.7, 0.7), M.dark, 0, SID - H0 / 2 - 4.95, 25.2));   // (round the shield's edge, not flush with it)
+  shield.add(mesh(new THREE.BoxGeometry(24.3, 0.7, 0.7), M.dark, 0, SID - H0 / 2 - 35.05, 25.2));
   // a teal trim line on the head (the unit's look)
   const trim = new THREE.Group(); tubeArm.add(trim);
   const ty = SID - H0 / 2 - 6.4;
@@ -166,6 +166,8 @@ export function buildUnit(api) {
   const beam = beamCone(0x9d7bff, 0.13); tubeArm.add(beam); beam.visible = false;
   const setBeam = (z1 = FIELD.z1, x = FIELD.x, y = RECEPTOR_Y) => beam.userData.set(FOCAL, [[-x, y, FIELD.z0], [x, y, FIELD.z0], [x, y, z1], [-x, y, z1]]);
   setBeam();
+  // see-through one inside another, and seen square on, where none is nearer: drawn from the inside out
+  [[tube.spot], [tube.housing], [snout, tubeHead, nose, trim]].forEach((set, i) => { for (const g of set) g.traverse((o) => { if (o.isMesh) o.renderOrder = i + 1; }); });
 
   return { unit, gantry, tubeArm, tubeHead, snout, nose, shield, trim, plate, paddle, paddleSheet, lip, magStand, arm, hub, col,
     tube, tubeTilt, filterSlide, foilMo, foilRh, fil2, fil2Mat, inside, grid, det, electrode, selenium, tftFace, glass, pcb, chips, explode,

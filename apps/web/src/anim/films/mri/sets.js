@@ -24,6 +24,8 @@ export async function buildSets(api, P) {
   S.isoZ = (bodyZ) => -S.room.zOf(bodyZ, 'HFS');
   // the head coil: the rider's second child (mriModel.js puts the patient first, then the coils)
   S.headCoil = S.room.patient.group.parent.children[1];
+  // see-through one inside another, and seen square on, where none is nearer: drawn from the inside out
+  { let n = 1; for (const g of [S.room.patient.group, S.headCoil]) g.traverse((o) => { if (o.isMesh) o.renderOrder = n++; }); }
   S.cut = cutaway();
   scene.add(S.cut.group);
   S.head = sliceHead(P);

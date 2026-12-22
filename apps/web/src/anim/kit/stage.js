@@ -7,6 +7,8 @@ export function lights(scene, { amb = 1.6, key = 2.2 } = {}) {
   const k = new THREE.DirectionalLight(0xdff2ff, key); k.position.set(60, 140, 90);
   k.castShadow = true; k.shadow.mapSize.set(2048, 2048);
   Object.assign(k.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 500 });
+  // (off the surface it falls on by a little: without it a lit face shadowed itself in fine stripes that crawled)
+  k.shadow.bias = -0.0003; k.shadow.normalBias = 0.4;
   scene.add(k);
   const rim = new THREE.DirectionalLight(0x35c6d6, 0.35); rim.position.set(-80, 40, -60); scene.add(rim);
   const fill = new THREE.HemisphereLight(0xbfd8ff, 0x1a1410, 0.9); scene.add(fill);

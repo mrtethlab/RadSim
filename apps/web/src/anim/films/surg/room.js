@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { buildSuite, FLOOR_Y, ISO } from '../fluoro/suite.js';
 import { std, mesh, setOpacity } from '../../kit/stage.js';
-import { MAT, canvasTex, makeBackTable } from './props.js';
+import { MAT, canvasTex, makeBackTable, steelTable } from './props.js';
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export const TABLE_TOP = -0.4;            // the suite's tabletop surface (its top board's face)
@@ -150,22 +150,24 @@ export async function buildRoom(api, { patient = 'child' } = {}) {
       if (t != null) h = Math.max(h, t - (Math.abs(dx) + Math.abs(dz)) * 0.45);
     }
     const rx = toRoom([x, 0, z])[0];
-    const over = Math.max(0, Math.abs(rx) - 28);             // past the table's edge, the sheet hangs
-    let base = tableY + 0.3 - over * 3.2;
+    const over = Math.max(0, Math.abs(rx) - 30.4);           // past the table's rail (to 29.7), the sheet hangs
+    let base = tableY + 0.6 - over * 3.2;
     const pd = padTop[Math.floor((z - HF.z0) / HF.s)];
     if (pd && x > pd.x0 - 3 && x < pd.x1 + 3) base = Math.max(base, pd.y + 0.6);   // and over the pads
     return Math.max(h + 0.45, base);
   };
 
+  // the highest thing right under a point of it: the skin, or a pad with its rounded edge
+  const under = (x, z) => {
+    let t = top(x, z) ?? -Infinity;
+    for (const dz of [-1.3, 0, 1.3]) { const pd = padTop[Math.floor((z + dz - HF.z0) / HF.s)]; if (pd && x > pd.x0 - 1.5 && x < pd.x1 + 1.5) t = Math.max(t, pd.y); }
+    return t;
+  };
+
   // ---- the back table (sterile) and the side cart (not): beside the table on the operator's side
   const backT = makeBackTable(FLOOR_Y - 3); backT.g.position.set(72, 3, -70); room.add(backT.g);
   const side = new THREE.Group(); side.position.set(108, 0, -36); room.add(side);
-  {
-    const st = std(0xc9ced3, 0.3, 0.75);
-    side.add(mesh(new THREE.BoxGeometry(34, 1.2, 44), st, 0, -0.6, 0));
-    for (const [x, z] of [[-15, -20], [15, -20], [-15, 20], [15, 20]]) side.add(mesh(new THREE.CylinderGeometry(0.9, 0.9, -FLOOR_Y - 2, 10), st, x, FLOOR_Y / 2 - 1, z));
-    side.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-  }
+  side.add(steelTable({ w: 34, d: 44, floorY: FLOOR_Y, shelf: FLOOR_Y + 34 }));
 
   // ---- the skin prep: a patch laid on the top surface round the site; its canvas painted (paint)
   // or wiped (clean) along the spiral a sponge stick draws, outward from the site
@@ -219,6 +221,7 @@ export async function buildRoom(api, { patient = 'child' } = {}) {
   const drape = (() => {
     const W = 100, L = 150, nx = 50, nz = 75;
     const geo = new THREE.PlaneGeometry(W, L, nx, nz); geo.rotateX(-Math.PI / 2);
+    geo.index.array.reverse();                                       // (it is laid end for end, which would turn it inside out)
     const tex = canvasTex(512, 768, () => {});
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide, alphaTest: 0.5 }));
     m.castShadow = true; m.receiveShadow = true; m.visible = false; pat.add(m);
@@ -238,6 +241,18 @@ export async function buildRoom(api, { patient = 'child' } = {}) {
       for (let i = 0; i < rest.length; i += 3) {
         const x = at[0] + rest[i], z = at[2] - rest[i + 2];
         laid[i] = x; laid[i + 1] = draped(x, z); laid[i + 2] = z;
+      }
+      // what stands up between the sheet's own points (a hand, a heel, a pad's end) lifts it: never through it
+      const Q = 5, n1 = nx + 1;
+      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        const c = [j * n1 + i, j * n1 + i + 1, (j + 1) * n1 + i, (j + 1) * n1 + i + 1].map((k) => k * 3), y = c.map((k) => laid[k + 1]);
+        let through = false, hi = -Infinity;
+        for (let a = 0; a <= Q; a++) for (let b = 0; b <= Q; b++) {
+          const u = a / Q, v = b / Q, t = under(laid[c[0]] + (laid[c[1]] - laid[c[0]]) * u, laid[c[0] + 2] + (laid[c[2] + 2] - laid[c[0] + 2]) * v);
+          // (each cell is two flat triangles, split from its second corner to its third)
+          hi = Math.max(hi, t); through ||= t + 0.3 > (u + v < 1 ? y[0] + (y[1] - y[0]) * u + (y[2] - y[0]) * v : y[3] + (y[2] - y[3]) * (1 - u) + (y[1] - y[3]) * (1 - v));
+        }
+        if (through) for (const k of c) laid[k + 1] = Math.max(laid[k + 1], hi + 0.45);
       }
       geo.attributes.uv.needsUpdate = true;
     }

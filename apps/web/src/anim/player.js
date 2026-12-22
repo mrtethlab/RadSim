@@ -31,6 +31,7 @@ import * as THREE from 'three';
 import { PixelLayer, PAL, rng, sprite, loadFace } from './pixel.js';
 import { planCaption, runCaptions, clearCaptions, filled } from './captions.js';
 import { sfx } from './sfx.js';
+import { drawOrder } from '../drawOrder.js';
 
 // a film is a file: ./films/<mode>.js, loaded only when it is opened
 const FILMS = Object.fromEntries(Object.entries(import.meta.glob('./films/*.js'))
@@ -144,6 +145,7 @@ export async function openAnimation(mode) {
   // a logarithmic depth buffer: the films' shots run from a focal spot millimetres away to a room
   // metres deep, and a linear buffer over 0.05-6000 cm made nearby surfaces flicker (z-fighting)
   const renderer = new THREE.WebGLRenderer({ canvas: dom.c3, antialias: true, logarithmicDepthBuffer: true });
+  renderer.setTransparentSort(drawOrder);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;

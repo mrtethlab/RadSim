@@ -62,7 +62,7 @@
      K.section(opts)                    the 8-bit cross-section (xsec.js drawSection) in the
                                         region's tissue crop; opts.needle (a Needle) fills tip/dir/hub
      K.tissuesAlong(p0, p1)             the tissues a line crosses ([{ tissue, from, to }], cm)
-     K.hands.left / right               gloved hands (iv/room.js gloveHand: pose, place, tip)
+     K.hands.left / right               gloved hands (kit/hand.js gloveHand: pose, place, tip)
      K.props                            the table, pack, tray, bottle, side cart, sharps, wrap,
                                         generator, pad, dressings, trayNeedle (see below)
      K.reset(stage)                     every kit object as it is at the START of that stage
@@ -99,9 +99,9 @@ import { buildRoom, TABLE_TOP } from './room.js';
 import { loadSurgImages } from './images.js';
 import { drawSection, TISSUE } from './xsec.js';
 import { nearestFrame, tissuesAlong, skinEntry, v3 } from './geom.js';
-import { MAT, place, makePack, makeTray, makeBottle, makeNeedle, makeProbe, makeSyringe, makeVial, makeGenerator, makeCable,
+import { MAT, place, makePack, makeBowl, makeClamp, makeTray, makeBottle, makeNeedle, makeProbe, makeSyringe, makeVial, makeGenerator, makeCable,
   makeSharps, makeGroundPad, makeDressing, makeSpongeStick } from './props.js';
-import { gloveHand } from '../iv/room.js';
+import { gloveHand } from '../../kit/hand.js';
 
 export { TISSUE, v3, place };
 
@@ -289,8 +289,8 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
 
   // ---- props laid out: the pack and tray on the back table; the bottle, vials and the needle's
   // peel pack on the side cart; the sharps container on the side cart's far end; the generator
-  // (rfa) at the head end; the wrap for re-packing on the back table's far end
-  const pack = makePack({ w: 40, h: 7, d: 30 }); room.backT.g.add(pack.g); pack.g.position.set(0, 0.25, 8);
+  // (rfa) at the head end
+  const pack = makePack({ w: 40, h: 7, d: 30, table: { x: 25, z0: 48, z1: 32 } }); room.backT.g.add(pack.g); pack.g.position.set(0, 0.05, 8);
   const tray = makeTray(); pack.contents.add(tray.g); tray.g.position.set(0, 0.1, 0);
   const bottle = makeBottle(); room.side.add(bottle.g);
   const bottleStand = [8, 0, 8];
@@ -302,16 +302,10 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
   const halves = [0, 1].map((i) => { const h = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.15, 14), MAT.clear(0xf2f7fb, 0.45)); peel.add(h); return h; });
   const sharps = makeSharps(); room.side.add(sharps.g); sharps.g.position.set(0, 0, -6); sharps.g.rotation.y = -Math.PI / 2;
   sharps.g.position.set(0, 0, 14);
-  const wrap = makePack({ w: 30, h: 5, d: 22, color: 0x4a8a5a }); room.backT.g.add(wrap.g); wrap.g.position.set(0, 0.25, -26);
-  // what goes back for sterilization in the wrap: a clamp, a bowl (and the films' own: K.props.wrap.contents)
-  {
-    const st = MAT.steel();
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3, 3, 24, 1, true), st); bowl.position.set(-6, 1.5, 0); wrap.contents.add(bowl);
-    wrap.contents.add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.2, 24), st)).position.set(-6, 0.1, 0);
-    const clamp = new THREE.Group(); clamp.position.set(6, 0.4, 0); wrap.contents.add(clamp);
-    for (const s of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 13), st); arm.rotation.y = s * 0.08; arm.position.x = s * 0.5; clamp.add(arm); }
-    for (const s of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2, 6, 16), st); ring.rotation.x = Math.PI / 2; ring.position.set(s * 1.4, 0, -7); clamp.add(ring); }
-  }
+  // (the wrap for re-packing in the middle of the back table, once the pack and its tray are cleared away)
+  const wrap = makePack({ w: 30, h: 5, d: 22, color: 0x4a8a5a, table: { x: 25, z0: 40, z1: 40 } }); room.backT.g.add(wrap.g); wrap.g.position.set(0, 0.05, 0);
+  // what goes back for sterilization in it: a clamp, a bowl (and the films' own: K.props.wrap.contents)
+  { const bowl = makeBowl(), clamp = makeClamp(); bowl.position.set(-7, 0.02, -2); clamp.position.set(5.5, 0.02, -2.5); clamp.rotation.y = 0.35; wrap.contents.add(bowl, clamp); }
   let gen = null, genCable = null;
   if (rfa) {
     gen = makeGenerator(); room.room.add(gen.g); gen.g.position.set(92, -90, 36); gen.g.rotation.y = -Math.PI / 2 - 0.3;
@@ -420,7 +414,7 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
     room.drape.set(past('drape') && !past('clean') ? 1 : 0);
     K.cover.set(past('cover') ? 1 : 0);
     wrap.close(past('repack') ? 1 : 0);
-    wrap.g.visible = past('procedure');
+    pack.g.visible = s < STAGES.indexOf('repack'); wrap.g.visible = !pack.g.visible;
     for (const d of dressings) d.g.visible = false;
     sponge.g.visible = false; gauzeWipe.visible = false;
     if (gen) { gen.screen({ mode: '' }); genCable.visible = false; }
