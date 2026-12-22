@@ -275,7 +275,7 @@ function rebuildCTModel() {
   disposeGroup(gantry); disposeGroup(couch); disposeGroup(couchBase);
   gantrySpin = null; gantryShell = null; boreFrameRing = null; setRotorBeam = null; setCouchTop = null;
   liveScr = { top: null, timer: null, panel: null };   // screens are rebuilt with the shell
-  buildGantry(THREE, look); buildCouch(THREE, look);
+  buildGantry(THREE, look); buildCouch(THREE, look); dressRig?.();
   updateGantryDisplays();                              // initial draw — panel readouts must never sit black
 }
 /* A copy of the rig for the CT process animation (anim/films/ct): the same builders, run into
@@ -449,6 +449,38 @@ function injectSymbols() {
   const msi = ctx.$('ctMoveScanIcon'); if (msi) msi.innerHTML = SYM.moveScan;
 }
 
+// ---- the scan room (ctRoom.js): fetched when CT is first opened, shown with the housing in Orbit ----
+let room = null, roomAsked = null, dressRig = null;
+function needRoom() {
+  if (roomAsked || !ctx.three?.renderer) return;
+  roomAsked = import('./ctRoom.js').then((m) => {
+    room = m.buildCTRoom(ctx.three.renderer, { frame: injectorFrame }); room.group.visible = false; ctx.three.scene.add(room.group);
+    dressRig = () => m.dress(ctx.three.renderer, gantry, couch, couchBase); dressRig();
+    ctSyncScene();
+  }).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
+}
+// The injector on its stand does what the contrast panel's does: its display, its pump, and the bottles
+// going down by what has been given.
+let injAt = 0;
+function injectorFrame(inj) {
+  const C = ctx.S.contrast, P = C.params, t = ctx.contrastClock?.() ?? null, now = performance.now(), dt = Math.min(0.1, (now - injAt) / 1000); injAt = now;
+  if (!C.on) { inj.sync({ on: false }); return; }
+  let left = t ?? 0, rate = 0; const given = { cm: 0, cm2: 0, nacl: 0 };
+  for (const [k, ml, q] of [['delay', P.delay_s, 1], ['cm', P.volume_ml, P.rate_ml_s], ['cm2', P.volume2_ml, P.rate2_ml_s], ['nacl', P.saline_ml, P.saline_rate_ml_s]]) {
+    const T = ml / Math.max(q, 0.1), d = Math.max(0, Math.min(left, T)); if (k !== 'delay') { given[k] = d * q; if (t != null && left > 0 && left < T) rate = q; } left -= T;
+  }
+  const all = given.cm + given.cm2 + given.nacl;
+  inj.sync({ on: true, turning: rate, dt, left: [1 - given.cm / 200, 1 - given.nacl / 100, 1 - given.cm2 / 200],
+    text: rate ? rate.toFixed(1) + ' ml/s' : t == null ? 'READY' : 'COMPLETE', sub: t == null ? P.volume_ml + ' ml + ' + P.saline_ml + ' ml NaCl' : Math.round(all) + ' ml given' });
+}
+// The room lights the scanner when it is shown; the planning views, inside the bore, keep the bay's lamps.
+function lightRoom() {
+  const { three, S } = ctx, on = !!room && S.mode === 'ct' && S.ct.pov === 'orbit';
+  if (room) room.group.visible = on;
+  if (three.rim) three.rim.intensity = on ? 0 : 0.35;             // (the bay's teal edge light)
+  if (S.mode === 'ct') { three.amb.intensity = on ? 0.35 : 1.55; three.key.intensity = on ? 0 : 1.35; }
+}
+
 // Called by app.js at the end of syncScene(): show the CT rig or the x-ray rig.
 export function ctSyncScene() {
   if (!ctx || !couch) return;
@@ -507,10 +539,11 @@ export function ctSyncScene() {
     // no collimator light field in CT — only the lasers
     three.lamp.intensity = 0; three.lamp.castShadow = false;
     three.cr.visible = false;
-    three.amb.intensity = 1.55; three.key.intensity = 1.35;   // brighter — the big rig read too dark
+    needRoom(); lightRoom();
   } else {
     // x-ray mode: syncScene placed the patient (in the bucky's frame); don't undo it here
     if (couchBase) couchBase.visible = false;
+    lightRoom();
   }
   updateScanMarkers();
 }
@@ -523,6 +556,7 @@ export function ctApplyPov() {
   if (gantryShell) gantryShell.visible = orbit;        // (the rotor turns inside it, behind the bore window)
   if (boreFrameRing) boreFrameRing.visible = !orbit;   // bare ring only where the housing is hidden
   if (couchBase) couchBase.visible = orbit;
+  lightRoom();
 }
 
 // Position the scan-range markers: green line at the scan start, red at the end, an
@@ -640,7 +674,6 @@ function applyMode(mode) {
     : mode === 'fluoro' ? 'FLUOROSCOPY' : mode === 'mammo' ? 'MAMMOGRAPHY'
     : mode === 'us' ? 'ULTRASOUND' : mode === 'iv' ? 'IV PLACEMENT' : mode === 'mri' ? 'MRI'
     : mode === 'dxa' ? 'DXA' : mode === 'dxa' ? 'DENSITOMETRY' : 'X-RAY';
-  ctApplyColorTheme();                            // x-ray drops any vendor theme; CT re-applies it
   const tag = document.querySelector('.baytag .s');
   if (tag) tag.textContent = mode === 'ct' ? 'CT · transverse acquisition'
     : mode === 'editor' ? 'Model editor · voxel builder'
@@ -716,13 +749,14 @@ function wireCTSettings() {
     S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
     // an Axial plan's cone is centred on the landmark, so the couch is already where it scouts
     setHint(axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
+      : isElectrons() ? 'Table zeroed at the anatomic landmark — press START to acquire scouts.'
       : 'Table zeroed at the anatomic landmark — press MOVE TO SCAN to travel to the scout start.');
     updateCTReadouts(); updateConsoleFlash();
   });
   // Move to Scan — glide the couch (momentum + motor sound, mirrored into the monitor)
   // to the scan-start location so the table position equals the scan start. REQUIRED
-  // before START in BOTH phases: the scout start while scouting (idle), the scan-box
-  // start while planning. It flashes once zeroed and hands the flash to START on arrival.
+  // before START when planning (the scan-box start), and on the Cannon while scouting too (the
+  // scout start; General Electrons travels there by itself, see startScouts). It flashes once zeroed and hands the flash to START on arrival.
   $('ctMoveScan')?.addEventListener('click', () => {
     const c = S.ct;
     if (c.phase !== 'idle' && c.phase !== 'planning') { setHint('Zero the table, then move to the scan start.'); return; }
@@ -842,10 +876,10 @@ function wireCTConsole() {
     // would acquire with half-swapped geometry (wrong FOV/isocentre)
     if (S.subjectLoading) { setHint('Subject model still loading — try again in a moment.'); return; }
     if (S.ct.phase === 'idle') {
-      // scout workflow: dpad → Zero Table → Move to Scan → START
+      // scout workflow: dpad → Zero Table → (Cannon: Move to Scan) → START
       if (!S.ct.isocentred) { flashIso(); setHint('Zero the table first — press the Zero Table button.'); return; }
-      if (!atMoveTarget()) { setHint('Move the table to the scout start first — press the flashing MOVE TO SCAN button.'); return; }
-      acquireScouts();
+      if (!atMoveTarget() && !scoutsMoveThemselves()) { setHint('Move the table to the scout start first — press the flashing MOVE TO SCAN button.'); return; }
+      startScouts();
     } else if (S.ct.phase === 'planning') {
       if (ctx.$('ctStart').classList.contains('flash')) confirmDoseCheck(runScan);
       else if (ctx.$('ctTable').classList.contains('flash')) setHint('Reposition the table first (hold the orange TABLE button).');
@@ -910,6 +944,21 @@ function abortCT() {
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// General Electrons drives the couch to the scout start itself when START is pressed; the Cannon
+// waits for Move to Scan. (The scan that follows needs Move to Scan on both.)
+const scoutsMoveThemselves = () => isElectrons();
+async function startScouts() {
+  if (!atMoveTarget()) {
+    const tok = ++scoutToken, alive = () => tok === scoutToken;     // ABORT stops the travel
+    setPhase('moving'); setBusy(true);
+    setHint('Moving the table to the scout start…');
+    await glideCouch(moveScanTarget(), { blit: true, alive });
+    if (!alive()) return;
+    setBusy(false);
+  }
+  await acquireScouts();
+}
 
 // ---- Phase 2: scout acquisition with a simulated patient scan ----
 // START (idle) runs two acquisitions (AP then Lateral). Each: breathe-in -> 1s
@@ -1526,6 +1575,7 @@ function setPlanScanType(type) {
   const where = type === 'axial' ? 'the landmark, under the wide cone' : 'the scout start';
   setHint(!c.isocentred ? 'Set the isocentre, then acquire scouts to plan the scan.'
     : atMoveTarget() ? 'Table at ' + where + ' — press START to acquire scouts.'
+    : scoutsMoveThemselves() ? 'Press START to acquire scouts.'
     : 'Press MOVE TO SCAN to bring the table to ' + where + '.');
 }
 // A new subject (app.js) or a protocol has just set a fresh scout range. In an Axial plan that
@@ -2499,17 +2549,6 @@ function fitRowsToAcqMode(g, msct) {
 }
 
 const isElectrons = () => (ctx && ctx.S.ct.vendor) === 'electrons';
-// Apply the colour scheme to the whole app. In CT mode with the vendor scheme, the interface adopts
-// the selected vendor's console palette (General Electrons light-blue / Cannon dark-grey); otherwise (the generic
-// scheme, the default, OR x-ray mode) the default palette is used — x-ray is never re-themed.
-export function ctApplyColorTheme() {
-  if (!ctx) return;
-  const c = ctx.S.ct, ct = ctx.S.mode === 'ct', vendorScheme = (c.colorSchema || 'generic') === 'vendor';
-  const theme = (ct && vendorScheme) ? ('theme-' + (c.vendor === 'electrons' ? 'electrons' : 'cannon')) : null;
-  const b = document.body.classList;
-  b.remove('theme-electrons', 'theme-cannon');
-  if (theme) b.add(theme);
-}
 // Apply the vendor workflow to the UI: General Electrons hides the reposition chevrons and the TABLE
 // (mediolateral/AP couch-move) button — the operator off-centres the DFOV by dragging the box
 // instead. Cannon/Toshibuzz shows them (locked box + physical couch reposition). Switching vendors
@@ -2555,7 +2594,6 @@ export function ctApplyVendor() {
   renderScanBoxes(); updatePlan();
   rebuildCTModel();                               // re-skin the 3D machine (General Electrons Optimo ↔ Cannon/Toshibuzz Aqualion)
   ctSyncScene();                                  // re-apply shell/couch visibility + positions for the current PoV
-  ctApplyColorTheme();                            // General Electrons ↔ Cannon may switch the vendor palette
   ctx.refreshReadouts && ctx.refreshReadouts();
 }
 
@@ -2577,7 +2615,7 @@ function moveScanTarget() {
 }
 function atMoveTarget() { return Math.abs(ctx.S.ct.tablePos - moveScanTarget()) <= 1.0; }
 // Drive the flashing console key for the current phase. Sequence:
-//  · idle:     Zero Table (needzero) → MOVE TO SCAN → START (acquire scouts)
+//  · idle:     Zero Table (needzero) → (Cannon: MOVE TO SCAN →) START (acquire scouts)
 //  · planning: TABLE reposition → MOVE TO SCAN → START (run scan)
 function updateConsoleFlash() {
   const c = ctx.S.ct;
@@ -2586,8 +2624,9 @@ function updateConsoleFlash() {
   table?.classList.remove('flash');
   if (c.phase === 'idle') {
     const atStart = atMoveTarget();
-    move?.classList.toggle('flash', c.isocentred && !atStart);   // flash only once zeroed
-    start?.classList.toggle('flash', c.isocentred && atStart);
+    const ready = atStart || scoutsMoveThemselves();
+    move?.classList.toggle('flash', c.isocentred && !ready);     // flash only once zeroed
+    start?.classList.toggle('flash', c.isocentred && ready);
   } else {
     move?.classList.remove('flash'); start?.classList.remove('flash');
   }
@@ -3443,6 +3482,7 @@ function startGantrySpin(rotSpeed) {
   if (!gantrySpin) return;
   if (spinRAF) cancelAnimationFrame(spinRAF);
   if (setRotorBeam) setRotorBeam(true);
+  room?.xray(true);
   const spd = (2 * Math.PI) / Math.max(0.2, rotSpeed);   // rad/s (visual)
   let last = performance.now();
   const step = () => {
@@ -3455,6 +3495,7 @@ function startGantrySpin(rotSpeed) {
 function stopGantrySpin() {
   if (spinRAF) { cancelAnimationFrame(spinRAF); spinRAF = null; }
   if (setRotorBeam) setRotorBeam(false);
+  room?.xray(false);
 }
 
 // ---- filtered back-projection ----

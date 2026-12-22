@@ -41,7 +41,7 @@ import { boxBlurMasked, latitudeImage, equalisedSignal } from './core/equalise.j
 import { BodyMaterials } from './core/materials.js';
 import { ComputeClient } from './compute/client.js';
 import { initTutorial } from './tutorial.js';
-import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctApplyColorTheme, ctApplyMode } from './ct.js';
+import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctApplyMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
 import { initMobile } from './mobile.js';
 import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
@@ -185,7 +185,7 @@ function initScene(){
   const handGroup=new THREE.Group(); rig.add(handGroup);
 
   three={renderer,scene,cam,tube,cr,lf,lfFill,lfCross,beam,handGroup,det,detMarks,detArrow,detTilt,
-         amb,key,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
+         amb,key,rim,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
   // Observability: a same-stack render + readback for headless verification (the
   // Browser pane cannot screenshot when hidden; WebGL backbuffers do not persist).
   if (import.meta.env?.DEV) window.__view3d = { renderer, scene, cam };
@@ -1362,10 +1362,6 @@ const S = {
     // moves A/P–L/R after scout); 'cannon' = box locked to isocentre + reposition chevrons that
     // physically move the table to place the SFOV. Set under Interface options.
     vendor:'electrons',
-    // Colour scheme: 'generic' (the default) = the app's own vendor-neutral scheme; 'vendor' = the
-    // CT interface adopts the selected vendor's console colours (General Electrons light-blue / Cannon dark-grey).
-    // X-ray is never themed.
-    colorSchema:'generic',
     detMode:'quick',           // 'quick' (128-ch preview) | 'realistic' (fixed 0.625mm DEL, 512² recon)
     // Recon page: up to 4 independent windows, each bound to a pre-computed reconstruction from
     // the viewed scan's recon list. wins[i] = { reconId, pos } (pos = scroll position along the
@@ -4386,33 +4382,8 @@ function wireBackendToggles(){
     const b=e.target.closest('button'); if(!b) return;
     S.ct.vendor=b.dataset.vendor;
     [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===S.ct.vendor));
-    updateVendorNote();
     ctApplyVendor();
   });
-  // Colour-scheme toggle (vendor-specific vs generic) — CT interface only.
-  $('ctSchemaSeg')?.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    S.ct.colorSchema=b.dataset.schema;
-    [...$('ctSchemaSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.schema===S.ct.colorSchema));
-    updateSchemaNote();
-    ctApplyColorTheme();
-  });
-  updateVendorNote();
-  updateSchemaNote();
-}
-// Describe the selected colour scheme.
-function updateSchemaNote(){
-  const el=$('ctSchemaNote'); if(!el) return;
-  el.textContent = S.ct.colorSchema==='generic'
-    ? 'Generic: the app’s default console colours.'
-    : 'Vendor-specific: the CT interface adopts the selected vendor’s console colours (X-ray is unchanged).';
-}
-// Describe the selected vendor workflow.
-function updateVendorNote(){
-  const el=$('ctVendorNote'); if(!el) return;
-  el.innerHTML = S.ct.vendor==='electrons'
-    ? 'General Electrons: place the recon box anywhere by dragging — the DFOV is off-centred in software. The couch does not move mediolaterally / A-P after the scout.'
-    : 'Cannon / Toshibuzz: the box is locked to the isocentre; use the reposition chevrons + TABLE button to physically move the couch (SFOV) into position.';
 }
 // Reflect S.ct.features onto the toggle checkboxes.
 function syncFeatureToggles(){

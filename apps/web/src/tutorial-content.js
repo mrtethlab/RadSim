@@ -482,22 +482,11 @@ export const CT_STEPS = [
     },
   },
   {
-    sel: ['#ctMoveScan', '#ctHint'],
-    title: 'Move to scan',
-    text: 'Drives the couch to the scan start position. On the machine this is the moment the '
-      + 'patient travels into the bore, and it is the last point at which you can look at them '
-      + 'rather than at a screen.',
-    goal: {
-      label: 'Move the table to the scan start',
-      done: () => /at scan|at scout|ready to scan|press START/i.test($('ctHint')?.textContent || ''),
-    },
-  },
-  {
     sel: ['#ctStart', '#ctMoveScan'],
     title: 'Acquire the scouts',
     text: 'START runs whatever the console is currently set up to do. Right now that is the scout '
-      + 'pair — though the couch has to be at the scan start first, so MOVE TO SCAN stays lit '
-      + 'beside it. Once the scouts are on screen the console moves into planning and the '
+      + 'pair. General Electrons drives the couch to the scout start by itself; on the Cannon press '
+      + '<b>MOVE TO SCAN</b> first, and START lights when the couch is there. Once the scouts are on screen the console moves into planning and the '
       + 'scan-group table appears beneath them.',
     goal: {
       label: 'Acquire the scouts',
@@ -666,10 +655,10 @@ export const CONTRAST_STEPS = [
     title: 'Scouts first',
     before: injectorOpen(false),
     text: 'Contrast is timed against a scan plan, and the plan is drawn on the scouts. Zero the '
-      + 'table, move to scan and acquire the scouts — the CT Tutorial explains each of these; here '
+      + 'table and acquire the scouts — the CT Tutorial explains each of these; here '
       + 'they are only the way in.',
     goal: {
-      label: 'Zero the table, move to scan, acquire the scouts',
+      label: 'Zero the table, acquire the scouts',
       done: () => S().ct.scoutsReady === true,
     },
   },
