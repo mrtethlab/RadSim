@@ -68,7 +68,7 @@ export function initConsole(b) {
   const armedTarget = () => { const m = st.armed; if (!m || m.kind !== 'rx') return null; return m.gi === 0 && m.s.prep.on && !m.spDone ? m.s.prep.loc : b.startOf(m.gi); };
   function keys() {
     const m = st.armed, iso = b.ct.isocentred, k = { move: false, start: false, stop: st.scanning || !!st.sys.run?.going || b.moving() };
-    if (st.sys.run && !st.sys.run.going) { k.start = true; return k; }
+    if (st.sys.run && !st.sys.run.going && A.screenName() === 'daily') { k.start = true; return k; }
     if (st.sp?.stage === 'ready') { k.start = true; return k; }
     if (!m || !iso || b.moving() || m.running) return k;
     if (m.kind === 'scout') k.start = true;
@@ -92,14 +92,14 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     b.Sound.resume();
     if (k === 'stop') { stopAll(); return; }
     if (k === 'move') { const m = st.armed; b.glide(armedTarget()).then(() => { if (st.armed === m) dirty(); }); dirty(); return; }
-    if (st.sys.run && !st.sys.run.going) { A.prep.go(); return; }
+    if (st.sys.run && !st.sys.run.going && A.screenName() === 'daily') { A.prep.go(); return; }
     if (st.sp?.stage === 'ready') { st.sp.begin(); return; }
     const m = st.armed; if (m.release) { m.release(true); return; }
     if (m.kind === 'scout') runScouts(m); else runSeries(m);
   }
   function stopAll() {
     const s = st.armed?.s; st.armed?.release?.(false); if (st.sys.run?.going) A.prep.stop();
-    st.sp?.end?.('abort'); st.sp = null; b.stop(); st.scanning = false; st.xray = false; st.armed = null; st.prog.scan = null; st.busy = '';
+    st.sp?.end?.('abort'); st.sp = null; b.stop(); st.scanning = false; st.xray = false; st.armed = null; st.prog.scan = null; st.busy = ''; st.hint = '';
     if (s && !s.scanned) s.stage = 'rx'; log('Scan stopped'); dirty();
   }
 
@@ -219,6 +219,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
 
   /* ---------------------------------------------------------------- ending the exam */
   function endExam(mpps) {
+    if (st.scanning) stopAll();
     const e = st.exam, scans = e.series.filter((s) => s.kind === 'rx' && s.scanned);
     e.mpps = mpps; e.ended = Date.now(); e.series.push({ kind: 'dose', number: 997, desc: 'Dose Report', scanned: true, rows: scans.map((s) => ({ s: s.number, desc: s.desc, d: s.dose })), dlp: e.dlp }, { kind: 'shot', number: 999, desc: 'Screen Save', scanned: true, html: scr.querySelector('.scrn')?.outerHTML || '' });
     if (e.from) { const q = st.schedule.find((r) => r.id === e.from); if (q) q.status = mpps === 'DEFER' ? 'N' : 'C'; }
@@ -265,8 +266,8 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') dirty(); };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, accept, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, seriesOf, open, close, reload: push2,
-    actions: { close, key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
+  Object.assign(A, { close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, accept, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, seriesOf, open, reload: push2,
+    actions: { close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
   A.dlg = makeDialogs(A); A.mon = makeMonitor(A); A.screens = makeScreens(A);
-  return { key, open, state: st, app: A, start() {}, hide() { if (st.open) close(); }, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.armed = null; st.screen = 'new'; st.over = []; st.dialogs = []; close(); b.gantryName(undefined); } };
+  return { key, open, state: st, app: A, start() {}, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };
 }

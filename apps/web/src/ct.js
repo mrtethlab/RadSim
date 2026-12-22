@@ -620,7 +620,7 @@ function resetCTSession() {
 
 let booted = false;
 function applyMode(mode) {
-  if (mode !== 'ct') console_?.hide();
+  if (mode !== 'ct') console_?.leave();
   ctx.onModeChange?.(mode);       // e.g. the Trainer ends its session when the room changes
   // Walking out of the room ends the study. The bolus, the barium and the solved timelines
   // all belong to the machine you just left, so a genuine change of modality rebuilds the
@@ -3334,7 +3334,7 @@ async function runScan(opts = {}) {
   setPhase('done');
   resetToIsocentre();
   if (lastEntry) { S.ct.viewer.scanId = lastEntry.id; S.ct.viewer.slice = 0; ctx.setContent('slices'); }
-  if (opts.groups) { showScanBoxes(true); setPhase('planning'); setConsoleEnabled(true); return !!lastEntry; }   // the console goes on to its next series
+  if (opts.groups) { showScanBoxes(true); setPhase('planning'); setConsoleEnabled(true); setHint(''); return !!lastEntry; }   // the console goes on to its next series
   setHint('Scan complete — ' + S.ct.storage.length + ' scan(s) stored. Scroll the slices; ABORT to plan a new scan.');
 }
 

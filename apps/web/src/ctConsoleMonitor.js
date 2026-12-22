@@ -72,7 +72,7 @@ export function makeMonitor(A) {
   setInterval(() => { if (st.open && M.shown && M.tab === 'live') liveDraw(); }, 100);
   M.show = (tab, front) => { M.tab = tab; if (front && !M.shown) { M.shown = true; M.auto = true; } A.dirty(); draw(); };
   M.toggle = (on = !M.shown || M.popped) => { if (M.popped) M.dock(); M.shown = on; if (on && M.tab === 'loc' && !b.ct.scoutsReady && list().length) M.tab = 'img'; A.dirty(); draw(); };
-  M.popOut = () => { if (M.popped) { M.dock(); M.shown = false; } else { M.popped = M.shown = true; A.root.append(el); const w = Math.min(760, innerWidth * 0.55), h = Math.min(560, innerHeight * 0.6); el.style.cssText = `left:${innerWidth - w - 24}px;top:24px;width:${w}px;height:${h}px`; } A.dirty(); draw(); requestAnimationFrame(() => b.layoutScouts()); };
+  M.popOut = () => { if (M.popped) { M.dock(); M.shown = false; } else { M.popped = M.shown = true; A.root.append(el); const w = Math.min(760, innerWidth * 0.55), h = Math.min(430, innerHeight * 0.55), edge = Math.min(innerWidth, A.fit.getBoundingClientRect().right) - 14; el.style.cssText = `left:${Math.max(0, edge - w)}px;top:24px;width:${w}px;height:${h}px`; } A.dirty(); draw(); requestAnimationFrame(() => b.layoutScouts()); };
   M.dock = () => { if (M.popped) { M.popped = false; el.style.cssText = ''; A.fit.append(el); M.shown = false; } draw(); };
   M.refresh = draw; M.layout = () => { draw(); if (scouts.parentElement === pane('loc')) b.layoutScouts(); };
   // the console closes: the localizers go back to the bay
