@@ -16,7 +16,7 @@ export function types(api, S) {
      boxes; marks(i, tileBox) converts a box in tile pixels to the screen. */
   function panels(list, { below = 58, top = 14, cols = null, max = 999, ar = 1 } = {}) {
     const bx = layout(px, list.length, { below, top, cols, max, ar });
-    backdrop(px, bx);
+    backdrop(px, bx.filter((_, i) => (list[i].a ?? 1) > 0));
     list.forEach((p, i) => {
       if (p.a === 0) return;
       H.image(`${p.g}/${p.name}/${i}`, P.tile(p.g, p.name), bx[i], { a: p.a ?? 1, crop: p.crop });
