@@ -90,13 +90,6 @@ function slab(shape, zF, zB, bev, m, curveSegments = 36) {
   const o = new THREE.Mesh(g, m); o.position.z = zB + bev; return o;
 }
 const circleHole = (shape, cy, r) => { const h = new THREE.Path(); h.absarc(0, cy, r, 0, Math.PI * 2, true); shape.holes.push(h); return shape; };
-// A rounded box whose top is narrowed (a tapered column): the vertices scaled with height.
-function taperBox(w, h, d, r, kTop) {
-  const g = rbox(w, h, d, r); const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 1 + (kTop - 1) * (p.getY(i) / h + 0.5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-  g.computeVertexNormals(); return g;
-}
-
 // ---- printed artwork ----
 const texOptimo = () => canvasTex(512, 128, (g, W, H) => {
   g.fillStyle = '#6c7a8a'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -239,9 +232,9 @@ function sideSlab(shape, w, bev, m, seg = 20) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: w - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 5, curveSegments: seg });
   g.translate(0, 0, bev - w / 2); g.rotateY(-Math.PI / 2); return mesh(g, m);            // (its x along +z)
 }
-const shapeOf = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; };
 
 // ============================================================================ General Electrons Optimo CT660
+const fixed = (o) => { o.userData.fixed = true; return o; };        // stays put when the gantry tilts
 function buildElectrons(shell, E) {
   const { ISO_Y, BORE_R, FLOOR_Y, scr } = E, FACE = E.FRONT_Z + 3;
   const TOP = ISO_Y + 94, BACK = -74, DISH = 78, BOT = FLOOR_Y + 20;
@@ -300,7 +293,7 @@ function buildElectrons(shell, E) {
   const wl = decal(texWarn(), 11, 4.1); wl.position.set(86, BOT + 18, FACE + 0.06); shell.add(wl);
   // the plinth: navy, standing up round the corners of the cover and dipping below it
   const pl = new THREE.Shape(); pl.moveTo(-111, FLOOR_Y); pl.lineTo(111, FLOOR_Y); pl.lineTo(113, FLOOR_Y + 30); pl.quadraticCurveTo(113, FLOOR_Y + 34, 109, FLOOR_Y + 32); pl.bezierCurveTo(98, FLOOR_Y + 26, 60, FLOOR_Y + 14, 0, FLOOR_Y + 14); pl.bezierCurveTo(-60, FLOOR_Y + 14, -98, FLOOR_Y + 26, -109, FLOOR_Y + 32); pl.quadraticCurveTo(-113, FLOOR_Y + 34, -113, FLOOR_Y + 30); pl.closePath();
-  shell.add(slab(pl, FACE + 1.4, BACK - 2, 1.6, M.base, 24)); for (const s of [-1, 1]) shell.add(mesh(rbox(0.5, 24, 0.5, 0.2), M.gap, s * 62, FLOOR_Y + 9, FACE + 1.35));
+  shell.add(fixed(slab(pl, FACE + 1.4, BACK - 2, 1.6, M.base, 24))); for (const s of [-1, 1]) shell.add(fixed(mesh(rbox(0.5, 24, 0.5, 0.2), M.gap, s * 62, FLOOR_Y + 9, FACE + 1.35)));
   return { rCav: 58 };
 }
 
@@ -332,12 +325,12 @@ function buildCannon(shell, E) {
     const X = (x) => s * x, ear = new THREE.Shape(), rr = R + 1.6, a0 = 33, a1 = -66;
     ear.moveTo(X(120), FLOOR_Y); ear.lineTo(X(121), ISO_Y - 10); ear.bezierCurveTo(X(121), ISO_Y + 22, X(108), ISO_Y + 44, X(rr * Math.cos((a0 + 6) * D2R) + 1.4), ISO_Y + rr * Math.sin((a0 + 6) * D2R) + 1.6);
     for (let i = 0; i <= 26; i++) { const a = (a0 + 6 + (a1 - a0 - 6) * i / 26) * D2R; ear.lineTo(X(rr * Math.cos(a)), Math.max(FLOOR_Y, ISO_Y + rr * Math.sin(a))); } ear.lineTo(X(rr * Math.cos(a1 * D2R)), FLOOR_Y); ear.closePath();
-    const front = slab(ear, FACE - 15, -64, 2.4, M.ear, 28); shell.add(front);
+    const front = slab(ear, FACE - 15, -64, 2.4, M.ear, 28); shell.add(fixed(front));
     const p = front.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const over = Math.abs(p.getX(i)) - 98; if (over > 0 && p.getZ(i) > 40) p.setZ(i, p.getZ(i) - 0.022 * over * over); } front.geometry.computeVertexNormals();
-    for (let r = 0; r < 9; r++) shell.add(mesh(rbox(0.7, 1.5, 24, 0.3), M.seam, s * 123.3, ISO_Y - 34 - r * 3.4, -44));
-    shell.add(mesh(rbox(3.4, 3.4, 0.6, 1.6), M.collar, s * 74, FLOOR_Y + 12, FACE - 14.4));
+    for (let r = 0; r < 9; r++) shell.add(fixed(mesh(rbox(0.7, 1.5, 24, 0.3), M.seam, s * 123.3, ISO_Y - 34 - r * 3.4, -44)));
+    shell.add(fixed(mesh(rbox(3.4, 3.4, 0.6, 1.6), M.collar, s * 74, FLOOR_Y + 12, FACE - 14.4)));
   }
-  shell.add(mesh(rbox(98, 17, 62, 3), M.ear, 0, FLOOR_Y + 8.5, -26));
+  shell.add(fixed(mesh(rbox(98, 17, 62, 3), M.ear, 0, FLOOR_Y + 8.5, -26)));
   // seams on the face, and the key panels drawn between them. (Points in cm from the bore's centre.)
   const line = (pts, closed = false, n = 90, r = 0.13) => shell.add(tube(pts.map(([x, y]) => [x, ISO_Y + y, faceZ(Math.hypot(x, y)) + 0.02]), r, M.seam, n, 6, closed));
   const poly = (...ps) => { const o = []; for (let i = 0; i + 1 < ps.length; i++) for (let k = 0; k < 8; k++) o.push([ps[i][0] + (ps[i + 1][0] - ps[i][0]) * k / 8, ps[i][1] + (ps[i + 1][1] - ps[i][1]) * k / 8]); o.push(ps.at(-1)); return o; };
@@ -378,8 +371,10 @@ export function buildGantryModel(look, E) {
   const { rCav } = look.v === 'cannon' ? buildCannon(shell, E) : buildElectrons(shell, E);
   const { spin, beam } = buildRotor(E, rCav);
   shell.add(spin);                                  // inside the cavity: shown and hidden with the covers
+  // everything but the plinth (or the stands) tilts, about the bore's cross axis
+  const tilt = new THREE.Group(), hung = new THREE.Group(); tilt.position.y = ISO_Y; hung.position.y = -ISO_Y; tilt.add(hung); for (const o of [...shell.children]) if (!o.userData.fixed) hung.add(o); shell.add(tilt);
   shell.traverse((o) => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-  return { ring, shell, spin, setBeam: (on) => { beam.visible = !!on; } };
+  return { ring, shell, spin, setTilt: (deg) => { tilt.rotation.x = deg * D2R; }, setBeam: (on) => { beam.visible = !!on; } };
 }
 
 /* The couch for `look.v`: the cradle and its pad into `couch` (it moves; its pad's top centre is

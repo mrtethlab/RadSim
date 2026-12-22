@@ -105,6 +105,7 @@
             <button class="hc-anim" data-anim="ct" title="Watch the whole process, start to finish, animated">Animation</button>
             <button class="hc-tut" data-tut="ct" title="Walk through this mode control by control">&#9654; Tutorial</button>
             <button class="hc-tut" data-tut="contrast" title="Iodinated contrast: program the injector, set the patient's circulation, time the scan by bolus tracking">&#9654; Contrast Tutorial</button>
+            <button class="hc-tut" data-tut="console" title="The vendor console: a chest from the day's list, through scouts and scan, to the end of the exam">&#9654; Console Tutorial</button>
           </div>
         </div>
       </div>
@@ -924,6 +925,11 @@
           <input type="file" id="edFile" accept=".json,application/json" style="display:none">
           <div id="edSaved" class="edsaved"></div>
         </div>
+      </div>
+
+      <div class="grp ct-only" id="ctConsoleGrp">
+        <div class="lab">Scanner console</div>
+        <div class="bod"><button class="btn" id="ctConsoleOpen" type="button">Open console</button></div>
       </div>
 
       <div class="grp ct-only" id="ctSettings">

@@ -41,7 +41,7 @@ import { boxBlurMasked, latitudeImage, equalisedSignal } from './core/equalise.j
 import { BodyMaterials } from './core/materials.js';
 import { ComputeClient } from './compute/client.js';
 import { initTutorial } from './tutorial.js';
-import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctApplyMode } from './ct.js';
+import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctSetIface, ctOpenConsole, ctApplyMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
 import { initMobile } from './mobile.js';
 import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
@@ -1362,6 +1362,7 @@ const S = {
     // moves A/P–L/R after scout); 'cannon' = box locked to isocentre + reposition chevrons that
     // physically move the table to place the SFOV. Set under Interface options.
     vendor:'electrons',
+    iface:'radsim',            // 'radsim' (this app's own planner) | 'vendor' (the scanner console, ctConsole.js)
     detMode:'quick',           // 'quick' (128-ch preview) | 'realistic' (fixed 0.625mm DEL, 512² recon)
     // Recon page: up to 4 independent windows, each bound to a pre-computed reconstruction from
     // the viewed scan's recon list. wins[i] = { reconId, pos } (pos = scroll position along the
@@ -4378,6 +4379,8 @@ function wireBackendToggles(){
     ctApplyAcqMode();
   });
   // Interface / vendor toggle (General Electrons vs Cannon/Toshibuzz) — changes the reposition workflow.
+  $('ctIfaceSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) ctSetIface(b.dataset.iface); });
+  $('ctConsoleOpen')?.addEventListener('click',()=>ctOpenConsole());
   $('ctVendorSeg')?.addEventListener('click',e=>{
     const b=e.target.closest('button'); if(!b) return;
     S.ct.vendor=b.dataset.vendor;
@@ -5109,7 +5112,7 @@ window.addEventListener('load',()=>{
     rightVec: () => { const R=objMat(); return [R[0], R[3], R[6]]; },   // the patient's right, in the room
     bilateral: () => BILATERAL.has(S.subject),
     midlineX: () => S.objOff.x-BK().x, receptorGap });
-  initTutorial({ applyMode: ctApplyMode });
+  initTutorial({ applyMode: ctApplyMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface });
   initPalpation({ THREE, three, S, voxelFlips, objMat, poseLoc,
     modelCentre: () => [S.objOff.x-BK().x, restHeight() + S.objOff.y, S.objOff.z-BK().z] });
   initTrainer({ S, applyMode: ctApplyMode, findProtocol, applyProtocol, syncScene, setContent, setRoom,

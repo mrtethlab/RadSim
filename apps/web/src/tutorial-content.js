@@ -627,13 +627,196 @@ export const CT_STEPS = [
   },
   {
     sel: '#ctIfaceGrp',
-    title: 'Vendor interface',
-    text: 'Cosmetic, but worth knowing about: CT consoles from different manufacturers look and '
-      + 'read very differently, and part of being useful in a new department is not being thrown by '
-      + 'that. The system sets the console\'s workflow; the vendor colour scheme restyles it to match '
-      + '(the generic scheme is the default). Nothing in the physics changes.',
+    title: 'The scanner and its interface',
+    text: '<b>CT system</b> chooses the scanner: its shape, its limits and its habits. One drives to '
+      + 'the start of the scouts by itself, the other waits for Move to Scan. <b>Interface</b> '
+      + 'chooses how you run it. RadSim keeps everything in these columns. Vendor replaces the scout '
+      + 'and scan planning with a full scanner console, from patient entry to the dose report. The '
+      + '<b>Console Tutorial</b> on the home card walks through that one. The physics is the same.',
   },
 ];
+
+// ---------------------------------------------------------------- VENDOR CONSOLE
+// The same scanner run from a manufacturer's kind of console (ctConsole.js). One chest, from the
+// day's list to the end of the exam. The console rewrites its markup, so steps name what a button does.
+const CC = () => window.radsimCT?.console();
+const ccx = () => CC()?.state.exam;
+const ccScouts = () => ccx()?.series[0], ccScan = () => ccx()?.series.find((s) => s.kind === 'rx');
+const ccOpen = async (at) => { if (!CC()) return; CC().open(); if (at != null && ccx()) { CC().state.over = []; CC().app.mon.toggle(false); if (ccx().cur !== at) CC().app.show(at); } CC().app.dirty(); };
+const ccExam = (at) => async () => { if (CC() && !ccx()) { const A = CC().app, r = CC().state.schedule.find((q) => q.id === '7002'); await A.startExam(A.findProtocol(r.protocol), { ...A.C.NEW_PATIENT, ...r }, r.id); } await ccOpen(at); };
+export const CONSOLE_STEPS = [
+  {
+    sel: '.cc-fit',
+    title: 'The scanner\'s own console',
+    text: 'This is how a CT scanner is run in a department. The large screen is where you enter the '
+      + 'patient and prescribe the scan. The strip on the right is the desk: the three keys that move '
+      + 'the table and make x-rays, the table position, and a small live picture. Nothing on the '
+      + 'large screen can expose the patient. Only the keys can.',
+    before: () => ccOpen(),
+  },
+  {
+    sel: '.cc [data-a="nav:schedule"]',
+    title: 'The day\'s list',
+    text: 'Patients normally arrive from the hospital\'s list, with name, ID and accession number '
+      + 'already filled in. Typing them by hand is how images end up filed under the wrong person. '
+      + '<b>New Patient</b> is for when there is no entry, and <b>Emergency Patient</b> starts a trauma '
+      + 'scan with a temporary name.',
+    before: () => ccOpen(),
+    goal: { label: 'Open the Patient Schedule', done: () => CC()?.app.screenName() === 'sched' },
+  },
+  {
+    sel: ['.cc .pg', '.cc [data-a="sact:select"]'],
+    title: 'Choose the patient',
+    text: 'Find <b>QUILL, MARLOW</b>, booked for a CT chest without contrast. Click the row, then '
+      + '<b>Select Patient</b>. In a real department this is the moment to check the wristband.',
+    needs: 'Open the Patient Schedule first.',
+    goal: { label: 'Select QUILL, MARLOW', done: () => CC()?.state.draft?.from === '7002' || !!ccx() },
+  },
+  {
+    sel: ['.cc .pg', '.cc [data-a="viewEdit"]'],
+    title: 'Choose the protocol',
+    text: 'The patient\'s details came with them, and so did a protocol to match the request. To pick '
+      + 'another, click a part of the body on the figure: its protocols are listed beside it. '
+      + 'Children have their own list, by colour zone. <b>View/Edit</b> opens the exam.',
+    goal: { label: 'Press View/Edit', done: () => !!ccx(), leaves: true },
+  },
+  {
+    sel: '.cc .scrn table.t',
+    title: 'Series 1: the scouts',
+    text: 'Each row is one scout. Click any cell to change it. <b>S</b> and <b>I</b> are millimetres '
+      + 'superior and inferior to the landmark, so S60 to I280 starts 6 cm above the sternal notch '
+      + 'and ends 28 cm below it. Plane 0 is the frontal view and 90 the lateral. The locations are '
+      + 'red until the scout is confirmed.',
+    before: ccExam(0),
+  },
+  {
+    sel: '.cc-desk [data-a="close"]',
+    title: 'The landmark is set in the room',
+    text: 'The desk says the landmark is not set, and Start Scan stays dark until it is. '
+      + 'That is done at the gantry, with the patient. Go to the scan room.',
+    before: ccExam(0),
+    goal: { label: 'Press Scan room', done: () => !!CC() && !CC().state.open },
+  },
+  {
+    sel: '#ctIsocentre',
+    title: 'Zero at the sternal notch',
+    text: 'The couch has been driven in for you, with the light on the sternal notch (<b>SN</b>, the '
+      + 'reference this protocol asks for). Zero the table here. Every location on the console is '
+      + 'counted from this point, so a wrong landmark shifts the whole scan.',
+    before: async () => { await ccExam(0)(); if (!S().ct.isocentred) CC()?.app.bringTo(45); CC()?.app.close(); },
+    goal: { label: 'Set the landmark', done: () => !!S().ct.isocentred },
+  },
+  {
+    sel: '#ctConsoleOpen',
+    title: 'Back to the console',
+    text: 'The button takes you back. The exam is where you left it.',
+    before: () => CC()?.app.close(),
+    goal: { label: 'Open the console', done: () => !!CC()?.state.open },
+  },
+  {
+    sel: '.cc [data-a="confirm"], .cc [data-a="unconfirm"]',
+    title: 'Confirm',
+    text: 'Confirm hands the prescription to the scanner and arms the keys. No x-rays yet. If '
+      + 'anything on the screen changes after this, it has to be confirmed again.',
+    before: ccExam(0),
+    goal: { label: 'Confirm the scouts', done: () => !!ccScouts() && ccScouts().stage !== 'rx' },
+  },
+  {
+    sel: ['.cc-desk .ky', '.cc-desk .msg'],
+    title: 'Start Scan',
+    text: 'Start Scan is flashing. Press it: the table drives to the start by itself, the patient is '
+      + 'told to hold their breath, and both scouts are taken. <b>Stop Scan</b> ends everything at '
+      + 'once. The keys also work as <b>Space</b> and <b>Esc</b>.',
+    needs: 'Go back and confirm the scouts first.',
+    goal: { label: 'Take the scouts', done: () => !!ccScouts()?.scanned },
+  },
+  {
+    sel: '.cc-mon',
+    title: 'The second monitor',
+    text: 'The scouts are on the image monitor, with the scan box over them. Drag the box, or one of '
+      + 'its handles: it covers the lungs from above the apices to below the bases. The numbers on '
+      + 'the console follow. <b>Back to console</b> and <b>Image monitor</b> swap the two screens, and '
+      + '<b>Pop out</b> floats this one so you can see both.',
+    needs: 'The scouts have not been taken yet.',
+    before: async () => { await ccExam(1)(); if (ccScouts()?.scanned) CC().app.mon.show('loc', true); },
+    goal: { label: 'Move an edge of the scan box', arm: () => { const v = ccScan()?.groups[0]; return v && v.start + '/' + v.end; }, done: (a) => { const v = ccScan()?.groups[0]; return !!v && v.start + '/' + v.end !== a; } },
+  },
+  {
+    sel: '.cc .scrn table.t',
+    title: 'The scan prescription',
+    text: 'One row is one group. <b>Thick Speed</b> holds the slice thickness, the table travel per '
+      + 'rotation and the pitch. <b>mA</b> shows the most the tube may use, over the noise index it aims for. '
+      + 'Click a cell to change it, or a heading to change every row. Open Thick Speed and shorten the '
+      + 'rotation time: the exposure time falls with it, and so does the breath-hold.',
+    before: ccExam(1),
+    goal: { label: 'Change the pitch or the rotation time', arm: () => { const v = ccScan()?.groups[0]; return v && v.pitch + '/' + v.rot; }, done: (a) => { const v = ccScan()?.groups[0]; return !!v && v.pitch + '/' + v.rot !== a; } },
+  },
+  {
+    sel: '.cc [data-dose]',
+    title: 'Dose, before the scan',
+    text: 'The dose is worked out again at every change. <b>CTDIvol</b> is the output for this '
+      + 'technique, and <b>DLP</b> is that times the length scanned. <b>(N)</b> means it is under the '
+      + 'notification value set for the protocol. Over it, the console asks before it will confirm.',
+    before: ccExam(1),
+  },
+  {
+    sel: ['.cc [data-tabs]', '.cc [data-slots]'],
+    title: 'Timing, recons and film',
+    text: 'The three tabs change the right half of the table: breathing and delays, reconstruction, '
+      + 'filming. One scan can be reconstructed up to ten ways, <b>R1</b> to <b>R10</b>, for no extra dose. '
+      + 'R2 is already set: the same chest in thinner slices with a sharp lung kernel.',
+    before: ccExam(1),
+    goal: { label: 'Open the recon tab', done: () => CC()?.state.tab === 'recon' },
+  },
+  {
+    sel: '.cc [data-a="accept"], .cc [data-a="confirm"], .cc [data-a="unconfirm"]',
+    title: 'Accept, then Confirm',
+    text: 'One button, two presses. Accept checks the prescription and saves it. Confirm arms the '
+      + 'scanner.',
+    needs: 'The scouts have not been taken yet.',
+    before: ccExam(1),
+    goal: { label: 'Accept and confirm', done: () => ccScan()?.stage === 'confirmed' || !!ccScan()?.scanned },
+  },
+  {
+    sel: ['.cc-desk .ky', '.cc-desk .msg'],
+    title: 'Move to Scan, then Start',
+    text: 'For the scan itself the table waits for you. Watch the patient, the lines and the gantry '
+      + 'while it moves. When it is in place Start Scan lights up.',
+    needs: 'Go back, accept and confirm the scan first.',
+    goal: { label: 'Run the scan', done: () => !!ccScan()?.scanned },
+  },
+  {
+    sel: '.cc-mon',
+    title: 'The images',
+    text: 'The images come in one after another as they are reconstructed. The list on the left has every '
+      + 'recon. Scroll through the slices, and set the window with the sliders or by dragging with the '
+      + 'right button. R2 opens in a lung window.',
+    needs: 'The chest has not been scanned yet.',
+    before: async () => { await ccExam(1)(); if (ccScan()?.scanned) CC().app.mon.show('img', true); },
+  },
+  {
+    sel: '.cc [data-a="nav:retro"]',
+    title: 'Reconstructing it again',
+    text: 'While the scan data is still on the console, <b>Retro Recon</b> makes new images from it: '
+      + 'thinner, sharper, a smaller field. No more x-rays. <b>Recon Mgmt</b> shows the queue, and is '
+      + 'where scan data is reserved so that it is not overwritten.',
+    before: ccExam(1),
+  },
+  {
+    sel: '.cc [data-a="end"]',
+    title: 'End the exam',
+    text: 'The dose report is saved as series 997. Because this patient came from the list, the '
+      + 'console asks how it went: <b>COMP</b> completed, <b>DISC</b> discontinued, <b>DEFER</b> not done today.',
+    before: ccExam(0),
+    goal: { label: 'End the exam', done: () => !!CC() && !ccx(), leaves: true },
+  },
+];
+export const CONSOLE_END = {
+  title: 'That is a whole CT exam',
+  text: 'The other protocols go the same way. <b>Pulmonary Embolism CTA</b> adds contrast and Smart Prep, '
+    + 'which watches a vessel and starts the scan when the contrast arrives. <b>Daily Prep</b> warms the '
+    + 'tube up at the start of the day, and <b>Protocol Management</b> is where you keep your own protocols.',
+};
 
 // ---------------------------------------------------------------- CONTRAST
 // Runs inside CT mode: an iodinated study is a CT examination with an injector clock.
