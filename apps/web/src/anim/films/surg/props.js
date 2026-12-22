@@ -7,7 +7,7 @@
    Everything a hand would pick up is made along +z (a needle's shaft, a syringe's barrel, a
    sponge stick) so place(obj, at, dir, up) can point it anywhere. */
 import * as THREE from 'three';
-import { std, mesh } from '../../kit/stage.js';
+import { std, mesh, fineCanvas } from '../../kit/stage.js';
 
 const D = Math.PI / 180;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -39,9 +39,9 @@ export function place(obj, at, dir, up = [0, 1, 0]) {
 
 // a canvas texture painted once
 export function canvasTex(w, h, paint) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  paint(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const { cv, g } = fineCanvas(w, h);
+  paint(g, w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   t.userData = { cv };
   return t;
 }
@@ -325,8 +325,8 @@ export function makeGenerator(floorY = -90) {
   const box = new THREE.Group(); box.position.y = 73; g.add(box);
   box.add(mesh(new THREE.BoxGeometry(38, 16, 30), shell, 0, 8, 0));
   box.add(mesh(new THREE.BoxGeometry(38.4, 1.2, 30.4), std(0x2f6fd6, 0.5), 0, 1, 0));
-  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 160;
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const { cv, g: c } = fineCanvas(320, 160, 4);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const scr = mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), -6, 9.5, 15.15);   // in front of its bezel (14.7..15.1)
   box.add(mesh(new THREE.BoxGeometry(21.4, 11.4, 0.4), dark, -6, 9.5, 14.9));
   box.add(scr);
@@ -335,7 +335,6 @@ export function makeGenerator(floorY = -90) {
   const knob = mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.4, 20), dark, 10.75, 4.2, 15.3); knob.rotation.x = Math.PI / 2; box.add(knob);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   function screen({ mode = '', temp = 37, ohms = 0, volts = 0, hz = 0, time = 0, on = false } = {}) {
-    const c = cv.getContext('2d');
     c.fillStyle = '#071018'; c.fillRect(0, 0, 320, 160);
     c.fillStyle = on ? '#ffb347' : '#7fd3ff'; c.font = 'bold 20px monospace'; c.fillText(mode, 12, 28);
     c.fillStyle = '#e8f4ff'; c.font = 'bold 44px monospace'; c.fillText(`${Math.round(temp)}°C`, 12, 82);

@@ -209,7 +209,7 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'Pitch', dur: 13, view: 'pixel', scale: '10 cm',
+      title: 'Pitch', minW: 260, dur: 13, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
         const P = [0.5, 1, 1.5], W = px.W, sx = 4.2, w = 4, R = 16;

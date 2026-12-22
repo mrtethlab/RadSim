@@ -186,11 +186,12 @@ export async function build(api) {
     }
     // the layers, in the order the needle meets them
     const ly = y + h + 5;
+    px.rect(x - 1, ly - 3, w + 2, LAYERS.length * 7 + 4, 'ink', 0.72 * a);
     LAYERS.forEach(([word, col], k) => {
       const yy = ly + k * 7, cur = k === i;
       px.rect(x + 2, yy, 4, 5, col, a);
-      px.text(word, x + 9, yy, cur ? 'white' : 'mid', a);
-      if (cur) px.text('>', x - 4, yy, 'yellow', a);
+      px.text(word, x + 9, yy, cur ? 'white' : 'grey', a);
+      if (cur) px.text('>', x - 5, yy, 'yellow', a);
     });
     api.keepOut([x - 6, ly - 2, w + 8, LAYERS.length * 7 + 3]);
   };

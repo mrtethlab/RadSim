@@ -44,10 +44,10 @@ export function types(api, S) {
       // inversion recovery, and the brain at that TI (worked live): CSF goes black at its null point
       const W = px.W, Hh = px.H, wide = W > Hh * 1.1, ti = Math.min(2980, Math.max(0, t - 1) / 6 * 2980);
       const sz = wide ? Math.min(Hh - 76, W * 0.4) : Math.min(W - 24, Hh * 0.42), ib = wide ? [W - sz - W * 0.07, 12, sz, sz] : [(W - sz) / 2, 10, sz, sz];
-      const pb = wide ? [W * 0.08, 30, W - sz - W * 0.07 - W * 0.08 - 40, 70] : [26, ib[1] + sz + 18, W - 70, 46];
+      const pb = wide ? [W * 0.08, 30, W - sz - W * 0.07 - W * 0.08 - 58, 70] : [26, ib[1] + sz + 18, W - 70, 46];
       backdrop(px, [ib]);
       H.image('flair-live', S.liveImage(9000, 90, ti), ib);
-      const cs = [['CSF', 'csf', 'cyan'], ['GREY', 'gm', 'lav'], ['WHITE', 'wm', 'pink']];
+      const cs = [['CSF', 'csf', 'cyan'], ['GREY (BRAIN)', 'gm', 'lav'], ['WHITE (BRAIN)', 'wm', 'pink']];
       plot(px, pb, cs.map(([lab, n, c]) => ({ f: (x) => 1 - 2 * Math.exp(-x / flairT(n)), c, label: lab })), { xmax: 4000, lo: -1, hi: 1, cursor: ti, zero: true });
       px.text(`TI ${Math.round(ti)}`, pb[0] + pb[2] / 2, pb[1] + pb[3] + 4, 'white', 1, 1, 'center');
       px.text('Mz', pb[0] - 12, pb[1], 'grey');
@@ -167,7 +167,7 @@ export function types(api, S) {
     // each phase comes up with its caption: before, arterial, portal, delayed
     const AT = [1, 4.2, 10.6, 14], show = Math.max(0, AT.filter((s) => t >= s).length - 1);
     const L = LIV.map(([name, lab], i) => ({ g: 'liver', name, lab, c: i === show ? 'yellow' : 'grey', a: span(t, AT[i], AT[i] + 0.8) }));
-    const { bx, to } = panels(L, { cols: wide ? 4 : 2, below: wide ? 74 : 92 });
+    const { bx, to } = panels(L, { cols: wide ? 4 : 2, top: wide ? 36 : 14, below: wide ? 60 : 92 });
     const f = found('liver', 'sick.t2', 'normal.t2').slice().sort((a, b) => b[1] - a[1]);
     // the curves: how bright each is over the minutes after the injection
     const pb = [Math.max(24, W / 2 - 80), bx[bx.length - 1][1] + bx[0][3] + 10, Math.min(160, W - 60), 26];
@@ -249,7 +249,7 @@ export function types(api, S) {
     {
       title: 'T1 and T2', dur: 12, ...PIX, scale: '10 cm', frame: t1t2,
       caption: [
-        { from: 0.5, to: 5, text: '<b>T1-weighted</b>: fat bright, fluid dark, the brain\'s grey and white crisp. The anatomy, and the scan gadolinium shows on.' },
+        { from: 0.5, to: 5, text: '<b>T1-weighted</b>: fat bright, fluid dark, the brain\'s grey and white matter crisp. The anatomy, and the scan gadolinium shows on.' },
         { from: 5, to: 12, text: '<b>T2-weighted</b>: fluid bright. Swelling, cysts, inflammation: most disease holds extra water and shows here.' },
       ],
     },

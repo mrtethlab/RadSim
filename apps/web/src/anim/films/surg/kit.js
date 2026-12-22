@@ -290,7 +290,7 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
   // ---- props laid out: the pack and tray on the back table; the bottle, vials and the needle's
   // peel pack on the side cart; the sharps container on the side cart's far end; the generator
   // (rfa) at the head end; the wrap for re-packing on the back table's far end
-  const pack = makePack({ w: 40, h: 7, d: 30 }); room.backT.g.add(pack.g); pack.g.position.set(0, 0, 8);
+  const pack = makePack({ w: 40, h: 7, d: 30 }); room.backT.g.add(pack.g); pack.g.position.set(0, 0.25, 8);
   const tray = makeTray(); pack.contents.add(tray.g); tray.g.position.set(0, 0.1, 0);
   const bottle = makeBottle(); room.side.add(bottle.g);
   const bottleStand = [8, 0, 8];
@@ -302,7 +302,7 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
   const halves = [0, 1].map((i) => { const h = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.15, 14), MAT.clear(0xf2f7fb, 0.45)); peel.add(h); return h; });
   const sharps = makeSharps(); room.side.add(sharps.g); sharps.g.position.set(0, 0, -6); sharps.g.rotation.y = -Math.PI / 2;
   sharps.g.position.set(0, 0, 14);
-  const wrap = makePack({ w: 30, h: 5, d: 22, color: 0x4a8a5a }); room.backT.g.add(wrap.g); wrap.g.position.set(0, 0, -26);
+  const wrap = makePack({ w: 30, h: 5, d: 22, color: 0x4a8a5a }); room.backT.g.add(wrap.g); wrap.g.position.set(0, 0.25, -26);
   // what goes back for sterilization in the wrap: a clamp, a bowl (and the films' own: K.props.wrap.contents)
   {
     const st = MAT.steel();

@@ -1,0 +1,133 @@
+// The animations' shared 2D layer: where captions go and how long they stay, sprites and tissue maps
+// drawn finer than their data, round fields cut round, and the baked pictures the films name.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { boxOf, overlap, apart, alike, homeOf, findSpot, filled, runCaptions, clearCaptions } from '../src/anim/captions.js';
+import { smoothPixels, INK } from '../src/anim/pixel.js';
+import { roundOf, layout } from '../src/anim/kit/picture.js';
+import { tissueAt, tissueSmooth } from '../src/anim/films/surg/geom.js';
+
+const W = 1280, H = 600, sizes = [{ w: 420, h: 66 }, { w: 330, h: 88 }, { w: 260, h: 110 }];
+const spot = (o) => { const s = findSpot({ W, H, sizes, ...o }); return { ...s, box: boxOf(s.x, s.y, sizes[s.i].w, sizes[s.i].h) }; };
+
+test('a caption goes just under its picture, touching neither it nor the one beside it', () => {
+  const A = boxOf(200, 60, 400, 400), B = boxOf(660, 60, 400, 400);
+  for (const home of [A, B]) {
+    const s = spot({ home, avoid: [{ ...A, w: 1 }, { ...B, w: 1 }] });
+    assert.equal(overlap(s.box, A) + overlap(s.box, B), 0);
+    assert.ok(s.box.t >= home.b && s.box.t - home.b <= 24, `under it: ${s.box.t} from ${home.b}`);
+    assert.ok(Math.abs((s.box.l + s.box.r) / 2 - (home.l + home.r) / 2) < 40, 'and in line with it');
+  }
+});
+
+test('with no room under it a caption goes beside, still close and clear of the captions already up', () => {
+  const A = boxOf(440, 20, 400, 570), taken = [boxOf(850, 20, 330, 88)];
+  const s = spot({ home: A, avoid: [{ ...A, w: 1 }], taken });
+  assert.equal(overlap(s.box, A), 0); assert.equal(overlap(s.box, taken[0]), 0);
+  assert.ok(apart(s.box, A) <= 30, `${apart(s.box, A)} px away`);
+});
+
+test('what is pointed at belongs to the picture round it; a box of its own is its own subject', () => {
+  const A = boxOf(100, 100, 300, 300), B = boxOf(500, 100, 300, 300);
+  assert.equal(homeOf(boxOf(560, 200, 40, 40), [A, B], W, H), B);
+  assert.equal(homeOf(boxOf(900, 200, 40, 40), [A, B], W, H), null);
+  assert.ok(alike(A, A) === 1 && alike(A, B) === 0);
+  // small drawing is weighed: two filled cells of a 4 x 4 grid of 10 px cells
+  const f = filled(Uint8Array.from([0, 1, 1, 0, ...Array(12).fill(0)]), 4, 4, 10, 10);
+  assert.equal(f(boxOf(0, 0, 40, 40)), 200); assert.equal(f(boxOf(0, 10, 40, 30)), 0);
+});
+
+// a stage without a browser: a caption's box from its longest line and its width
+function stage() {
+  const els = [];
+  globalThis.document = { createElement: () => {
+    const c = new Set(), e = { style: {}, innerHTML: '', classList: { add: (k) => c.add(k), remove: (k) => c.delete(k), contains: (k) => c.has(k) }, up: true,
+      remove() { e.up = false; }, get offsetWidth() { return Math.min(parseFloat(e.style.maxWidth) || 420, 28 + e.innerHTML.length * 7); }, get offsetHeight() { return 22 + 22 * Math.ceil(e.innerHTML.length * 7 / (e.offsetWidth - 27)); } };
+    els.push(e); return e;
+  } };
+  const px = { W: 320, H: 150, shown: [], said: [], inkW: Math.ceil(320 / INK), ink: new Uint8Array(Math.ceil(320 / INK) * Math.ceil(150 / INK)), line() {}, circle() {} };
+  const p = { dom: { stage: { clientWidth: 1280, clientHeight: 600, append() {} } }, px, keep: [], marks: [], caps: new Map() };
+  return { p, els, up: () => els.filter((e) => e.up && e.classList.contains('show')) };
+}
+const box = (e) => boxOf(parseFloat(e.style.left), parseFloat(e.style.top), e.offsetWidth, e.offsetHeight);
+
+test('the first picture\'s words stay under it while the second\'s come up under its own; the step\'s end clears both', () => {
+  const { p, up } = stage(), one = [40, 12, 100, 100], two = [180, 12, 100, 100], px4 = (b) => boxOf(...b.map((v) => v * 4));
+  const st = { view: 'pixel', dur: 12, caption: [{ from: 0.5, to: 5, text: 'T1: fat bright, fluid dark' }, { from: 5, to: 12, text: 'T2: fluid bright, and most disease' }] };
+  const run = (a, b) => { for (let t = a; t < b; t += 0.05) { p.keep = t < 5 ? [one] : [one, two]; runCaptions(p, st, t); } };
+  run(0, 5); assert.equal(up().length, 1);
+  const was = box(up()[0]);
+  run(5, 11.9);
+  assert.equal(up().length, 2, 'both are up');
+  const [a, b] = up().map(box);
+  assert.ok(apart(a, was) < 1 && a.t >= px4(one).b && a.t - px4(one).b < 30, 'the first where it was, under the first picture');
+  assert.ok(b.t >= px4(two).b && b.t - px4(two).b < 30 && Math.abs((b.l + b.r) / 2 - (px4(two).l + px4(two).r) / 2) < 60, 'the second under the second');
+  assert.equal(overlap(a, b), 0);
+  assert.ok(up()[0].classList.contains('past') && !up()[1].classList.contains('past'));
+  clearCaptions(p); assert.equal(up().length, 0);
+});
+
+test('words go when the picture they are about goes, and when they are told to', () => {
+  for (const [keepB, keep, want] of [[true, true, 2], [false, true, 1], [true, false, 1]]) {
+    const { p, up } = stage(), one = [40, 12, 100, 100], two = [180, 12, 100, 100];
+    const st = { view: 'pixel', dur: 9, caption: [{ from: 0, to: 4, text: 'about the first', keep }, { from: 4, to: 9, text: 'about the second' }] };
+    for (let t = 0; t < 8; t += 0.05) { p.keep = t < 4 ? [one] : keepB ? [one, two] : [two]; runCaptions(p, st, t); }
+    assert.equal([...p.caps.values()].length, want, `picture ${keepB ? 'stays' : 'goes'}, keep ${keep}`); assert.ok(up().length <= want);
+  }
+});
+
+test('sprites are smoothed: a stair becomes a slope, a solid block keeps its shape', () => {
+  const n = 6, v = Array.from({ length: n * n }, (_, i) => (i % n >= Math.floor(i / n) ? 'r' : null)), o = smoothPixels(v, n, n), N = n * 4;
+  assert.equal(o.length, N * N);
+  // along the edge no step is as tall as an old pixel (4 rows)
+  const edge = Array.from({ length: N }, (_, y) => { let x = 0; while (x < N && !o[y * N + x]) x++; return x; });
+  const jumps = edge.slice(1, N - 4).map((e, y) => Math.abs(e - edge[y]));
+  assert.ok(Math.max(...jumps) < 4, `${jumps}`);
+  const b = smoothPixels(Array(16).fill('b'), 4, 4), hole = b.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
+  assert.ok(hole.length <= 12 && hole.every((i) => [i % 16, Math.floor(i / 16)].every((q) => q < 3 || q > 12)), 'only its four corners are rounded');
+});
+
+test('a section\'s tissue edges run between the voxels, and agree with them at their centres', () => {
+  const dims = [8, 8, 3], data = new Uint8Array(192); for (let k = 0; k < 3; k++) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) data[i + 8 * (j + 8 * k)] = i > j ? 2 : 1;
+  const C = { dims, data, voxel: 0.15, origin: [0, 0, 0] };
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) assert.equal(tissueSmooth(C, i * 0.15, j * 0.15, 0.15), tissueAt(C, [i * 0.15, j * 0.15, 0.15]), `${i},${j}`);
+  assert.equal(tissueSmooth(C, -1, 0, 0), -1); assert.equal(tissueAt(C, [-1, 0, 0]), -1);
+  // the diagonal edge: never more than a quarter of a voxel's step at a time, sampled finely
+  const at = (f, y) => { let x = 0; while (x < 1.05 && f(x, y) === 1) x += 0.005; return x; };
+  const step = (f) => { let m = 0, last = null; for (let y = 0.2; y < 0.8; y += 0.005) { const x = at(f, y); if (last != null) m = Math.max(m, Math.abs(x - last)); last = x; } return m; };
+  const rough = step((x, y) => tissueAt(C, [x, y, 0.15])), fine = step((x, y) => tissueSmooth(C, x, y, 0.15));
+  assert.ok(rough > 0.14 && fine < rough / 2, `steps of ${rough.toFixed(3)} and ${fine.toFixed(3)} cm`);
+});
+
+test('a round fluoroscopy field is known for one, a square or a shuttered one is not', () => {
+  const n = 64, f = (on) => Float32Array.from({ length: n * n }, (_, i) => (on((i % n + 0.5) / n * 2 - 1, (Math.floor(i / n) + 0.5) / n * 2 - 1) ? 0.5 : -1));
+  assert.ok(Math.abs(roundOf(f((u, v) => u * u + v * v <= 1), n) - 32) <= 1);
+  assert.ok(Math.abs(roundOf(f((u, v) => u * u + v * v <= 0.64), n) - 25.6) <= 1.5);
+  assert.equal(roundOf(f(() => true), n), 0);
+  assert.equal(roundOf(f((u, v) => Math.abs(u) < 0.7 && Math.abs(v) < 0.7), n), 0);
+  assert.equal(roundOf(f((u, v) => u * u + v * v <= 1 && Math.abs(v) < 0.5), n), 0);
+});
+
+test('stacked pictures leave room for each one\'s label', () => {
+  for (const [w, h] of [[134, 200], [100, 220], [422, 200]]) {
+    const b = layout({ W: w, H: h }, 4, {});
+    for (const p of b) for (const q of b) if (q[1] > p[1]) assert.ok(q[1] - 7 >= p[1] + p[3] + 3, `${w} x ${h}`);
+    for (const p of b) assert.ok(p[0] >= 0 && p[0] + p[2] <= w && p[1] + p[3] <= h);
+  }
+});
+
+const SHEETS = [['ct/exams.js', 'ctexams'], ['dxa/exams.js', 'dxaexams'], ['fluoro/c6exams.js', 'fluoroexams'], ['mammo/signs.js', 'mammosigns'], ['us/ch6.js', 'usexams'], ['xray/exams.js', 'xray'], ['surg/around.js', 'mri', 'ctexams', 'xray']];
+
+test('every baked picture a film names is in its sheet', () => {
+  const root = new URL('../src/anim/films/', import.meta.url), man = (n) => JSON.parse(readFileSync(new URL(`../public/anim/${n}.json`, import.meta.url), 'utf8'));
+  let n = 0;
+  for (const [f, ...sheets] of SHEETS) {
+    const M = sheets.map(man);
+    for (const m of M) for (const g of Object.values(m)) if (g.file) assert.ok(existsSync(new URL(`../public/anim/${g.file}`, import.meta.url)), g.file);
+    for (const [, g, name] of readFileSync(new URL(f, root), 'utf8').matchAll(/\bT\('(\w+)', '([\w.]+)'\)/g)) {
+      const S = M.find((m) => m[g]); assert.ok(S, `${f}: ${g}`); assert.ok(name in S[g].tiles, `${f}: ${g} / ${name}`); n++;
+    }
+  }
+  assert.ok(n > 60, `${n} named`);
+});

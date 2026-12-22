@@ -1,9 +1,8 @@
-/* THE 8-BIT LAYER. Small things — atoms, electrons, photons, light, a detector's pixels, the numbers
-   a pixel becomes — are drawn here, on a low-resolution canvas the browser scales up with no
-   smoothing, over the 3D view (or alone, for the scenes that are all small things). Coordinates are
-   in its own pixels: H rows always, W columns to fill the frame's width.
-   A clinical picture is the exception (a radiograph, a slice, a sonogram): picture() draws it at the
-   screen's own resolution on a canvas under this one, with the marks and arrows still on top. */
+/* THE FILMS' 2D LAYER. Small things (atoms, electrons, photons, light, a detector's pixels, the numbers
+   a pixel becomes), words, plots, marks and pictures are drawn here, over the 3D view or alone for the
+   scenes that are all small things. Coordinates are its own units: 200 rows (more on a narrow screen
+   for a step that asks: minW), W columns to fill the frame's width. The canvas under them has k
+   pixels to a unit, at least the screen's own, so lines, letters and sprites are sharp. */
 
 // one palette for every film (a warm NES/PICO-8 cast), by name
 export const PAL = {
@@ -33,180 +32,167 @@ export function sprite(rows, map) {
   return s;
 }
 
-// a 3x5 pixel font: digits, a few letters and signs (for numbers on screen, never for prose)
-const FONT = {
-  0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001',
-  5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111',
-  '.': '000000000000010', '-': '000000111000000', '+': '000010111010000', ':': '000010000010000',
-  '%': '101001010100101', '/': '001001010100100', ' ': '000000000000000', 'x': '000101010101000',
-  'k': '100101110101101', 'V': '101101101101010', 'm': '000110111101101', 'A': '010101111101101',
-  'K': '101101110101101', 'L': '100100100100111', 'e': '000111111100111', 'c': '000111100100111',
-  'n': '000110101101101', 'u': '000101101101111', 'H': '101101111101101', 'z': '000111011110111',
-  's': '000011010001110', 'B': '110101110101110', 'W': '101101101111101', 'C': '111100100100111',
-  'T': '111010010010010', 'D': '110101101101110', 'E': '111100111100111', 'P': '111101111100100',
-  'R': '110101110101101', 'S': '011100010001110', 'I': '111010010010111', 'M': '101111111101101',
-  'N': '110101101101101', 'O': '111101101101111', 'F': '111100110100100', 'G': '011100101101011',
-  'Y': '101101010010010', 'U': '101101101101111', 'X': '101101010101101', 'Q': '111101101110011',
-  'Z': '111001010100111', 'J': '001001001101111', 'a': '000011101101011', 'b': '100110101101110',
-  'd': '001011101101011', 'f': '011100110100100', 'g': '011101011001110', 'h': '100110101101101',
-  'i': '010000010010010', 'l': '010010010010001', 'o': '000111101101111', 'p': '000110101110100',
-  'r': '000110100100100', 't': '010111010010001', 'v': '000101101101010', 'w': '000101101111101',
-  'y': '000101011001110', 'µ': '000101101111100', '=': '000111000111000', '>': '100010001010100',
-  '<': '001010100010001', '(': '010100100100010', ')': '010001001001010', '°': '010101010000000',
-  '#': '101111101111101', '^': '010101000000000', ',': '000000000010100', "'": '010010000000000',
-  '*': '101010111010101', '?': '111001010000010', '[': '110100100100110', ']': '011001001001011',
+/* A sprite's picture at four times its pixels: Scale2x twice (a corner is filled where its two
+   neighbours agree), so its slopes and curves come out smooth. Kept by its tint. */
+const twice = (v, w, h) => {
+  const o = new Array(w * h * 4), at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? null : v[y * w + x]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = at(x, y), a = at(x, y - 1), b = at(x + 1, y), c = at(x - 1, y), d = at(x, y + 1), k = (2 * y) * 2 * w + 2 * x;
+    o[k] = c === a && c !== d && a !== b ? a : p; o[k + 1] = a === b && a !== c && b !== d ? b : p;
+    o[k + 2 * w] = d === c && d !== b && c !== a ? c : p; o[k + 2 * w + 1] = b === d && b !== a && d !== c ? d : p;
+  }
+  return o;
 };
+export function smoothPixels(v, w, h) { return twice(twice(v, w, h), 2 * w, 2 * h); }
+function spriteCanvas(s, tint) {
+  const m = s.cvs || (s.cvs = new Map()), key = tint || '';
+  if (!m.has(key)) {
+    const v = new Array(s.w * s.h).fill(null); for (let i = 0; i < s.px.length; i += 3) v[s.px[i + 1] * s.w + s.px[i]] = tint || s.px[i + 2];
+    const o = smoothPixels(v, s.w, s.h), W = s.w * 4, cv = document.createElement('canvas'); cv.width = W; cv.height = s.h * 4;
+    const g = cv.getContext('2d'); o.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % W, Math.floor(i / W), 1, 1); } });
+    m.set(key, cv);
+  }
+  return m.get(key);
+}
+// a soft disc of one colour, for glows
+const glows = new Map();
+function glowCanvas(c) {
+  if (!glows.has(c)) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, 'rgba(0,0,0,.95)'); r.addColorStop(0.3, 'rgba(0,0,0,.55)'); r.addColorStop(0.65, 'rgba(0,0,0,.14)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64); g.globalCompositeOperation = 'source-in'; g.fillStyle = c; g.fillRect(0, 0, 64, 64);
+    glows.set(c, cv);
+  }
+  return glows.get(c);
+}
+// is a colour dark (its text then takes no dark edge)?
+const darks = new Map();
+const isDark = (c) => { if (!darks.has(c)) { const m = /^#(..)(..)(..)$/.exec(c); darks.set(c, !!m && parseInt(m[1], 16) * 0.3 + parseInt(m[2], 16) * 0.59 + parseInt(m[3], 16) * 0.11 < 70); } return darks.get(c); };
+const FACE = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+// the layer's face, before a film draws with it (a canvas does not wait for a font)
+export const loadFace = () => Promise.all([document.fonts?.load(`600 24px ${FACE}`)]).catch(() => {});
 
+export const INK = 6;
 export class PixelLayer {
-  constructor(canvas, rows = 200, under = null) {
-    this.under = under; this.ug = under?.getContext('2d') || null; this.dirty = false;
+  constructor(canvas, rows = 200) {
     this.cv = canvas;
     this.g = canvas.getContext('2d');
     this.H = this.rows = rows; this.minW = 0;
-    this.W = rows;
+    this.W = rows; this.k = 1;
     this.alpha = 1;
+    this.ink = new Uint8Array(1); this.inkW = 1;                // which cells (INK units a side) this frame has drawn small things in
+    this.said = []; this.shown = [];                         // the boxes of this frame's words, and of its pictures: a caption keeps off them
   }
-  // `rows` tall, or taller where that would leave it narrower than minW (finer pixels, all of the picture)
+  // `rows` tall, or taller where that would leave it narrower than minW (finer detail, all of the picture)
   resize(cssW, cssH, minW = 0) {
     this.minW = minW; this.H = Math.max(this.rows, Math.ceil(minW * cssH / Math.max(1, cssW)));
     this.W = Math.max(1, Math.round(this.H * cssW / Math.max(1, cssH)));
-    this.cv.width = this.W; this.cv.height = this.H;
-    this.g.imageSmoothingEnabled = false;
-    if (this.under) {
-      const k = Math.min(2, globalThis.devicePixelRatio || 1);
-      this.under.width = Math.max(1, Math.round(cssW * k)); this.under.height = Math.max(1, Math.round(cssH * k));
-      this.k = this.under.height / this.H;
-    }
+    // k: a whole number of canvas pixels to a unit (so areas drawn a unit at a time have no seams), at or over the screen's own
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    this.k = Math.max(2, Math.min(12, Math.ceil(cssH * dpr * (dpr > 1.4 ? 1 : 1.6) / this.H)));
+    this.cv.width = this.W * this.k; this.cv.height = this.H * this.k;
+    this.g.setTransform(this.k, 0, 0, this.k, 0, 0);
+    this.inkW = Math.ceil(this.W / INK); this.ink = new Uint8Array(this.inkW * Math.ceil(this.H / INK));
   }
-  clear() {
-    this.g.clearRect(0, 0, this.W, this.H);
-    if (this.dirty) { this.ug.clearRect(0, 0, this.under.width, this.under.height); this.dirty = false; }
-  }
-  /* A picture at the screen's resolution: src (a canvas or image) into the box (x, y, w, h) of 8-bit
-     pixels; crop [sx, sy, sw, sh] of it; smooth: false keeps its pixels square (where the pixels are
-     the point); clip: a box to show it through; rot (radians) and flipH turn it about its middle.
-     What this layer already shows in the box moves down under the picture first, so the order things
-     are drawn in still decides what covers what. */
+  spot(x, y) { const i = Math.floor(x / INK), j = Math.floor(y / INK); if (i >= 0 && j >= 0 && i < this.inkW) this.ink[j * this.inkW + i] = 1; }
+  spots(x, y, w, h) { if (w * h > this.W * this.H * 0.2) return; for (let b = Math.max(0, y); b < Math.min(this.H, y + h + INK - 1); b += INK) for (let a = Math.max(0, x); a < Math.min(this.W, x + w + INK - 1); a += INK) this.spot(Math.min(a, x + w), Math.min(b, y + h)); }
+  clear() { this.g.clearRect(0, 0, this.W, this.H); this.said.length = this.shown.length = 0; this.ink.fill(0); }
+  /* A picture: src (a canvas or image) into the box (x, y, w, h); crop [sx, sy, sw, sh] of it;
+     smooth: false keeps its pixels square (where the pixels are the point); clip: a box to show it
+     through; rot (radians) and flipH turn it about its middle. */
   picture(src, x, y, w, h, { crop = null, a = 1, smooth = true, clip = null, rot = 0, flipH = false } = {}) {
     if (!(w > 0 && h > 0) || a <= 0) return;
     const [sx, sy, sw, sh] = crop || [0, 0, src.width, src.height], g = this.g;
     if (!(sw > 0 && sh > 0)) return;
-    const put = (c) => {
-      c.globalAlpha = a * this.alpha; c.imageSmoothingEnabled = smooth && c !== g; c.imageSmoothingQuality = 'high';
-      c.translate(x + w / 2, y + h / 2); if (rot) c.rotate(rot); if (flipH) c.scale(-1, 1);
-      c.drawImage(src, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
-    };
-    if (!this.ug) { g.save(); if (clip) { g.beginPath(); g.rect(...clip); g.clip(); } put(g); g.restore(); return; }
-    // the box it can touch, in whole 8-bit pixels (turned: its bounding box), within the clip and the frame
-    const cs = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot)), bw = w * cs + h * sn, bh = w * sn + h * cs, cl = clip || [0, 0, this.W, this.H];
-    const x0 = Math.max(0, Math.floor(Math.max(cl[0], x + w / 2 - bw / 2))), y0 = Math.max(0, Math.floor(Math.max(cl[1], y + h / 2 - bh / 2)));
-    const x1 = Math.min(this.W, Math.ceil(Math.min(cl[0] + cl[2], x + w / 2 + bw / 2))), y1 = Math.min(this.H, Math.ceil(Math.min(cl[1] + cl[3], y + h / 2 + bh / 2)));
-    if (x1 <= x0 || y1 <= y0) return;
-    const u = this.ug, kx = this.under.width / this.W, ky = this.under.height / this.H;
-    this.dirty = true;
-    u.save(); u.setTransform(kx, 0, 0, ky, 0, 0);
-    u.imageSmoothingEnabled = false; u.drawImage(this.cv, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
-    g.clearRect(x0, y0, x1 - x0, y1 - y0);
-    u.beginPath(); u.rect(...cl); u.clip();
-    put(u); u.restore();
+    g.save(); if (clip) { g.beginPath(); g.rect(...clip); g.clip(); }
+    g.globalAlpha = a * this.alpha; g.imageSmoothingEnabled = smooth; g.imageSmoothingQuality = 'high';
+    g.translate(x + w / 2, y + h / 2); if (rot) g.rotate(rot); if (flipH) g.scale(-1, 1);
+    g.drawImage(src, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+    g.restore();
+    if (a * this.alpha > 0.15 && w * h < this.W * this.H * 0.5) this.shown.push(clip || [x, y, w, h]);
   }
   fillAll(color) { this.g.fillStyle = PAL[color] || color; this.g.fillRect(0, 0, this.W, this.H); }
   col(c) { return PAL[c] || c; }
+  // to the nearest canvas pixel: edges are sharp, and boxes that touch have no seam between them
+  snap(v) { return Math.round(v * this.k) / this.k; }
   px(x, y, c, a = 1) {
-    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
-    g.fillRect(Math.round(x), Math.round(y), 1, 1); g.globalAlpha = 1;
+    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c); if (a > 0.2) this.spot(x, y);
+    g.fillRect(this.snap(x), this.snap(y), 1, 1); g.globalAlpha = 1;
   }
   rect(x, y, w, h, c, a = 1) {
-    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
-    g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); g.globalAlpha = 1;
+    const g = this.g, x0 = this.snap(x), y0 = this.snap(y); g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c); if (a > 0.2 && c !== 'ink' && c !== 'black') this.spots(x, y, w, h);
+    g.fillRect(x0, y0, this.snap(x + w) - x0, this.snap(y + h) - y0); g.globalAlpha = 1;
   }
   frame(x, y, w, h, c, a = 1) {
-    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-    this.rect(x, y, w, 1, c, a); this.rect(x, y + h - 1, w, 1, c, a);
-    this.rect(x, y, 1, h, c, a); this.rect(x + w - 1, y, 1, h, c, a);
+    const g = this.g, l = this.snap(0.6), x0 = this.snap(x), y0 = this.snap(y), x1 = this.snap(x + w), y1 = this.snap(y + h);
+    g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
+    g.fillRect(x0, y0, x1 - x0, l); g.fillRect(x0, y1 - l, x1 - x0, l); g.fillRect(x0, y0 + l, l, y1 - y0 - 2 * l); g.fillRect(x1 - l, y0 + l, l, y1 - y0 - 2 * l);
+    g.globalAlpha = 1;
   }
-  // a Bresenham line, optionally dashed (on/off pixel counts)
-  line(x0, y0, x1, y1, c, a = 1, dash = 0) {
-    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
-    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy, n = 0;
-    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
-    for (let guard = 0; guard < 4000; guard++) {
-      if (!dash || (n++ % (dash * 2)) < dash) g.fillRect(x0, y0, 1, 1);
-      if (x0 === x1 && y0 === y1) break;
-      const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; x0 += sx; }
-      if (e2 <= dx) { err += dx; y0 += sy; }
-    }
+  // a line, optionally dashed (on/off lengths), w thick
+  line(x0, y0, x1, y1, c, a = 1, dash = 0, w = 0.85) {
+    const g = this.g, len = Math.hypot(x1 - x0, y1 - y0); g.globalAlpha = a * this.alpha;
+    if (a > 0.2) for (let q = 0, n = Math.ceil(len / (INK * 0.7)); q <= n; q++) this.spot(x0 + (x1 - x0) * q / (n || 1), y0 + (y1 - y0) * q / (n || 1));
+    if (len < 0.3) { g.fillStyle = this.col(c); g.fillRect(x0, y0, 1, 1); g.globalAlpha = 1; return; }
+    g.strokeStyle = this.col(c); g.lineWidth = w; g.lineCap = dash ? 'butt' : 'round';
+    if (dash) g.setLineDash([dash, dash]);
+    g.beginPath(); g.moveTo(x0 + 0.5, y0 + 0.5); g.lineTo(x1 + 0.5, y1 + 0.5); g.stroke();
+    if (dash) g.setLineDash([]);
     g.globalAlpha = 1;
   }
   circle(cx, cy, r, c, a = 1, fill = false) {
-    cx = Math.round(cx); cy = Math.round(cy); r = Math.max(0, Math.round(r));
-    if (fill) {
-      for (let y = -r; y <= r; y++) {
-        const w = Math.floor(Math.sqrt(r * r - y * y + r * 0.8));
-        this.rect(cx - w, cy + y, 2 * w + 1, 1, c, a);
-      }
-      return;
-    }
-    let x = r, y = 0, err = 1 - r;
-    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
-    while (x >= y) {
-      for (const [px, py] of [[x, y], [y, x], [-y, x], [-x, y], [-x, -y], [-y, -x], [y, -x], [x, -y]]) g.fillRect(cx + px, cy + py, 1, 1);
-      y++;
-      if (err < 0) err += 2 * y + 1; else { x--; err += 2 * (y - x) + 1; }
-    }
+    if (a > 0.2) this.spots(cx - r, cy - r, 2 * r, 2 * r);
+    const g = this.g; g.globalAlpha = a * this.alpha;
+    g.beginPath(); g.arc(cx + 0.5, cy + 0.5, Math.max(0, r) + (fill ? 0.5 : 0), 0, Math.PI * 2);
+    if (fill) { g.fillStyle = this.col(c); g.fill(); } else { g.strokeStyle = this.col(c); g.lineWidth = 0.85; g.stroke(); }
     g.globalAlpha = 1;
   }
   sprite(s, x, y, a = 1, scale = 1, tint = null) {
-    const g = this.g; g.globalAlpha = a * this.alpha;
-    x = Math.round(x - (s.w * scale) / 2); y = Math.round(y - (s.h * scale) / 2);
-    for (let i = 0; i < s.px.length; i += 3) {
-      g.fillStyle = tint || s.px[i + 2];
-      g.fillRect(x + s.px[i] * scale, y + s.px[i + 1] * scale, scale, scale);
-    }
+    const g = this.g, w = s.w * scale, h = s.h * scale; g.globalAlpha = a * this.alpha; if (a > 0.2) this.spots(x - w / 2, y - h / 2, w, h);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(spriteCanvas(s, tint), x - w / 2, y - h / 2, w, h);
     g.globalAlpha = 1;
   }
-  // a wavy photon: a short sine squiggle along a direction, its colour its energy
+  // a wavy photon: a short sine squiggle along a direction, its colour its energy, fading behind its head
   photon(x, y, dx, dy, len, c, a = 1, phase = 0) {
-    const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, g = this.g;
+    const at = (i) => { const w = Math.sin(i * 1.6 + phase) * 1.2; return [x + 0.5 - ux * i - uy * w, y + 0.5 - uy * i + ux * w]; };
+    g.strokeStyle = this.col(c); g.lineWidth = 0.8; g.lineCap = 'round';
     for (let i = 0; i < len; i++) {
-      const w = Math.round(Math.sin(i * 1.6 + phase) * 1.2);
-      this.px(x - ux * i + nx * w, y - uy * i + ny * w, c, a * (1 - i / (len + 1)));
+      g.globalAlpha = a * this.alpha * (1 - i / (len + 1)); g.beginPath(); g.moveTo(...at(i));
+      for (let k = 1; k <= 4; k++) g.lineTo(...at(i + k / 4));
+      g.stroke();
     }
-    this.px(x, y, 'white', a);
+    g.globalAlpha = a * this.alpha; g.fillStyle = PAL.white; g.beginPath(); g.arc(...at(0), 0.75, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
   }
+  /* Words and numbers, capitals 5 units tall (times scale), 4 units allowed to a character; a dark
+     edge keeps them legible over a picture. Gives the width allowed for. */
   text(str, x, y, c = 'white', a = 1, scale = 1, align = 'left') {
     str = String(str);
-    const adv = 4 * scale, w = str.length * adv - scale;
-    if (align === 'center') x -= w / 2; else if (align === 'right') x -= w;
-    x = Math.round(x); y = Math.round(y);
-    const g = this.g; g.globalAlpha = a * this.alpha; g.fillStyle = this.col(c);
-    for (let k = 0; k < str.length; k++) {
-      const f = FONT[str[k]] ?? FONT[str[k].toLowerCase()] ?? FONT[str[k].toUpperCase()];
-      if (!f) continue;
-      for (let i = 0; i < 15; i++) if (f[i] === '1') g.fillRect(x + k * adv + (i % 3) * scale, y + Math.floor(i / 3) * scale, scale, scale);
-    }
-    g.globalAlpha = 1;
+    const w = str.length * 4 * scale - scale; if (a * this.alpha <= 0.01 || !str.trim()) return w;
+    const g = this.g, col = this.col(c), ty = y + 5.1 * scale;
+    g.globalAlpha = a * this.alpha; g.font = `600 ${7.3 * scale}px ${FACE}`; g.textAlign = align; g.textBaseline = 'alphabetic';
+    const wide = w + 1.5 * scale;
+    if (!isDark(col)) { g.strokeStyle = 'rgba(6,9,15,.8)'; g.lineWidth = 1.3 * Math.sqrt(scale); g.lineJoin = 'round'; g.strokeText(str, x, ty, wide); }
+    g.fillStyle = col; g.fillText(str, x, ty, wide); g.globalAlpha = 1;
+    if (a * this.alpha > 0.15) this.said.push([align === 'center' ? x - w / 2 - 1 : align === 'right' ? x - w - 1 : x - 1, y - 1, w + 2, 5 * scale + 2]);
     return w;
   }
   // corner brackets round a box: the film's one way of pointing at something
   brackets(x, y, w, h, c = 'yellow', a = 1, arm = 4) {
-    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    const g = this.g; g.globalAlpha = a * this.alpha; g.strokeStyle = this.col(c); g.lineWidth = 0.9; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
     for (const [bx, by, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
-      this.rect(sx > 0 ? bx : bx - arm + 1, by, arm, 1, c, a);
-      this.rect(bx, sy > 0 ? by : by - arm + 1, 1, arm, c, a);
+      g.moveTo(bx + sx * arm + 0.5, by + 0.5); g.lineTo(bx + 0.5, by + 0.5); g.lineTo(bx + 0.5, by + sy * arm + 0.5);
     }
+    g.stroke(); g.globalAlpha = 1;
   }
-  // a dithered disc of glow (heat, light), its density falling off with radius
+  // a disc of glow (heat, light), falling off with radius; seed makes it shimmer
   glow(cx, cy, r, c, a = 1, seed = 0) {
-    r = Math.max(1, r);
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-      const d = Math.hypot(x, y) / r;
-      if (d > 1) continue;
-      const k = ((x * 7 + y * 13 + seed * 31) & 7) / 8;      // an ordered dither
-      if (k < (1 - d) * (1 - d) * 1.2) this.px(cx + x, cy + y, c, a);
-    }
+    r = Math.max(1, r) * (1 + 0.05 * Math.sin(seed * 2.4));
+    const g = this.g; g.globalAlpha = a * this.alpha; g.imageSmoothingEnabled = true;
+    g.drawImage(glowCanvas(this.col(c)), cx + 0.5 - r * 1.1, cy + 0.5 - r * 1.1, r * 2.2, r * 2.2); g.globalAlpha = 1;
   }
 }
 

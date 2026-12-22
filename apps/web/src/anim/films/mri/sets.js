@@ -14,6 +14,7 @@ export async function buildSets(api, P) {
   scene.add(S.room.group);
   S.magnet = S.room.group.children[0];
   S.room.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  S.strays = [];
   S.state = { ...HOME, on: { ...HOME.on } };
   S.sync = (o = {}) => { Object.assign(S.state, o); S.room.sync(S.state); };
   S.sync();
@@ -30,6 +31,16 @@ export async function buildSets(api, P) {
   S.show = ({ room = true, magnet = true, cut = false, head = false } = {}) => {
     S.room.group.visible = room; S.magnet.visible = room && magnet;
     S.cut.group.visible = cut; S.head.group.visible = head;
+    for (const o of S.strays) o.visible = false;             // a step's own props (the cylinder, the field's line) never outlive it
+    S.bare(false);
+  };
+  // only the patient (and the head coil) of the room, or all of it again
+  const hidden = [];
+  S.bare = (on) => {
+    for (const o of hidden.splice(0)) o.visible = true;
+    if (!on) return;
+    const keep = (o) => { for (let q = o; q; q = q.parent) if (q === S.room.patient.group || q === S.headCoil) return true; return false; };
+    S.room.group.traverse((o) => { if ((o.isMesh || o.isLine) && o.visible && !keep(o)) { o.visible = false; hidden.push(o); } });
   };
   return S;
 }

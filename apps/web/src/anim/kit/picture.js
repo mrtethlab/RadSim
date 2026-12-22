@@ -44,20 +44,20 @@ export function quantile(vals, q) {
 /* n panels of aspect ar (h / w) laid out to be as large as fit: in a row on a wide screen, in a
    column or a grid on a tall one. top / below: rows kept clear above and under (the caption's).
    Returns their boxes, left to right then down, centred. */
-export function layout(px, n, { ar = 1, top = 12, below = 58, gap = 6, side = 8, max = 999, cols: force = null } = {}) {
+export function layout(px, n, { ar = 1, top = 12, below = 58, gap = 6, row = 12, side = 8, max = 999, cols: force = null } = {}) {   // row: between rows, room for the labels
   let best = null;
   for (let cols = 1; cols <= n; cols++) {
     if (force && cols !== force) continue;
     const rows = Math.ceil(n / cols);
-    const w = Math.min(max, (px.W - 2 * side - (cols - 1) * gap) / cols, ((px.H - top - below - (rows - 1) * gap) / rows) / ar);
+    const w = Math.min(max, (px.W - 2 * side - (cols - 1) * gap) / cols, ((px.H - top - below - (rows - 1) * row) / rows) / ar);
     if (!best || w > best.w) best = { cols, rows, w };
   }
   const { cols, rows } = best, w = Math.floor(best.w), h = Math.floor(w * ar);
-  const x0 = Math.round((px.W - (cols * w + (cols - 1) * gap)) / 2), y0 = Math.round(top + Math.max(0, (px.H - top - below - (rows * h + (rows - 1) * gap)) / 2));
+  const x0 = Math.round((px.W - (cols * w + (cols - 1) * gap)) / 2), y0 = Math.round(top + Math.max(0, (px.H - top - below - (rows * h + (rows - 1) * row)) / 2));
   return Array.from({ length: n }, (_, i) => {
     const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols);
     const off = Math.round(((cols - inRow) * (w + gap)) / 2);                      // a short last row, centred
-    return [x0 + off + c * (w + gap), y0 + r * (h + gap), w, h];
+    return [x0 + off + c * (w + gap), y0 + r * (h + row), w, h];
   });
 }
 // a label centred over a box
@@ -93,4 +93,39 @@ export async function loadSheets(manifest, only = null) {
   };
   const greys = (g, name) => { const c = tile(g, name), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return Float32Array.from({ length: c.width * c.height }, (_, i) => d[i * 4] / 255); };
   return { man, tile, greys, ar: (g) => man[g].h / man[g].w };
+}
+
+/* A fluoroscopy frame (n x n, 0..1, negative outside the field) onto a canvas. A round field is cut as a
+   true circle at three times the resolution: cut by the pixel, its edge shows as steps when enlarged. */
+export function roundOf(lum, n) {
+  const m = Math.floor(n / 2), on = (x, y) => lum[Math.round(y) * n + Math.round(x)] >= 0;
+  if (on(0, 0) || on(n - 1, 0) || !on(m, m)) return 0;
+  let x0 = 0; while (!on(x0, m)) x0++;
+  const R = n / 2 - x0, c = n / 2 - 0.5;
+  for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, u = Math.cos(a), v = Math.sin(a), out = R + 2; if (!on(c + u * (R - 2), c + v * (R - 2)) || (c + u * out >= 0 && c + u * out <= n - 1 && c + v * out >= 0 && c + v * out <= n - 1 && on(c + u * out, c + v * out))) return 0; }
+  return R;
+}
+export function fieldCanvas() {
+  const off = document.createElement('canvas'), og = off.getContext('2d'), fine = document.createElement('canvas'), fg = fine.getContext('2d');
+  return (lum, n, { tint = null, bg = [4, 6, 9], cool = 0 } = {}) => {
+    if (off.width !== n) { off.width = off.height = n; fine.width = fine.height = n * 3; }
+    const id = og.createImageData(n, n), d = id.data, R = roundOf(lum, n), c = n / 2 - 0.5;
+    for (let k = 0; k < n * n; k++) {
+      let v = lum[k];
+      if (v < 0 && R) {                                               // just past the edge: the edge's own grey, so the circle cuts through image, not background
+        const x = k % n - c, y = Math.floor(k / n) - c, r = Math.hypot(x, y);
+        if (r < R + 3) { const q = (R - 1.2) / r; v = lum[Math.round(c + y * q) * n + Math.round(c + x * q)]; }
+      }
+      const o = k * 4; d[o + 3] = 255;
+      if (v < 0) { d[o] = bg[0]; d[o + 1] = bg[1]; d[o + 2] = bg[2]; continue; }
+      const g = Math.round(Math.max(0, Math.min(1, v)) * 255);
+      d[o] = tint ? g * tint[0] : g; d[o + 1] = tint ? g * tint[1] : g; d[o + 2] = tint ? g * tint[2] : Math.min(255, g + cool);
+    }
+    og.putImageData(id, 0, 0);
+    if (!R) return off;
+    const N = n * 3; fg.save(); fg.fillStyle = `rgb(${bg})`; fg.fillRect(0, 0, N, N);
+    fg.beginPath(); fg.arc(N / 2, N / 2, (R + 0.2) * 3, 0, Math.PI * 2); fg.clip();
+    fg.imageSmoothingEnabled = true; fg.imageSmoothingQuality = 'high'; fg.drawImage(off, 0, 0, N, N); fg.restore();
+    return fine;
+  };
 }

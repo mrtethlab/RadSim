@@ -12,6 +12,7 @@
 import { Materials, BodyMaterials } from '../../../core/materials.js';
 import { displayMap } from '../../../core/fluoroDisplay.js';
 import { rng } from '../../pixel.js';
+import { fieldCanvas } from '../../kit/picture.js';
 
 const SCALE = { base: 10, oes: 2.5, sto: 16, art: 8 };       // the PNGs' fixed scales (build_anim_images)
 export const IMG = { W: 240, H: 409, CM: 41.8 / 240, X0: 20.9, Z0: 35.6 };
@@ -212,32 +213,19 @@ export async function loadLive() {
   }
 
   // ---- drawing a frame: on the 8-bit layer (scaled up whole pixels), or onto a screen's canvas
-  const off = document.createElement('canvas'), og = off.getContext('2d');
-  function toOff(lum, n, { tint = null, bg = [4, 6, 9] } = {}) {
-    if (off.width !== n) { off.width = n; off.height = n; }
-    const id = og.createImageData(n, n), d = id.data;
-    for (let k = 0; k < n * n; k++) {
-      const v = lum[k];
-      if (v < 0) { d[k * 4] = bg[0]; d[k * 4 + 1] = bg[1]; d[k * 4 + 2] = bg[2]; d[k * 4 + 3] = 255; continue; }
-      const g = Math.round(Math.max(0, Math.min(1, v)) * 255);
-      d[k * 4] = tint ? g * tint[0] : g; d[k * 4 + 1] = tint ? g * tint[1] : g; d[k * 4 + 2] = tint ? g * tint[2] : g; d[k * 4 + 3] = 255;
-    }
-    og.putImageData(id, 0, 0);
-    return off;
-  }
+  const toOff = fieldCanvas();
   // x, y: the top left (8-bit pixels); scale: 8-bit pixels per frame pixel; rot (radians) and flip
   // turn it about its centre as the console's image controls do
   function blit(px, lum, n, x, y, scale = 1, { a = 1, rot = 0, flipH = false, tint = null } = {}) {
-    toOff(lum, n, { tint });
     const s = n * scale;
-    px.picture(off, Math.round(x), Math.round(y), s, s, { a, rot, flipH });
+    px.picture(toOff(lum, n, { tint }), Math.round(x), Math.round(y), s, s, { a, rot, flipH });
   }
   // a screen's canvas (the monitor cart's): black, the image square in its middle
   function toScreen(screen, lum, n, { label = null } = {}) {
     const cv = screen.canvas, g = cv.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
     if (lum) {
-      toOff(lum, n, { bg: [0, 0, 0] });
+      const off = toOff(lum, n, { bg: [0, 0, 0] });
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
       const s = Math.min(cv.width, cv.height) * 0.92;
       g.drawImage(off, (cv.width - s) / 2, (cv.height - s) / 2, s, s);

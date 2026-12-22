@@ -184,7 +184,7 @@ export function picture(api, S) {
       ],
     },
     {
-      title: 'Hounsfield units', dur: 14, view: 'pixel', scale: '10 cm',
+      title: 'Hounsfield units', minW: 230, dur: 14, view: 'pixel', scale: '10 cm',
       cues: [2, 4, 6, 8, 10, 12].map((tt) => [tt, () => sfx.blip(520)]),
       frame(t) {
         px.fillAll('ink');
@@ -200,7 +200,7 @@ export function picture(api, S) {
         px.rect(bx - 6, Yb(Math.max(-1000, Math.min(1400, v))), 16, 1, 'yellow');
         px.text((v > 0 ? '+' : '') + v, bx + 4, px.H - 18, 'yellow', 1, 1, 'center');
         px.text('HU', bx + 4, px.H - 10, 'mid', 1, 1, 'center');
-        api.keepOut([bx - 8, 8, px.W - bx + 6, px.H - 8]);
+        api.keepOut([bx - 8, 8, 46, px.H - 8]);
         api.mark([X - 7, Y - 7, 14, 14], 'yellow', t, { live: true });
       },
       caption: [

@@ -41,11 +41,11 @@ export function encoding(api, S) {
   const V = new THREE.Vector3(), P3 = (x, y, z) => api.toPx(V.set(x, y, z));
   // the field's slope up the head: arrows beside it, longer toward the top, and the frequencies
   function zRamp(t, a = 1, band = null) {
-    const x = -16, n = 7;
+    const x = -16, n = 13;
     for (let i = 0; i < n; i++) {
       const y = -9 + (i / (n - 1)) * 18, L = 2.2 + 1.6 * (i / (n - 1));
       const [x0, y0, ok] = P3(x, y, -L / 2), [x1, y1] = P3(x, y, L / 2);
-      if (ok) arrow(px, x0, y0, x1, y1, i > 3 ? 'orange' : i < 3 ? 'blue' : 'white', a, 2);
+      if (ok) arrow(px, x0, y0, x1, y1, i > 6 ? 'orange' : i < 6 ? 'blue' : 'white', a, 2);
     }
     const [tx, ty] = P3(x, 10.5, 0), [bx, by] = P3(x, -10.5, 0);
     px.text('+38 kHz', tx - 14, ty - 8, 'orange', a); px.text('-38 kHz', bx - 14, by + 3, 'blue', a);

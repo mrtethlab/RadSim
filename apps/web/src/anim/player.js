@@ -27,7 +27,8 @@
    Every frame is a function of the step's time alone, so a jump lands exactly where a play
    would have. Films seed their randomness (pixel.js rng) for the same reason. */
 import * as THREE from 'three';
-import { PixelLayer, PAL, rng, sprite } from './pixel.js';
+import { PixelLayer, PAL, rng, sprite, loadFace } from './pixel.js';
+import { runCaptions, clearCaptions, filled } from './captions.js';
 import { sfx } from './sfx.js';
 
 // a film is a file: ./films/<mode>.js, loaded only when it is opened
@@ -107,11 +108,9 @@ function buildDom() {
   root.setAttribute('aria-label', 'Process animation');
   const stage = el('div', 'anim-stage', root);
   const c3 = el('canvas', 'anim-3d', stage);
-  const cu = el('canvas', 'anim-under', stage);
   const cp = el('canvas', 'anim-px', stage);
   const fade = el('div', 'anim-fade', stage);
   const load = el('div', 'anim-load', stage, '<span>Loading</span>');
-  const cap = el('div', 'anim-cap', stage);
   const scale = el('div', 'anim-scale', stage, '<i></i><span></span>');
   const top = el('div', 'anim-top', root);
   const title = el('div', 'anim-title', top);
@@ -132,7 +131,7 @@ function buildDom() {
   const speed = el('button', 'anim-speed', right, '1&times;'); speed.title = 'Speed';
   const mute = el('button', '', right, '&#128264;'); mute.title = 'Sound on / off';
   const stepName = el('div', 'anim-stepname', root);
-  return { root, stage, c3, cu, cp, fade, load, cap, scale, title, chaps, close, prev, play, auto, next, steps, speed, mute, stepName };
+  return { root, stage, c3, cp, fade, load, scale, title, chaps, close, prev, play, auto, next, steps, speed, mute, stepName };
 }
 
 export async function openAnimation(mode) {
@@ -150,11 +149,22 @@ export async function openAnimation(mode) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0c0f);
   const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 6000);
-  const px = new PixelLayer(dom.cp, 200, dom.cu);
+  const px = new PixelLayer(dom.cp, 200);
   // the mosaic: the 3D view drawn at a fraction of its resolution and scaled up with no
   // smoothing, the hand-over between the scales
   const mosaicRT = new THREE.WebGLRenderTarget(16, 16, { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
   mosaicRT.texture.colorSpace = THREE.SRGBColorSpace;
+  /* Where the 3D objects are on the stage, for the captions to keep off: the scene drawn very small with no
+     background, the cells it fills. None where it fills most of the frame (a room's walls). */
+  const small = new THREE.WebGLRenderTarget(80, 45), seen = new Uint8Array(80 * 45 * 4);
+  const silhouette = (W, H) => {
+    const bg = scene.background, sh = renderer.shadowMap.autoUpdate, a = renderer.getClearAlpha(); scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.setClearAlpha(0);
+    renderer.setRenderTarget(small); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(small, 0, 0, 80, 45, seen);
+    renderer.setRenderTarget(null); renderer.setClearAlpha(a); scene.background = bg; renderer.shadowMap.autoUpdate = sh;
+    const on = new Uint8Array(80 * 45); let n = 0;
+    for (let y = 0; y < 45; y++) for (let x = 0; x < 80; x++) if (seen[((44 - y) * 80 + x) * 4 + 3] > 24) { on[y * 80 + x] = 1; n++; }
+    return n > 80 * 45 * 0.8 ? null : filled(on, 80, 45, W / 80, H / 45);
+  };
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
     new THREE.MeshBasicMaterial({ map: mosaicRT.texture, depthTest: false, depthWrite: false }));
   const quadScene = new THREE.Scene(); quadScene.add(quad);
@@ -163,7 +173,7 @@ export async function openAnimation(mode) {
   let autoplay = false;
   try { autoplay = localStorage.getItem('radsim.anim.autoplay') === '1'; } catch (_) { /* a per-viewer convenience */ }
   P = { mode, dom, renderer, scene, cam, px, film: null, tl: 0, pending: null, autoplay, playing: true, speed: 1, idx: -1,
-        markCache: new Map(), marks: [], keep: [], capPos: null,
+        markCache: new Map(), marks: [], keep: [], caps: new Map(), silhouette, small,
         mosaic: 0, raf: 0, last: 0, total: 0, flat: [], mosaicRT, quad, quadScene, quadCam, disposers: [] };
 
   const api = makeApi(P);
@@ -178,7 +188,7 @@ export async function openAnimation(mode) {
   loopFrame();                                   // the loading card animates while the film builds
   try {
     const mod = await FILMS[mode]();
-    const film = await mod.build(api);
+    const [film] = await Promise.all([mod.build(api), loadFace()]);
     if (!P || P.api !== api) return;             // closed while loading
     P.film = film;
     P.flat = [];
@@ -207,7 +217,7 @@ export function closeAnimation() {
     const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of ms) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); }
   });
-  P.mosaicRT.dispose();
+  P.mosaicRT.dispose(); P.small.dispose();
   P.renderer.dispose();
   P.renderer.forceContextLoss?.();
   P.dom.root.remove();
@@ -296,7 +306,8 @@ function jumpTo(i) { if (!P?.flat[i]) return; P.pending = i; sfx.stopAll(); }
 // (development only: a step at a time into it, for checking a film's frames)
 if (import.meta.env.DEV) {
   window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; return P.flat[i].dur ?? P.flat[i].st?.dur; };
-  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); return { keep: P.keep, W: P.px.W, H: P.px.H }; } };          // a frame now, whatever the tab's own rate
+  window.__animAt = (t) => { if (P) P.tl = t; };
+  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); return { keep: P.keep, shown: P.px.shown, said: P.px.said, W: P.px.W, H: P.px.H }; } };          // a frame now, whatever the tab's own rate
 }
 
 function paintChapters() {
@@ -385,6 +396,7 @@ function loopFrame() {
     if (!st.keepSound) sfx.stopAll();
     p.mosaic = 0;
     p.markCache.clear();
+    clearCaptions(p);                                        // each step starts with no words on it
     p.cam.up.set(0, 1, 0);                                  // (a step may tilt it for a straight-down shot)
     p.scene.background = new THREE.Color(st.bg ?? 0x0a0c0f);
     st.enter?.();
@@ -431,25 +443,9 @@ function loopFrame() {
   // (a held step does not fade out: it is waiting on the viewer)
   if (st.fadeOut && p.autoplay && t > st.dur - st.fadeOut) f = Math.max(f, (t - (st.dur - st.fadeOut)) / st.fadeOut);
   d.fade.style.opacity = String(clamp01(f));
-  // the caption: one at a time, next to what it is about
-  const held = t >= st.dur;
-  let cap = (st.caption || []).find((k) => t >= k.from && t < k.to);
-  if (held) cap = [...(st.caption || [])].reverse().find((k) => k.from < st.dur);   // held: its last caption stays
-  if (cap) {
-    if (d.cap.dataset.text !== cap.text) {
-      d.cap.dataset.text = cap.text;
-      d.cap.innerHTML = cap.text;
-      p.capPos = null; p.capHome = null; d.cap.style.maxWidth = '';   // a new caption: placed afresh
-    }
-    d.cap.classList.add('show');
-    const k = held ? 1 : clamp01(Math.min(t - cap.from, cap.to - t) / 0.35);
-    d.cap.style.opacity = String(k);
-    placeCaption(p, cap, t);
-  } else {
-    d.cap.classList.remove('show');
-    d.cap.dataset.text = '';
-    p.capPos = null; p.capHome = null;
-  }
+  // the captions, by what they are about
+  const cs = camAt(st, t);
+  runCaptions(p, st, t, cs ? Math.max(10, Math.hypot(...cs.pos.map((v, k) => v - cs.look[k]))) : 100);
   // the scale bar
   if (st.scale) { d.scale.hidden = false; d.scale.querySelector('span').textContent = typeof st.scale === 'function' ? st.scale(t) : st.scale; }
   else d.scale.hidden = true;
@@ -457,11 +453,6 @@ function loopFrame() {
   const seg = d.steps.children[i];
   if (seg) seg.firstChild.style.width = (100 * clamp01(t / st.dur)) + '%';
 }
-/* Where the caption goes: right under what it is about (the point it names, or the brackets
-   drawn this frame), so the eye does not cross the screen to read it; above it, or beside it,
-   when that would cover the highlight, a panel or an event's path (api.keepOut), or run off the
-   frame. Eased, so it does not jitter with a moving camera. With nothing to sit by, bottom left. Where
-   no spot is free, the one that covers least (openSpot). */
 /* The reading delay. A caption is up from `from` to `to` in step time; reading it takes about
    1.2 s plus its words at 3 a second (a relaxed 180 a minute). Where its window is shorter, the
    step's clock runs slower over that window, the animation with it, so the words and what they
@@ -473,80 +464,6 @@ function readingRate(st, t) {
   if (!cap) return 1;
   if (cap._rate == null) cap._rate = Math.min(1, (cap.to - cap.from) / readTime(cap.text));
   return Math.max(0.25, cap._rate);
-}
-function placeCaption(p, cap, t) {
-  const d = p.dom, sr = d.stage.getBoundingClientRect();
-  const cw = d.cap.offsetWidth, ch = d.cap.offsetHeight;
-  const sx = sr.width / p.px.W, sy = sr.height / p.px.H, M = 12, G = 12;
-  let anchor = null;
-  if (cap.at) { const a = cap.at(t); if (a) anchor = [a[0] - 2, a[1] - 2, 4, 4]; }
-  if (!anchor && p.marks.length) anchor = p.marks[p.marks.length - 1];
-  let x = M, y = sr.height - ch - M;
-  const all = [...p.keep.map((k) => [k, 1]), ...p.marks.map((k) => [k, 2])].map(([k, w]) => ({ l: k[0] * sx, t: k[1] * sy, r: (k[0] + k[2]) * sx, b: (k[1] + k[3]) * sy, w }));
-  /* The least covering of the corners, the middles of the edges and the spots given: what is pointed at counts double.
-     Bottom left unless another is clearly better, and where the caption already is unless that is. */
-  const over = ([l, t]) => all.reduce((s, o) => s + o.w * Math.max(0, Math.min(l + cw, o.r) - Math.max(l, o.l)) * Math.max(0, Math.min(t + ch, o.b) - Math.max(t, o.t)), 0);
-  const openSpot = (more = []) => {
-    const X = [M, sr.width - cw - M, (sr.width - cw) / 2], Y = [sr.height - ch - M, M], cX = (v) => Math.max(M, Math.min(X[1], v)), cY = (v) => Math.max(M, Math.min(Y[0], v));
-    let best = p.capHome && p.capHome[0] <= X[1] + 1 && p.capHome[1] <= Y[0] + 1 ? p.capHome : [X[0], Y[0]], least = over(best);
-    for (const q of [...X.flatMap((v) => Y.map((u) => [v, u])), ...more.map(([u, v]) => [cX(u), cY(v)])]) { const o = over(q); if (o < least * 0.75 - 200) { best = q; least = o; } }
-    return best;
-  };
-  if (anchor && !cap.corner) {
-    const A = { l: anchor[0] * sx, t: anchor[1] * sy, r: (anchor[0] + anchor[2]) * sx, b: (anchor[1] + anchor[3]) * sy };
-    const cx = (A.l + A.r) / 2, cy = (A.t + A.b) / 2;
-    const obst = [...p.keep, ...p.marks].map((k) => ({ l: k[0] * sx, t: k[1] * sy, r: (k[0] + k[2]) * sx, b: (k[1] + k[3]) * sy }));
-    const fits = (r) => r.l >= M && r.t >= M && r.r <= sr.width - M && r.b <= sr.height - M;
-    const clear = (r) => obst.every((o) => r.r <= o.l || r.l >= o.r || r.b <= o.t || r.t >= o.b);
-    const clampX = (v) => Math.max(M, Math.min(sr.width - cw - M, v));
-    const clampY = (v) => Math.max(M, Math.min(sr.height - ch - M, v));
-    const at = {
-      below: () => [clampX(cx - cw / 2), A.b + G],
-      above: () => [clampX(cx - cw / 2), A.t - G - ch],
-      right: () => [A.r + G, clampY(cy - ch / 2)],
-      left: () => [A.l - G - cw, clampY(cy - ch / 2)],
-    };
-    const order = cap.place ? [cap.place, 'below', 'above', 'right', 'left'] : ['below', 'above', 'right', 'left'];
-    let best = null;
-    for (const o of order) {
-      const [px_, py_] = at[o](), r = { l: px_, t: py_, r: px_ + cw, b: py_ + ch };
-      if (fits(r) && clear(r)) { best = [px_, py_]; break; }
-    }
-    if (!best) best = openSpot(order.map((o) => at[o]()));    // no room round it
-    [x, y] = best;
-  } else if (over([x, y]) > 0) [x, y] = openSpot();
-  // still over something, with a strip free beside it all: a narrower caption, in the strip (once, then it keeps that width)
-  if (all.length && !d.cap.style.maxWidth && over([x, y]) > 200) {
-    const left = Math.min(...all.map((o) => o.l)) - 2 * M, right = sr.width - Math.max(...all.map((o) => o.r)) - 2 * M, w = Math.floor(Math.max(left, right));
-    if (w >= 200 && w < cw) {
-      d.cap.style.maxWidth = w + 'px';
-      if (d.cap.offsetHeight + 2 * M <= sr.height) { p.capPos = null; p.capHome = null; placeCaption(p, cap, t); return; }
-      d.cap.style.maxWidth = '';
-    }
-  }
-  /* Steady, so it can be read: once placed, the caption stays where it is while that spot still
-     fits, covers nothing it must not, and is still near its anchor (within REST px of where it
-     would go now). Only then does it move, quickly, to the new spot, and settle there. */
-  const REST = 90;
-  const obstAll = [...p.keep, ...p.marks].map((k) => ({ l: k[0] * sx, t: k[1] * sy, r: (k[0] + k[2]) * sx, b: (k[1] + k[3]) * sy }));
-  const okAt = (hx, hy) => hx >= M - 1 && hy >= M - 1 && hx + cw <= sr.width - M + 1 && hy + ch <= sr.height - M + 1
-    && obstAll.every((o) => hx + cw <= o.l || hx >= o.r || hy + ch <= o.t || hy >= o.b);
-  if (!p.capHome || !okAt(p.capHome[0], p.capHome[1]) || Math.hypot(p.capHome[0] - x, p.capHome[1] - y) > REST) p.capHome = [x, y];
-  if (!p.capPos) p.capPos = [...p.capHome];
-  else { p.capPos[0] += (p.capHome[0] - p.capPos[0]) * 0.3; p.capPos[1] += (p.capHome[1] - p.capPos[1]) * 0.3; }
-  d.cap.style.left = Math.round(p.capPos[0]) + 'px';
-  d.cap.style.top = Math.round(p.capPos[1]) + 'px';
-  d.cap.style.bottom = 'auto';
-  // a short leader to a named point
-  if (cap.at) {
-    const a = cap.at(t);
-    if (a) {
-      const bx = Math.min(Math.max(a[0], p.capPos[0] / sx), (p.capPos[0] + cw) / sx);
-      const by = (p.capPos[1] > a[1] * sy ? p.capPos[1] : p.capPos[1] + ch) / sy;
-      p.px.line(bx, by, a[0], a[1], 'yellow', 0.7, 2);
-      p.px.rect(a[0] - 1, a[1] - 1, 3, 3, 'yellow', 0.9);
-    }
-  }
 }
 function paintProgress() {
   const p = P, d = p.dom;

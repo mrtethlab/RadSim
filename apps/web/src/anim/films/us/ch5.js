@@ -177,25 +177,25 @@ export function motion(api, S) {
       title: 'M-mode', dur: 17, view: 'pixel', scale: '1 cm', fadeIn: 0.4,
       frame(t) {
         px.fillAll('black');
-        const top = FACE + 2, cmPx = (px.H - top - 6) / 13, s = squeeze(t);
+        const H = px.H - 42, top = FACE + 2, cmPx = (H - top - 6) / 13, s = squeeze(t);
         // left: the heart in B-mode (8-bit), the M line through it
         const lw = Math.round(px.W * 0.36), cx = Math.round(lw / 2);
-        const wL = (lw - 4) * FINE, hL = (px.H - 6 - top) * FINE, colL = Array.from({ length: wL }, (_, i) => layers(s, (4 + i / FINE - cx) / cmPx));
+        const wL = (lw - 4) * FINE, hL = (H - 6 - top) * FINE, colL = Array.from({ length: wL }, (_, i) => layers(s, (4 + i / FINE - cx) / cmPx));
         px.picture(paintL(wL, hL, (i) => {
           const c = i % wL, dx = Math.abs(4 + c / FINE - cx), dcm = Math.floor(i / wL) / FINE / cmPx;
           // the sector widens with depth: a column starts where the fan reaches it
           if (dx >= 6 + (lw / 2 - 10) * 0.9 || dcm < (dx - 8) * 13 / (lw / 2 - 8)) return 0;
           return heartGrey(c, colL[c], dcm);
-        }), 4, top, lw - 4, px.H - 6 - top);
+        }), 4, top, lw - 4, H - 6 - top);
         faceStrip(px, cx - 8, cx + 8, FACE, { n: 2, glow: () => 1 });
-        px.line(cx, top, cx, px.H - 6, 'yellow', 0.8, 2);
+        px.line(cx, top, cx, H - 6, 'yellow', 0.8, 2);
         // right: the line against time, newest at the right, a 1 s grid
         const x0 = lw + 10, w = px.W - x0 - 4, cps = 40;
-        px.rect(x0 - 1, top - 1, w + 2, px.H - top - 5, 'black');
+        px.rect(x0 - 1, top - 1, w + 2, H - top - 5, 'black');
         const wR = w * 2, colR = Array.from({ length: wR }, (_, i) => { const tc = t - (wR - 1 - i) / (2 * cps); return tc < 0 ? null : layers(squeeze(tc), 0); });
-        px.picture(paintR(wR, hL, (i) => { const L = colR[i % wR]; return L ? heartGrey(cx * FINE, L, Math.floor(i / wR) / FINE / cmPx) : 0; }), x0, top, w, px.H - 6 - top);
-        for (let k = 1; k < w / cps; k++) { const x = x0 + w - 1 - ((t % 1) + k - 1) * cps; if (x > x0) px.rect(x, top, 1, px.H - top - 6, 'cyan', 0.25); }
-        api.keepOut([x0, top, w, px.H - top - 6]);
+        px.picture(paintR(wR, hL, (i) => { const L = colR[i % wR]; return L ? heartGrey(cx * FINE, L, Math.floor(i / wR) / FINE / cmPx) : 0; }), x0, top, w, H - 6 - top);
+        for (let k = 1; k < w / cps; k++) { const x = x0 + w - 1 - ((t % 1) + k - 1) * cps; if (x > x0) px.rect(x, top, 1, H - top - 6, 'cyan', 0.25); }
+        api.keepOut([x0, top, w, H - top - 6]);
         // calipers: the cavity at end diastole and end systole
         const Ld = layers(0, 0), Ls = layers(1, 0);
         const yd0 = top + Ld[3][2] * cmPx, yd1 = top + Ld[4][2] * cmPx, ys0 = top + Ls[3][2] * cmPx, ys1 = top + Ls[4][2] * cmPx;
@@ -325,7 +325,7 @@ export function motion(api, S) {
       ],
     },
     {
-      title: 'Spectral Doppler', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'Spectral Doppler', minW: 190, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('black');
         const w = Math.min(160, px.W - 20), h = 74, x0 = 8, y0 = FACE + 2;
@@ -344,7 +344,7 @@ export function motion(api, S) {
       ],
     },
     {
-      title: 'Aliasing', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'Aliasing', minW: 190, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('black');
         const w = Math.min(160, px.W - 20), h = 74, x0 = 8, y0 = FACE + 2;

@@ -220,7 +220,7 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'BMC ÷ area = BMD', dur: 16, view: 'pixel', scale: '1 cm',
+      title: 'BMC ÷ area = BMD', minW: 250, dur: 16, view: 'pixel', scale: '1 cm',
       cues: [[2, () => sfx.tick()], [3, () => sfx.tick()], [4, () => sfx.tick()], [5, () => sfx.tick()], [6, () => sfx.tick()], [7.2, () => sfx.ping(1320)]],
       frame(t) {
         px.fillAll('ink');
@@ -412,7 +412,7 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'Against her own age: the Z-score', dur: 14, view: 'pixel', scale: null,
+      title: 'Against her own age: the Z-score', minW: 180, dur: 14, view: 'pixel', scale: null,
       frame(t) {
         px.fillAll('ink');
         const R = ref('neck'), W = px.W, x = 16, y = 10, w = W - 32, h = px.H - 40;

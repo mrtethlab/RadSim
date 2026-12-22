@@ -153,7 +153,7 @@ export async function beamChapter(api, S) {
       ],
     },
     {
-      title: 'Target and filter pairs', dur: 14, view: 'pixel', scale: null,
+      title: 'Target and filter pairs', minW: 190, dur: 14, view: 'pixel', scale: null,
       frame(t) {
         px.fillAll('ink');
         const W = px.W, H = px.H, cw = Math.floor((W - 16) / 3), ch = Math.floor((H - 24) / 2);

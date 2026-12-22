@@ -97,6 +97,26 @@ export function tissueAt(crop, p) {
   return crop.data[i + nx * (j + ny * k)];
 }
 
+/* The same between voxels: the eight round the point vote, by how near each is, so a tissue's edge runs
+   smooth instead of in steps. (Codes under 64.) */
+const vote = new Float32Array(64), near8 = new Int16Array(8);
+export function tissueSmooth(crop, x, y, z) {
+  const [nx, ny, nz] = crop.dims, s = crop.voxel, o = crop.origin, D = crop.data;
+  const u = (x - o[0]) / s, v = (y - o[1]) / s, w = (z - o[2]) / s, i = Math.floor(u), j = Math.floor(v), k = Math.floor(w);
+  if (u < -0.5 || v < -0.5 || w < -0.5 || u >= nx - 0.5 || v >= ny - 0.5 || w >= nz - 0.5) return -1;
+  let same = true;
+  for (let q = 0; q < 8; q++) {
+    const a = Math.max(0, Math.min(nx - 1, i + (q & 1))), b = Math.max(0, Math.min(ny - 1, j + ((q >> 1) & 1))), c = Math.max(0, Math.min(nz - 1, k + (q >> 2)));
+    near8[q] = D[a + nx * (b + ny * c)]; if (near8[q] !== near8[0]) same = false;
+  }
+  if (same) return near8[0];
+  const fu = u - i, fv = v - j, fw = w - k;
+  let best = near8[0], top = 0;
+  for (let q = 0; q < 8; q++) { const g = (q & 1 ? fu : 1 - fu) * ((q >> 1) & 1 ? fv : 1 - fv) * (q >> 2 ? fw : 1 - fw), n = (vote[near8[q]] += g); if (n > top + 1e-6) { top = n; best = near8[q]; } }
+  for (let q = 0; q < 8; q++) vote[near8[q]] = 0;
+  return best;
+}
+
 /* The tissues a needle passes from p0 to p1, in order: [{ code, from, to }] (cm along it). */
 export function tissuesAlong(crop, p0, p1, step = 0.05) {
   const L = v3.len(v3.sub(p1, p0)), out = [];
