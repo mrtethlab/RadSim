@@ -1,9 +1,9 @@
 /* FLUOROSCOPY FILM, chapter 6: what it is used for. The bowel with one contrast and with two; the
    bladder; the bile ducts; an artery opened with a balloon and a stent; the CT film's aneurysm
-   relined; a broken shin nailed; what else is done under it; the skin's dose in a long procedure.
+   relined; a broken shin nailed; the skin's dose in a long procedure.
    The patient is the shipped trunk, the contrast ray-cast through its own organs
    (scripts/build-anim-fluoro.mjs). */
-import { gallery, table } from '../../kit/gallery.js';
+import { gallery } from '../../kit/gallery.js';
 
 export function examsChapter(api, S) {
   const { px, span, clamp01, sfx } = api, T = (g, n) => S.pics.tile(g, n);
@@ -101,14 +101,6 @@ export function examsChapter(api, S) {
         { from: 0.4, to: 5, text: 'A broken shin, from the side: the lower piece has slid back.' },
         { from: 5, to: 10, text: 'Pulled straight, and checked with the C-arm from the front and from the side...' },
         { from: 10, to: 18, text: '...then a long <b>nail</b> is driven down inside the bone, watched all the way, through a cut a few centimetres long. Single pulses are enough: nothing moves between them.' },
-      ],
-    }),
-    table(api, {
-      title: 'What is done under it', dur: 17, every: 1,
-      rows: [['SWALLOWING?', ['EVERY TEXTURE, FILMED'], 'yellow'], ['A JOINT?', ['ARTHROGRAM', 'INJECTION'], 'cyan'], ['THE SPINE?', ['MYELOGRAM', 'NERVE BLOCK', 'CEMENT'], 'lime'], ['THE HEART?', ['CORONARIES', 'VALVES', 'PACEMAKER'], 'red'], ['A CLOT?', ['PULLED FROM THE BRAIN', 'FILTER'], 'orange'], ['A BLEED?', ['COILS', 'PARTICLES'], 'pink'], ['A TUMOUR?', ['BLOCK ITS ARTERY'], 'violet'], ['A LINE?', ['PICC', 'PORT', 'DIALYSIS'], 'blue'], ['PUS?', ['A DRAIN'], 'peach']],
-      caption: [
-        { from: 0.5, to: 9, text: 'Fluoroscopy began as a way to look. It has become the way to <b>treat</b>, through a hole the width of a pencil lead.', corner: true },
-        { from: 9, to: 17, text: 'Whatever moves, or must be steered, is done while watching it.', corner: true },
       ],
     }),
     {

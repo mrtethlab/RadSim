@@ -1,11 +1,10 @@
 /* CT FILM, chapter 7: the exams. One machine, many examinations: the head in an emergency and its
    perfusion, the lungs at high resolution, contrast timed to the pulmonary arteries and to the aorta,
    projections and 3D renderings, a tumour through the phases, trauma, stones, two energies, the heart
-   frozen by its ECG; who may not have contrast, what each exam costs in dose, and which CT answers
-   which question. The pictures are the shipped models in Hounsfield units, a disease painted into the
+   frozen by its ECG; and what each exam costs in dose. The pictures are the shipped models in Hounsfield units, a disease painted into the
    tissue (scripts/build-anim-ct.mjs). */
 import { BodyMaterials } from '../../../core/materials.js';
-import { gallery, table, bars } from '../../kit/gallery.js';
+import { gallery, bars } from '../../kit/gallery.js';
 import { greyCanvas, layout, show, point } from '../../kit/picture.js';
 import { plot } from '../mri/draw.js';
 
@@ -204,30 +203,14 @@ export function exams(api, S) {
         { from: 5.5, to: 18, text: 'Tied to the <b>ECG</b>, the beam is on only in mid-diastole, when it is nearly still, a slice of each beat: sharp enough for arteries 3 mm wide. A slow, steady pulse helps.', corner: true },
       ],
     },
-    table(api, {
-      title: 'Before the contrast', dur: 15, every: 1.3,
-      rows: [['PAST REACTION?', ['PREMEDICATE', 'ANOTHER TEST'], 'red'], ['KIDNEYS?', ['eGFR UNDER 30: WEIGH IT'], 'orange'], ['METFORMIN?', ['PAUSE IF eGFR UNDER 30'], 'yellow'], ['THYROID?', ['OVERACTIVE: ASK FIRST'], 'pink'], ['PREGNANT?', ['ONLY IF IT CANNOT WAIT'], 'violet'], ['THE VEIN?', ['20 G OR WIDER', 'TEST FLUSH'], 'cyan']],
-      caption: [
-        { from: 0.5, to: 8, text: 'Iodinated contrast is safe for nearly everyone. The questions find the few for whom it is not.', corner: true },
-        { from: 8, to: 15, text: 'A warm flush and a metallic taste are normal. Hives, wheeze or a falling pressure are not: watch the patient, not only the screen.', corner: true },
-      ],
-    }),
     {
-      title: 'What it costs', dur: 13, view: 'pixel',
+      title: 'What it costs', dur: 13, fadeOut: 1.2, view: 'pixel',
       frame(t) { px.fillAll('ink'); const w = Math.min(px.W - 12, 330); bars(api, [Math.round((px.W - w) / 2), 18, w, 112], DOSE, t, { max: 20, lab: 78, every: 0.6 }); },
       caption: [
         { from: 0.5, to: 6.5, text: 'Typical <b>effective doses</b>. CT is a small part of all x-ray exams and more than half of their dose.', corner: true },
         { from: 6.5, to: 13, text: 'So: is it needed, is there an answer without x-rays, how few phases, how short a range, and a protocol sized to the patient, above all to a child.', corner: true },
       ],
     },
-    table(api, {
-      title: 'The question and its CT', dur: 16, fadeOut: 1.2,
-      rows: [
-        ['WORST HEADACHE EVER?', ['HEAD, PLAIN', 'THEN ANGIOGRAPHY'], 'yellow'], ['STROKE?', ['PLAIN', 'ANGIOGRAPHY', 'PERFUSION'], 'cyan'], ['BREATHLESS, CLOT?', ['PULMONARY ANGIOGRAPHY'], 'orange'], ['TEARING CHEST PAIN?', ['AORTA, ECG-GATED'], 'red'],
-        ['LUNG SCARRING?', ['1 mm', 'NO CONTRAST'], 'lime'], ['FLANK PAIN?', ['LOW DOSE', 'NO CONTRAST'], 'pink'], ['BELLY PAIN, FEVER?', ['PORTAL PHASE'], 'peach'], ['CANCER, HOW FAR?', ['CHEST TO PELVIS', 'PORTAL PHASE'], 'violet'], ['BROKEN JOINT?', ['THIN, BONE KERNEL', '3D'], 'blue'],
-      ],
-      caption: [{ from: 0.5, to: 16, text: 'One machine, and an examination made by its <b>timing</b>, its slices, its kernel, its window and its dose, chosen for the question asked.', corner: true }],
-    }),
   ];
   void point;
   return { title: 'The exams', steps };

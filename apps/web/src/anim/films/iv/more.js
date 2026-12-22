@@ -1,8 +1,8 @@
 /* IV FILM, chapter 5: harder veins, longer lines, and what comes after. The needle guided by
-   ultrasound; the lines that end in the chest, on a radiograph, and what each is for; contrast in the
+   ultrasound; the lines that end in the chest, on a radiograph; contrast in the
    wrong place; a reaction, told from a faint; the kidneys; the catheter out. The ultrasound pictures:
    scripts/build-anim-us.mjs; the radiographs: scripts/build-anim-xray.mjs. */
-import { gallery, table } from '../../kit/gallery.js';
+import { gallery } from '../../kit/gallery.js';
 
 export function moreLines(api, S) {
   const { px, span, lerp, clamp01, sfx, rng } = api, us = (n) => S.us.tile('access', n);
@@ -106,11 +106,6 @@ export function moreLines(api, S) {
           { from: 12, to: 19, text: 'A <b>port</b>: a chamber under the skin, reached with a needle when it is wanted, nothing outside between times. Years of chemotherapy.' },
           { from: 19, to: 26, text: 'The film taken afterwards is to see the <b>tip</b>. This one has turned up into the neck. Not to be used until it is moved.' },
         ],
-      }),
-      table(api, {
-        title: 'Which line for contrast?', dur: 15, page: 5,
-        rows: [['20 G, ELBOW', ['5 mL/s'], 'pink'], ['22 G, FOREARM', ['3 mL/s'], 'blue'], ['PICC, PORT', ['ONLY IF MARKED FOR POWER', 'TO ITS LIMIT'], 'violet'], ['JUGULAR LINE', ['ITS LABEL, ITS LARGEST CHANNEL'], 'yellow'], ['DIALYSIS LINE', ['LEAVE IT ALONE'], 'red'], ['FISTULA ARM', ['NEVER'], 'red']],
-        caption: [{ from: 0.5, to: 15, text: 'An injector can push past 300 psi, enough to burst a line not made for it. <b>Power-injectable</b> ones say so, on the line or on the patient’s card, with the fastest rate allowed. Always blood back first, and a flush.', corner: true }],
       }),
       gallery(api, {
         title: 'Contrast in the arm', dur: 16, scale: '5 cm',

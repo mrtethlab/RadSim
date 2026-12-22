@@ -1,9 +1,9 @@
 /* MAMMOGRAPHY FILM, chapter 6: what is found, and what is done about it. Masses, distortion and
    calcifications, by shape; the extra views that settle a doubt (spot compression, magnification, the
    implant pushed back); contrast mammography; the biopsy found by two angled views, its cores and its
-   clip; the report's seven categories; a thousand women screened. The pictures:
+   clip; a thousand women screened. The pictures:
    scripts/build-anim-mammosigns.mjs. */
-import { gallery, table } from '../../kit/gallery.js';
+import { gallery } from '../../kit/gallery.js';
 
 export function signsChapter(api, S) {
   const { px, span, lerp, sfx } = api, T = (g, n) => S.signs.tile(g, n);
@@ -129,11 +129,6 @@ export function signsChapter(api, S) {
           { from: 0.4, to: 6, text: 'The cores are x-rayed before the needle leaves: the <b>specks</b> are in two of them. The right place was sampled.' },
           { from: 6, to: 14, text: 'A titanium <b>clip</b>, 3 mm, marks the spot: for the surgeon if it is cancer, for every mammogram after if it is not.' },
         ],
-      }),
-      table(api, {
-        title: 'The report: BI-RADS', dur: 17, every: 1.3, page: 7,
-        rows: [['0', ['NOT FINISHED: MORE VIEWS'], 'grey'], ['1', ['NOTHING TO REPORT'], 'lime'], ['2', ['BENIGN'], 'lime'], ['3', ['2 % OR LESS: LOOK IN 6 MONTHS'], 'yellow'], ['4', ['2 TO 95 %: BIOPSY'], 'orange'], ['5', ['95 % OR MORE: BIOPSY'], 'red'], ['6', ['ALREADY PROVEN'], 'violet']],
-        caption: [{ from: 0.5, to: 17, text: 'Every mammogram ends in a number, its chance of <b>cancer</b> and what to do next, so that whoever reads the report, anywhere, does the same thing.', corner: true }],
       }),
       {
         title: 'A thousand women', dur: 18, view: 'pixel', scale: null, frame: thousand,

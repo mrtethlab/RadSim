@@ -8,6 +8,10 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### Animations: no more text tables — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **The 17 steps that were a list of words on a black screen are removed**, with their shared helper: CT (before the contrast; the question and its CT), DXA (from density to risk; who, and when), fluoroscopy (what is done under it), IV (which line for contrast), mammography (BI-RADS), ultrasound (is it safe; the question and its scan), MRI (the exam), the Model Editor (one voxel, every question), and the hip, epidural and RFA films (other uses, before, afterwards, what to tell the patient, when to ring).
+- **Checked:** the 13 films stepped through at three moments of every step, no errors, and no step left that is only a list. `npm test`: 443 passing.
+
 ### MRI animation: the spin echo, the timeline and the console; a LOOP button — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **Why the 180° pulse is sent**, in two steps before the spin echo: protons in one voxel turning at slightly different paces and cancelling out, then the pulse turning them over beside three runners told to turn round. Everything is back in step as long after the 180° as that came after the 90°.
 - **Three timelines** (`films/mri/timeline.js`): the body coil sending and the head coil listening; the slice, phase and read gradients one after another, with the brain's rows and columns twisting under them; the echo sampled into one line of k-space. The timings and gradient areas are `films/mri/seq.js`.

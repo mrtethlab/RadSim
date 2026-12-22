@@ -1,9 +1,8 @@
 /* ULTRASOUND FILM, chapter 6: the exams. The probe for each; what harmonics and compounding do for the
    picture; stones, an obstructed kidney, blood in the belly; a thyroid nodule and the needle guided into
    it; a vein that will not close; a cyst and a cancer, and how stiff it is; a fetal head measured; the
-   heart beating; bubbles as a contrast agent; what the sound does to tissue; which exam for which
-   question. The pictures: scripts/build-anim-us.mjs. */
-import { gallery, table } from '../../kit/gallery.js';
+   heart beating; bubbles as a contrast agent. The pictures: scripts/build-anim-us.mjs. */
+import { gallery } from '../../kit/gallery.js';
 import { greyCanvas, layout, show } from '../../kit/picture.js';
 
 export function exams(api, S) {
@@ -155,25 +154,12 @@ export function exams(api, S) {
       ],
     },
     {
-      title: 'Bubbles', dur: 16, view: 'pixel', scale: '10 µm', frame: bubbles,
+      title: 'Bubbles', dur: 16, fadeOut: 1.2, view: 'pixel', scale: '10 µm', frame: bubbles,
       caption: [
         { from: 0.5, to: 6.5, text: 'A contrast agent of its own: <b>microbubbles</b> of gas in a thin shell, smaller than a red cell, injected into a vein. In the sound they shrink and swell.', corner: true },
         { from: 6.5, to: 16, text: 'Driven a little harder they swell more than they shrink, and sing back at 2f as well. Tune to that: tissue goes black and only <b>blood</b> is left. No iodine, no kidneys to spare: they are breathed out.', corner: true },
       ],
     },
-    table(api, {
-      title: 'Is it safe?', dur: 15, every: 1.4,
-      rows: [['TI', ['THERMAL INDEX', 'HOW MUCH IT MIGHT WARM'], 'orange'], ['MI', ['MECHANICAL INDEX', 'HOW HARD IT PULLS ON GAS'], 'cyan'], ['LIMIT', ['MI 1.9', 'EYE 0.23'], 'red'], ['FETUS', ['TI UNDER 0.7, AND BRIEF'], 'pink'], ['DOPPLER', ['HOTTEST: LEAVE IT TILL LAST'], 'yellow']],
-      caption: [
-        { from: 0.5, to: 8, text: 'No ionising radiation, and no harm shown in decades of use. But sound is energy, and two numbers on every screen keep watch on it.', corner: true },
-        { from: 8, to: 15, text: 'As with x-rays, as low as will do: turn up the <b>gain</b> before the power, freeze when not looking.', corner: true },
-      ],
-    }),
-    table(api, {
-      title: 'The question and its scan', dur: 16,
-      rows: [['PAIN AFTER MEALS?', ['LIVER, GALLBLADDER'], 'yellow'], ['LEG SWOLLEN?', ['VEINS, PRESSED'], 'cyan'], ['PREGNANT?', ['DATES', 'ANATOMY', 'GROWTH'], 'pink'], ['STROKE, WHY?', ['CAROTID DOPPLER'], 'red'], ['BREATHLESS?', ['HEART', 'LUNG SURFACE'], 'orange'], ['A LUMP?', ['CYST OR SOLID', 'BIOPSY'], 'lime'], ['SHOULDER, TENDON?', ['WHILE IT MOVES'], 'blue'], ['CHILD, BELLY PAIN?', ['APPENDIX, BOWEL'], 'peach'], ['A HARD VEIN?', ['GUIDE THE NEEDLE'], 'violet']],
-      caption: [{ from: 0.5, to: 16, text: 'It sees soft tissue and movement, at the bedside, for the price of some gel. What it cannot do is look through <b>gas</b> or <b>bone</b>; and the picture is only as good as the hand that finds it.', corner: true }],
-    }),
   ];
   return { title: 'The exams', steps };
 }

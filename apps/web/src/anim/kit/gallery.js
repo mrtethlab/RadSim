@@ -1,7 +1,7 @@
 /* A step that shows pictures side by side: what an exam is for, a normal beside a disease, one
    setting beside another. The pictures are laid out as large as the screen allows, come in one after
-   another, and are pointed at in turn while the caption says what to look at. Also a table of
-   questions and answers for a film's last word, and bars that grow. */
+   another, and are pointed at in turn while the caption says what to look at. Also bars that
+   grow. */
 import { layout, show, point } from './picture.js';
 
 /* pics: [{ src (a canvas, or f(t) giving one), label, c, at (when it comes in), over: { src, from, to }
@@ -42,35 +42,6 @@ export function gallery(api, { pics, marks = [], draw = null, ar = null, cols = 
       });
       for (const [from, to, i, f, c] of marks) if (t >= from && t < to) point(api, B[i], f, t, c || 'yellow');
       draw?.(t, B);
-    },
-  };
-}
-
-/* A table: rows [question, answer, colour] coming in one after another; an answer is an array of
-   words kept whole. On a narrow screen: pages of `page` rows, the answers wrapped. */
-export function table(api, { rows, page = 4, every = 0.9, ...step }) {
-  const { px, span } = api;
-  const wrap = (words, max) => { const out = []; let l = ''; for (const w of words) { if (l && (l + '  ' + w).length > max) { out.push(l); l = w; } else l = l ? l + '  ' + w : w; } out.push(l); return out; };
-  return {
-    view: 'pixel', ...step,
-    frame(t) {
-      px.fillAll('ink');
-      const W = px.W, H = px.H, L = Math.max(...rows.map((r) => r[0].length)), R = Math.max(...rows.map((r) => r[1].join('  ').length));
-      if ((L + R + 4) * 4 < W - 12) {
-        const lh = Math.min(15, Math.floor((H - 78) / rows.length)), y0 = Math.max(18, Math.round((H - 58 - rows.length * lh) / 2)), x = Math.round((W - (L + R + 3) * 4) / 2) + L * 4;
-        rows.forEach(([q, seq, c], i) => { const a = span(t, 0.5 + i * every, 1.2 + i * every); px.text(q, x, y0 + i * lh, c, a, 1, 'right'); px.text(seq.join('  '), x + 12, y0 + i * lh, 'white', a); });
-        api.keepOut([0, y0 - 4, W, rows.length * lh + 4]);
-        return;
-      }
-      const n = Math.ceil(rows.length / page), per = step.dur / n, k = Math.min(n - 1, Math.floor(t / per)), max = Math.floor((W - 18) / 4);
-      let y = 20;
-      rows.slice(k * page, (k + 1) * page).forEach(([q, seq, c], i) => {
-        const a = span(t, k * per + 0.4 + i * 0.7, k * per + 1 + i * 0.7);
-        px.text(q, 8, y, c, a); y += 8;
-        for (const l of wrap(seq, max)) { px.text(l, 12, y, 'white', a); y += 7; }
-        y += 6;
-      });
-      api.keepOut([0, 16, W, y - 16]);
     },
   };
 }

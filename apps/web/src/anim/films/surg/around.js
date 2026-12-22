@@ -1,7 +1,7 @@
 /* THE SURGICAL FILMS' LAST CHAPTER: why it is done, when it is not, what comes of it. One for each
    procedure, in the same shapes: a picture of the reason, the samples read, the pain followed over the
-   weeks after, a table of what to check and what to ring about. The pictures are the other films' own. */
-import { gallery, table, bars } from '../../kit/gallery.js';
+   weeks after. The pictures are the other films' own. */
+import { gallery, bars } from '../../kit/gallery.js';
 import { loadSheets } from '../../kit/picture.js';
 import { plot } from '../mri/draw.js';
 
@@ -124,14 +124,6 @@ export async function around(api, kind) {
         rows: [['NORMAL', '#e6dc9a', 0, W, [['UNDER 200', 'lime']]], ['WORN', '#e2d27a', 0.08, W, [['TO 2 000', 'lime']]], ['GOUT, RA', '#d9cc86', 0.5, W, [['TO 50 000', 'orange']]], ['INFECTED', '#cfcfa0', 1, W, [['OVER 50 000', 'red']]]],
         caption: [{ from: 0.5, to: 16, text: 'The same needle, the other way: a hot, stiff hip is <b>aspirated</b>, nothing injected. Bacteria can ruin a joint within days, so pus goes to surgery the same day. The numbers overlap: the culture decides.' }],
       }),
-      table(api, {
-        title: 'The same needle, other uses', dur: 12, rows: [['MR ARTHROGRAM', ['GADOLINIUM, 1 PART IN 200', 'TORN LABRUM'], 'cyan'], ['CT ARTHROGRAM', ['IODINE', 'WHEN MRI CANNOT BE DONE'], 'yellow'], ['ANAESTHETIC ONLY', ['IS IT THE JOINT?'], 'lime'], ['ASPIRATE', ['INFECTION', 'CRYSTALS'], 'orange']],
-        caption: [{ from: 0.5, to: 12, text: 'Swell the joint with dilute contrast before a scan, and it seeps into <b>tears</b> of the labrum that are otherwise closed and hidden.', corner: true }],
-      }),
-      table(api, {
-        title: 'What to tell the patient', dur: 15, page: 3, rows: [['TODAY', ['THIGH MAY BE NUMB OR WEAK', 'NO DRIVING'], 'yellow'], ['DIABETES', ['SUGAR UP FOR A WEEK'], 'orange'], ['FLUSHED FACE', ['A DAY OR TWO, HARMLESS'], 'pink'], ['AGAIN?', ['NOT WITHIN 3 MONTHS'], 'cyan'], ['FEVER, HOT HIP', ['COME BACK TODAY'], 'red']],
-        caption: [{ from: 0.5, to: 15, text: 'Infection is <b>rare</b>, about one in many thousands, and the one thing not to miss.', corner: true }],
-      }),
     ],
     epidural: () => [
       gallery(api, {
@@ -156,14 +148,6 @@ export async function around(api, kind) {
         ...pain(api, { title: 'What it buys', dur: 16, scale: null, ticks: ['BEFORE', '2 WK', '6 WK', '3 MO', '6 MO', '1 YR'], curves: [{ label: 'WITHOUT', c: 'grey', pts: [7.5, 6.8, 5.4, 4, 2.9, 2.2] }, { label: 'WITH', c: 'lime', pts: [7.5, 3.8, 3.4, 3.3, 2.7, 2] }], to: 10 }),
         caption: [{ from: 0.5, to: 16, text: 'Most slipped discs <b>shrink</b> and settle by themselves within the year. The injection does not change where it ends; it makes the first weeks bearable, enough to move and work, and spares some an operation.' }],
       },
-      table(api, {
-        title: 'Before', dur: 13, page: 3, rows: [['BLOOD THINNERS', ['STOPPED IN TIME, EACH ITS OWN'], 'red'], ['INFECTION', ['WAIT UNTIL IT HAS CLEARED'], 'orange'], ['CONTRAST ALLERGY', ['PREPARE, OR GO WITHOUT', 'NEVER GADOLINIUM'], 'yellow'], ['DIABETES', ['SUGAR WILL RISE FOR DAYS'], 'cyan'], ['LAST MRI', ['LOOK AT THE LEVEL FIRST'], 'lime']],
-        caption: [{ from: 0.5, to: 13, text: 'The one to fear is a <b>bleed</b> in a closed canal: it presses on the nerves, and there is no way to press on it.', corner: true }],
-      }),
-      table(api, {
-        title: 'Ring at once', dur: 14, page: 4, rows: [['LEGS', ['WEAKER BY THE HOUR'], 'red'], ['SADDLE', ['NUMB WHERE YOU SIT'], 'red'], ['BLADDER', ['CANNOT PASS WATER'], 'red'], ['FEVER', ['WITH NEW BACK PAIN'], 'orange'], ['HEADACHE', ['ONLY WHEN UPRIGHT'], 'yellow']],
-        caption: [{ from: 0.5, to: 14, text: 'The first three mean the nerves are being <b>crushed</b>: an MRI and a surgeon within hours, or the damage stays. Fever may be an abscess, days later. The last is a small leak of CSF.', corner: true }],
-      }),
     ],
     rfa: () => [
       {
@@ -185,14 +169,6 @@ export async function around(api, kind) {
           { from: 7, to: 18, text: 'It <b>regrows</b>, about a millimetre a day at best, along its old sheath. Six months to a year or so later the pain is back, and the same can be done again.' },
         ],
       },
-      table(api, {
-        title: 'Before', dur: 14, page: 3, rows: [['PACEMAKER', ['ITS CLINIC FIRST', 'PAD FAR FROM IT'], 'red'], ['NERVE STIMULATOR', ['SWITCHED OFF'], 'orange'], ['METAL SCREWS', ['TIP KEPT CLEAR: THEY HEAT'], 'yellow'], ['INFECTION', ['WAIT'], 'pink'], ['PREGNANT', ['NOT NOW'], 'violet']],
-        caption: [{ from: 0.5, to: 14, text: 'The current runs from the bare tip through the body to the <b>pad</b>: anything electronic or metal in between is in its path.', corner: true }],
-      }),
-      table(api, {
-        title: 'Afterwards', dur: 13, page: 3, rows: [['TODAY', ['NO DRIVING'], 'cyan'], ['1 TO 2 WEEKS', ['SORE, LIKE SUNBURN'], 'yellow'], ['WEEKS', ['A NUMB OR ITCHY PATCH'], 'pink'], ['THEN', ['MOVE: THE MUSCLES NEED IT'], 'lime'], ['WEAK LEG, FEVER', ['RING AT ONCE'], 'red']],
-        caption: [{ from: 0.5, to: 13, text: 'The nerve burned is a small one: it moves one deep muscle of the back and feels the joint. Nothing in the arm or leg should <b>change</b>.', corner: true }],
-      }),
     ],
   };
   return { title: 'Why, and what next', steps: CH[kind]() };

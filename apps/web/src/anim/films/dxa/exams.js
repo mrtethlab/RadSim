@@ -1,8 +1,7 @@
 /* DXA FILM, chapter 5: the rest of what the scanner does. The spine from the side and the three ways a
    vertebra breaks; the forearm; what spoils a spine's number, worked on this patient's own scan; the
-   texture under the number; the whole body in bone, fat and lean; the risk, not the density, being what
-   is treated; who and when. The pictures: scripts/build-anim-dxa.mjs. */
-import { gallery, table, bars } from '../../kit/gallery.js';
+   texture under the number; the whole body in bone, fat and lean. The pictures: scripts/build-anim-dxa.mjs. */
+import { gallery, bars } from '../../kit/gallery.js';
 import { layout, show, point } from '../../kit/picture.js';
 
 export function exams(api, S) {
@@ -93,25 +92,12 @@ export function exams(api, S) {
         ],
       }),
       {
-        title: 'The whole body', dur: 19, view: 'pixel', scale: '50 cm', frame: whole, cues: [[7.3, () => sfx.blip(660)], [7.9, () => sfx.blip(740)], [8.5, () => sfx.blip(880)]],
+        title: 'The whole body', dur: 19, fadeOut: 1.2, view: 'pixel', scale: '50 cm', frame: whole, cues: [[7.3, () => sfx.blip(660)], [7.9, () => sfx.blip(740)], [8.5, () => sfx.blip(880)]],
         caption: [
           { from: 0.4, to: 7, text: 'A few minutes, head to foot (the head left off here). Where there is no bone, the two energies are free to solve for something else: how much of the tissue is <b>lean</b>, how much <b>fat</b>.' },
           { from: 7, to: 19, text: 'Every kilogram, limb by limb. It follows athletes, wasting illness, growing children, and the patients on <b>weight-loss</b> drugs: is it fat they are losing, or muscle?' },
         ],
       },
-      table(api, {
-        title: 'From density to risk', dur: 18, every: 1.0, page: 5,
-        rows: [['BONE', ['FEMORAL NECK BMD', 'OLD FRACTURE'], 'yellow'], ['BODY', ['AGE', 'SEX', 'WEIGHT', 'HEIGHT'], 'cyan'], ['FAMILY', ['A PARENT BROKE A HIP'], 'pink'], ['HABITS', ['SMOKING', '3 DRINKS A DAY'], 'orange'], ['ILLNESS', ['STEROIDS', 'RHEUMATOID ARTHRITIS'], 'violet'], ['RISK', ['HIP 3 %  OR ANY MAJOR 20 %: TREAT'], 'red']],
-        caption: [
-          { from: 0.5, to: 8, text: 'Half of the bones that break belong to people whose T-score never reached −2.5. Age and history count as much.', corner: true },
-          { from: 8, to: 18, text: '<b>FRAX</b> puts them together: the chance of a fracture in the next ten years. In the United States, 3 % for the hip or 20 % for any major one is where treatment pays.', corner: true },
-        ],
-      }),
-      table(api, {
-        title: 'Who, and when', dur: 15, page: 6,
-        rows: [['WOMEN', ['FROM 65', 'SOONER WITH RISKS'], 'pink'], ['MEN', ['FROM 70', 'SOONER WITH RISKS'], 'cyan'], ['BROKE A BONE?', ['AFTER 50, FROM A SIMPLE FALL'], 'orange'], ['STEROIDS', ['3 MONTHS OR MORE'], 'violet'], ['ON TREATMENT', ['AGAIN IN 1 TO 2 YEARS', 'SAME MACHINE'], 'lime'], ['CHILDREN', ['BODY AND SPINE', 'Z-SCORE ONLY'], 'yellow'], ['NOT NOW', ['PREGNANT', 'BARIUM OR CONTRAST THIS WEEK'], 'red']],
-        caption: [{ from: 0.5, to: 15, text: 'A broken hip kills about one in five within the year. The scan that sees it coming costs less dose than <b>a day</b> of living.', corner: true }],
-      }),
     ],
   };
 }
