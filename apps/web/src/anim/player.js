@@ -28,7 +28,7 @@
    would have. Films seed their randomness (pixel.js rng) for the same reason. */
 import * as THREE from 'three';
 import { PixelLayer, PAL, rng, sprite, loadFace } from './pixel.js';
-import { runCaptions, clearCaptions, filled } from './captions.js';
+import { planCaption, runCaptions, clearCaptions, filled } from './captions.js';
 import { sfx } from './sfx.js';
 
 // a film is a file: ./films/<mode>.js, loaded only when it is opened
@@ -307,7 +307,7 @@ function jumpTo(i) { if (!P?.flat[i]) return; P.pending = i; sfx.stopAll(); }
 if (import.meta.env.DEV) {
   window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; return P.flat[i].dur ?? P.flat[i].st?.dur; };
   window.__animAt = (t) => { if (P) P.tl = t; };
-  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); return { keep: P.keep, shown: P.px.shown, said: P.px.said, W: P.px.W, H: P.px.H }; } };          // a frame now, whatever the tab's own rate
+  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); return { keep: P.keep, shown: P.px.shown, said: P.px.said, W: P.px.W, H: P.px.H, P }; } };          // a frame now, whatever the tab's own rate
 }
 
 function paintChapters() {
@@ -365,6 +365,40 @@ function camAt(step, t) {
   return { pos: z[1], look: z[2], fov: z[3] };
 }
 
+/* Every object as it is now, and a way back to it: a step may count on what it did a moment ago (a needle
+   shown once and left), so a look ahead must leave nothing behind. */
+function stateOf(scene) {
+  const all = [], mats = new Map();
+  scene.traverse((o) => {
+    all.push([o, o.visible, o.position.x, o.position.y, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w, o.scale.x, o.scale.y, o.scale.z]);
+    for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (!mats.has(m)) mats.set(m, [m.opacity, m.transparent, m.visible, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity]);
+  });
+  const bg = scene.background?.clone?.() || scene.background;
+  return () => {
+    for (const [o, v, a, b, c, d, e, f, g, h, i, j] of all) { o.visible = v; o.position.set(a, b, c); o.quaternion.set(d, e, f, g); o.scale.set(h, i, j); }
+    for (const [m, [op, tr, v, c, e, k]] of mats) { m.opacity = op; m.transparent = tr; m.visible = v; if (c != null) m.color.setHex(c); if (e != null) { m.emissive.setHex(e); m.emissiveIntensity = k; } }
+    scene.background = bg; scene.updateMatrixWorld(true);                // a frame may read where a thing last was
+  };
+}
+
+// the step as it is at t: its camera, its objects and its 2D layer, not yet drawn to the screen
+function stageAt(p, st, t, dt) {
+  const c = camAt(st, t);
+  if (c) {
+    p.cam.position.set(...c.pos);
+    p.cam.lookAt(...c.look);
+    // minAspect: how wide (over its height) the shot must see; in a narrower frame the lens opens until it does
+    const wide = typeof st.minAspect === 'function' ? st.minAspect(t) : st.minAspect || 0, half = Math.tan((c.fov || p.cam.fov) * Math.PI / 360);
+    const fov = c.fov && wide > p.cam.aspect ? Math.atan(half * wide / p.cam.aspect) * 360 / Math.PI : c.fov;
+    if (fov && fov !== p.cam.fov) { p.cam.fov = fov; p.cam.updateProjectionMatrix(); }
+  }
+  // now, not at render: the frame projects with api.toPx, which must see this frame's camera
+  p.cam.updateMatrixWorld(true);
+  p.px.clear();
+  p.marks.length = 0; p.keep.length = 0;
+  st.frame?.(t, dt);
+}
+
 function loopFrame() {
   if (!P) return;
   P.raf = requestAnimationFrame(loopFrame);
@@ -407,20 +441,15 @@ function loopFrame() {
   } else if (p.playing) {
     for (const [ct, fn] of st.cues || []) if (prevTl < ct && ct <= t) fn();
   }
-  const c = camAt(st, t);
-  if (c) {
-    p.cam.position.set(...c.pos);
-    p.cam.lookAt(...c.look);
-    // minAspect: how wide (over its height) the shot must see; in a narrower frame the lens opens until it does
-    const wide = typeof st.minAspect === 'function' ? st.minAspect(t) : st.minAspect || 0, half = Math.tan((c.fov || p.cam.fov) * Math.PI / 360);
-    const fov = c.fov && wide > p.cam.aspect ? Math.atan(half * wide / p.cam.aspect) * 360 / Math.PI : c.fov;
-    if (fov && fov !== p.cam.fov) { p.cam.fov = fov; p.cam.updateProjectionMatrix(); }
-  }
-  // now, not at render: the frame projects with api.toPx, which must see this frame's camera
-  p.cam.updateMatrixWorld(true);
-  p.px.clear();
-  p.marks.length = 0; p.keep.length = 0;
-  st.frame?.(t, p.playing ? dt * p.speed : 0);
+  /* A caption coming in is put where it can stay: the step is run at a few moments of its time, unseen and
+     unheard, for where its subject and the pictures will be. Then the frame itself. */
+  let looked = false;
+  if (st.caption && !(import.meta.env.DEV && window.__noPlan)) planCaption(p, st, t, (T, read) => {
+    looked = true; const mosaic = p.mosaic, back = stateOf(p.scene);
+    return sfx.quietly(() => { stageAt(p, st, T, 0); const r = read(); back(); p.mosaic = mosaic; return r; });
+  });
+  if (looked && !enter) sfx.quietly(() => stageAt(p, st, prevTl, 0));     // and what a step remembers from its last frame is that frame's again
+  stageAt(p, st, t, p.playing ? dt * p.speed : 0);
   // the frame may move the camera itself; draw after it has
   if (st.view === 'pixel') {
     p.renderer.setClearColor(0x000000, 1);

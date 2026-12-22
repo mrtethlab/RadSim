@@ -544,7 +544,7 @@ export function reconstruction(api, S) {
     title: 'The filter', minW: 145, dur: 13, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
-      const x = 10, w = px.W - 20, h = 52;
+      const x = px.W > 260 ? 122 : 10, w = px.W - x - 10, h = 52;                    // room for the words beside the plots
       const k = span(t, 3, 10, api.ease.linear);
       // the profile, with the kernel sliding along it
       box(api, x, 6, w, h); curve(p0, x + 3, 9, w - 6, h - 6, { c: 'yellow', lo: 0 });
@@ -567,8 +567,8 @@ export function reconstruction(api, S) {
       else api.mark([x, 122, w, h + 18], 'cyan', t);
     },
     caption: [
-      { from: 0.8, to: 6.5, text: 'So each projection is first <b>filtered</b>: convolved with a <b>kernel</b> that has a sharp positive centre and small negative sides.', place: 'below' },
-      { from: 6.5, to: 13, text: 'Edges come out sharpened, each with a negative dip beside it. Back-projected, the dips cancel the halo.', place: 'above' },
+      { from: 0.8, to: 6.5, text: 'So each projection is first <b>filtered</b>: convolved with a <b>kernel</b> that has a sharp positive centre and small negative sides.' },
+      { from: 6.5, to: 13, text: 'Edges come out sharpened, each with a negative dip beside it. Back-projected, the dips cancel the halo.' },
     ],
   });
   const SCHED2 = [[0, 1], [1.2, 2], [2.4, 4], [3.6, 8], [4.8, 16], [6.2, 32], [7.6, 64], [9, 180]];

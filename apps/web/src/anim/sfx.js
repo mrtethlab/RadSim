@@ -2,7 +2,7 @@
    One-shots for events (an electron striking, a photon absorbed, a row read out) and a few
    held tones (the filament's hum, the rotor's whine) whose pitch a film can steer. Quiet by
    design: a cue, not a soundtrack. */
-let ac = null, master = null, muted = false;
+let ac = null, master = null, muted = false, quiet = false;
 const loops = new Map();
 
 function ctx() {
@@ -36,10 +36,12 @@ export const sfx = {
     if (master) master.gain.setTargetAtTime(m ? 0 : 0.18, ac.currentTime, 0.02);
   },
   get muted() { return muted; },
+  // run something without its sounds, leaving those that play alone
+  quietly(fn) { const was = quiet; quiet = true; try { return fn(); } finally { quiet = was; } },
   unlock() { ctx(); },
   // a tone sweeping f0 -> f1 over dur seconds with a quick attack and a decay
   tone(f0, f1 = f0, dur = 0.12, type = 'square', vol = 0.5, delay = 0) {
-    if (muted || !ctx()) return;
+    if (quiet || muted || !ctx()) return;
     const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
@@ -48,7 +50,7 @@ export const sfx = {
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
   },
   hiss(dur = 0.2, vol = 0.3, hp = 1000, delay = 0) {
-    if (muted || !ctx()) return;
+    if (quiet || muted || !ctx()) return;
     const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     s.buffer = noise(); f.type = 'highpass'; f.frequency.value = hp;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -69,6 +71,7 @@ export const sfx = {
   /* A held tone, by name, its pitch and level steered by the film each frame (hold(id, f, v));
      stop(id) or stopAll() fades it out. */
   hold(id, freq, vol = 0.2, type = 'square') {
+    if (quiet) return;
     if (muted || !ctx()) { this.stop(id); return; }
     let L = loops.get(id);
     if (!L) {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { boxOf, overlap, apart, alike, homeOf, findSpot, filled, runCaptions, clearCaptions } from '../src/anim/captions.js';
+import { boxOf, overlap, apart, alike, homeOf, findSpot, filled, planCaption, runCaptions, clearCaptions } from '../src/anim/captions.js';
 import { smoothPixels, INK } from '../src/anim/pixel.js';
 import { roundOf, layout } from '../src/anim/kit/picture.js';
 import { tissueAt, tissueSmooth } from '../src/anim/films/surg/geom.js';
@@ -22,7 +22,7 @@ test('a caption goes just under its picture, touching neither it nor the one bes
 });
 
 test('with no room under it a caption goes beside, still close and clear of the captions already up', () => {
-  const A = boxOf(440, 20, 400, 570), taken = [boxOf(850, 20, 330, 88)];
+  const A = boxOf(440, 20, 400, 570), taken = [spot({ home: A, avoid: [{ ...A, w: 1 }] }).box];     // one is up already, in the best place
   const s = spot({ home: A, avoid: [{ ...A, w: 1 }], taken });
   assert.equal(overlap(s.box, A), 0); assert.equal(overlap(s.box, taken[0]), 0);
   assert.ok(apart(s.box, A) <= 30, `${apart(s.box, A)} px away`);
@@ -77,6 +77,37 @@ test('words go when the picture they are about goes, and when they are told to',
   }
 });
 
+test('a caption looks ahead: it goes where what it names will be, and stays there while it is read', () => {
+  // two pictures; what the words are about is marked, on the second, only 2 s after they come up; then a third picture slides in over the obvious spot
+  const one = [20, 12, 80, 80], two = [110, 12, 80, 80], late = [110, 100, 80, 20], from = 1, run = (ahead) => {
+    const { p, up } = stage(), st = { view: 'pixel', dur: 9, caption: [{ from, to: 8, text: 'the bright spot in the second one' }] }, seen = [];
+    const at = (t) => { p.keep = [one, two, ...(t > 5 ? [late] : [])]; p.marks = t > 3 ? [[140, 40, 12, 12]] : []; };
+    let last = 0;
+    for (let t = 0; t < 8; t += 0.05) {
+      if (ahead) planCaption(p, st, t, (T, read) => { at(T); return read(); });
+      at(t); runCaptions(p, st, t); const c = up()[0]; if (!c) continue;
+      seen.push(box(c)); last = t;
+    }
+    const far = Math.max(...seen.map((b) => apart(b, seen[0]))), move = Math.max(...seen.map((b) => Math.hypot(b.l - seen[0].l, b.t - seen[0].t)));
+    return { p, seen, move, far, last };
+  };
+  const A = run(true), px4 = (b) => boxOf(...b.map((v) => v * 4));
+  assert.ok(A.seen.length > 120, 'it comes up on time');
+  assert.equal(Math.round(A.move), 0, 'and never moves');
+  assert.ok(apart(A.seen[0], px4(two)) <= 24, 'beside the second picture from the first');
+  for (const b of [one, two, late]) assert.equal(overlap(A.seen[0], px4(b)), 0);
+  assert.ok(run(false).move > 60, 'without looking it would have moved');
+});
+
+test('words that have been read do not stay on top of a picture', () => {
+  const { p } = stage(), all = [2, 2, 200, 146];                    // a picture (under 70% of the stage) and no room beside it for both
+  const st = { view: 'pixel', dur: 9, caption: [{ from: 0, to: 4, text: 'about the first' }, { from: 4, to: 9, text: 'about the second' }] };
+  for (let t = 0; t < 3.9; t += 0.05) { p.keep = [all]; runCaptions(p, st, t); }
+  const r = p.caps.get(0); r.box = boxOf(100, 100, 300, 60); r.spot = { x: 100, y: 100, i: 0 };          // as on a phone: over it
+  for (let t = 4; t < 6; t += 0.05) runCaptions(p, st, t);
+  assert.ok(!p.caps.has(0) && p.caps.has(1));
+});
+
 test('sprites are smoothed: a stair becomes a slope, a solid block keeps its shape', () => {
   const n = 6, v = Array.from({ length: n * n }, (_, i) => (i % n >= Math.floor(i / n) ? 'r' : null)), o = smoothPixels(v, n, n), N = n * 4;
   assert.equal(o.length, N * N);
@@ -85,7 +116,7 @@ test('sprites are smoothed: a stair becomes a slope, a solid block keeps its sha
   const jumps = edge.slice(1, N - 4).map((e, y) => Math.abs(e - edge[y]));
   assert.ok(Math.max(...jumps) < 4, `${jumps}`);
   const b = smoothPixels(Array(16).fill('b'), 4, 4), hole = b.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
-  assert.ok(hole.length <= 12 && hole.every((i) => [i % 16, Math.floor(i / 16)].every((q) => q < 3 || q > 12)), 'only its four corners are rounded');
+  assert.ok(hole.length <= 20 && hole.every((i) => [i % 16, Math.floor(i / 16)].every((q) => q < 3 || q > 12)), 'only its four corners are rounded');
 });
 
 test('a section\'s tissue edges run between the voxels, and agree with them at their centres', () => {

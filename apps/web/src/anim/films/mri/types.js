@@ -106,7 +106,7 @@ export function types(api, S) {
     const { to } = panels(L);
     const f = found('brain', ms ? 'ms.t1gd' : 'tumour.t1gd', ms ? 'ms.t1' : 'tumour.t1', { thr: 40 });
     if (!ms && t > 5 && f[0]) api.mark(to(1, f[0]), 'lime', t);
-    if (ms && t > 10) for (const b of f.slice(0, 2)) api.mark(to(1, b), 'lime', t);
+    if (ms && t > 9.2) for (const b of f.slice(0, 2)) api.mark(to(1, b), 'lime', t);
   }
   // ---------------------------------------------------------------- the spine
   const SPC = [40, 0, 176, 256];                                     // the spine's sagittal pictures, cropped to the column
