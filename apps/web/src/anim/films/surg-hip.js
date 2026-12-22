@@ -16,6 +16,7 @@
    head. The target and the entry are found at build time from the tissue crop (the first bone
    down the working view's beam through the head-neck junction), so the needle stops on bone. */
 import { buildKit, LANDMARKS, v3, place } from './surg/kit.js';
+import { around } from './surg/around.js';
 import { beamAxes, sectionAxes } from './surg/geom.js';
 
 const AP = { orbital: 0, tilt: 0 };
@@ -494,6 +495,7 @@ export async function build(api) {
       { title: 'Contrast', steps: steps.arthro },
       { title: 'Lidocaine and steroid', steps: steps.inj },
       { title: 'Closing', steps: closing },
+      await around(api, 'hip'),
     ],
   };
 }

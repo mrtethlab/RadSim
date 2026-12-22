@@ -22,6 +22,7 @@
    beam's fan shown); between them the monitor holds the last image, the needle where it was
    when the beam was last on. */
 import { buildKit, LANDMARKS, v3 } from './surg/kit.js';
+import { around } from './surg/around.js';
 import { MAT, canvasTex } from './surg/props.js';
 
 const D2R = Math.PI / 180;
@@ -472,6 +473,7 @@ export async function build(api) {
     { title: 'Insertion', steps: insertion },
     { title: 'CSF', steps: csfSteps },
     { title: 'Closing', steps: closing },
+    await around(api, 'lp'),
   ];
   return { title: 'Lumbar puncture', chapters };
 }

@@ -17,6 +17,7 @@
    the beam first meets solid bone (4 mm of it or more, not a stray voxel; measured in the browser
    with the kit's tissue crops, K.tissuesAlong), so the cannula ends on bone as it should. */
 import { buildKit, VIEWS, LANDMARKS } from './surg/kit.js';
+import { around } from './surg/around.js';
 
 const D = Math.PI / 180;
 
@@ -612,6 +613,7 @@ export async function build(api) {
       { title: 'S-spine', steps: sacrum },
       { title: 'C-spine', steps: cervical },
       { title: 'Closing', steps: closing },
+      await around(api, 'rfa'),
     ],
   };
 }

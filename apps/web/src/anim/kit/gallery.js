@@ -81,6 +81,7 @@ export function bars(api, box, rows, t, { max, log = null, t0 = 0.5, every = 0.5
   const { px, span } = api, [x, y, w, h] = box, lh = h / rows.length, bw = w - lab - 44;
   rows.forEach(([l, v, s, c], i) => {
     const k = span(t, t0 + i * every, t0 + 0.9 + i * every), f = log ? Math.log(v / log) / Math.log(max / log) : v / max, yy = Math.round(y + i * lh + lh / 2);
+    if (k <= 0) return;
     px.text(l, x + lab - 4, yy - 2, 'grey', k, 1, 'right');
     px.rect(x + lab, yy - 3, Math.max(1, bw * f * k), 7, c, 0.95);
     px.text(s, x + lab + Math.max(1, bw * f * k) + 4, yy - 2, c, k);

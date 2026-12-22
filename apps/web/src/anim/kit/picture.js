@@ -79,6 +79,7 @@ export function point(api, b, f, t, c = 'yellow') {
    per group in the manifest. tile(group, name) is its canvas, made once. only: just these groups. */
 export async function loadSheets(manifest, only = null) {
   const base = import.meta.env.BASE_URL + 'anim/', man = await (await fetch(base + manifest)).json(), im = {}, cv = new Map();
+  for (const e of Object.values(man)) if (e.n) { e.w = e.w || e.n; e.h = e.h || e.n; }            // (the MRI film's are square)
   await Promise.all(Object.entries(man).filter(([g]) => !only || only.includes(g)).map(async ([g, e]) => { const i = new Image(); i.src = base + e.file; await i.decode(); im[g] = i; }));
   const tile = (g, name) => {
     const key = g + '/' + name; let c = cv.get(key);
