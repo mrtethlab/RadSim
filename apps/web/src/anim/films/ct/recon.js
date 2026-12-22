@@ -301,7 +301,7 @@ export function reconstruction(api, S) {
     ],
   });
   steps.push({
-    title: 'Among the atoms', dur: 13, view: 'pixel', scale: (t) => (t < 0.8 ? '1 cm' : t < 1.6 ? '1 mm' : '100 pm'),
+    title: 'Among the atoms', minW: 190, dur: 13, view: 'pixel', scale: (t) => (t < 0.8 ? '1 cm' : t < 1.6 ? '1 mm' : '100 pm'),
     cues: [[2.9, () => sfx.pew(1300)], [8.1, () => sfx.zap()]],
     frame(t) {
       if (t < 2.2) {
@@ -326,7 +326,7 @@ export function reconstruction(api, S) {
   // one ray down the middle: through the abdomen, the aorta's edge, the vertebral body, the canal
   const mid = chans[NCH / 2];
   steps.push({
-    title: 'One ray, one sum', dur: 12, view: 'pixel', scale: '10 cm',
+    title: 'One ray, one sum', minW: 205, dur: 12, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
       const s = 0.64, V = view(6, 22, s), yDet = Math.round(V.iy + V.h + 10);
@@ -452,7 +452,7 @@ export function reconstruction(api, S) {
   const order4 = [0, 90, 45, 135];
   const parProfile = (a) => Array.from(R.par.p.subarray(a * N, a * N + N));
   steps.push({
-    title: 'Back-projection', dur: 13, view: 'pixel', scale: '10 cm',
+    title: 'Back-projection', minW: 220, dur: 13, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
       const s = 1.05, size = N * s, x0 = Math.round(px.W / 2 - size / 2) + 24, y0 = Math.round((px.H - size) / 2) + 2;
@@ -541,7 +541,7 @@ export function reconstruction(api, S) {
   // ---- the filter
   const p0 = parProfile(0), q0 = Array.from(filterRow(Float32Array.from(p0), R.K.soft));
   steps.push({
-    title: 'The filter', dur: 13, view: 'pixel', scale: '10 cm',
+    title: 'The filter', minW: 145, dur: 13, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
       const x = 10, w = px.W - 20, h = 52;

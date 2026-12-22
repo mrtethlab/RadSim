@@ -132,7 +132,7 @@ export async function secured(api, S) {
       ],
     },
     {
-      title: 'Saline in the vein', dur: 12, scale: '1 mm',
+      title: 'Saline in the vein', minW: 145, dur: 12, scale: '1 mm',
       enter() { S.reset(); S.supplies(4); S.painter.paint(sitePaint()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; },
       cam: [[0, ...C.side(14, 20, 1, 32)], [2.6, v3.add(C.veinC(0.69, 1.2), v3.add(v3.mul(C.Sd, 1.3), v3.mul(S.F.n, 0.1))), C.veinC(0.69, 1.2), 30]],
       cues: [[0.3, () => sfx.whoosh()]],

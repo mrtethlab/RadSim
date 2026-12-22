@@ -379,7 +379,7 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'High energy: bone and tissue alike', dur: 13, view: 'pixel', scale: '1 cm',
+      title: 'High energy: bone and tissue alike', minW: 190, dur: 13, view: 'pixel', scale: '1 cm',
       enter() { focusSnd = -1; },
       frame(t) {
         px.fillAll('ink');
@@ -453,11 +453,11 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'The bone mineral image', dur: 14, view: 'pixel', scale: '10 cm',
+      title: 'The bone mineral image', minW: 190, dur: 14, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
         if (!SP) return;
-        const H = px.H, hs = Math.floor((H - 26) / 2), cs = hs / SP.nz, ws = SP.nx * cs;
+        const H = Math.min(px.H, Math.floor((px.W - 30) * SP.nz / SP.nx / 1.5) + 22), hs = Math.floor((H - 26) / 2), cs = hs / SP.nz, ws = SP.nx * cs;
         const hb = H - 20, cb = hb / SP.nz, wb = SP.nx * cb;
         const gap = 14, total = ws + gap + wb, x0 = Math.round((px.W - total) / 2), xb = x0 + ws + gap;
         const lo = mapCanvas(SP, 'lo', loCol), hi = mapCanvas(SP, 'hi', hiCol), bm = mapCanvas(SP, 'bmd', bmdCol), so = mapCanvas(SP, 'soft', softCol);

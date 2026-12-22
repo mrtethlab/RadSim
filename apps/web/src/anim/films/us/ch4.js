@@ -243,7 +243,7 @@ export function artefacts(api, S) {
     {
       title: 'Frequency: detail or depth', dur: 15, scale: '10 cm',
       enter() { S.roomReset(); M.reset(); },
-      cam: monCam,
+      cam: monCam, minAspect: 1.4,
       frame(t) {
         M.keep(api);
         const wipe = Math.round(span(t, 1, 5) * 40) / 40;
@@ -267,7 +267,7 @@ export function artefacts(api, S) {
     {
       title: 'Acoustic shadowing', dur: 18, scale: (t) => (t < 7 ? '10 cm' : '1 cm'),
       enter() { S.roomReset(); M.reset(); M.paint(fr, seat.g, 'seat'); },
-      cam: monCam,
+      cam: monCam, minAspect: 1.4,
       cues: [[7, () => sfx.whoosh()]],
       frame(t) {
         if (t < 7) {
@@ -291,7 +291,7 @@ export function artefacts(api, S) {
     {
       title: 'Posterior enhancement', dur: 18, scale: (t) => (t < 7 ? '10 cm' : '1 cm'),
       enter() { S.roomReset(); M.reset(); M.paint(fr, seat.g, 'seat'); },
-      cam: monCam,
+      cam: monCam, minAspect: 1.4,
       cues: [[7, () => sfx.whoosh()]],
       frame(t) {
         if (t < 7) {

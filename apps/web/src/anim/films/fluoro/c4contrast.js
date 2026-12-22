@@ -301,7 +301,7 @@ export function contrastChapter(api, S) {
       ],
     },
     {
-      title: 'On the monitor: barium', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'On the monitor: barium', minW: 160, dur: 17, view: 'pixel', scale: '1 cm',
       cues: [[12.5, () => sfx.click()]],
       frame(t) {
         px.fillAll('ink');
@@ -351,7 +351,7 @@ export function contrastChapter(api, S) {
       ],
     },
     {
-      title: 'DSA: the mask', dur: 14, view: 'pixel', scale: '1 cm',
+      title: 'DSA: the mask', minW: 160, dur: 14, view: 'pixel', scale: '1 cm',
       cues: [[0.4, () => sfx.blip(990)], [0.9, () => sfx.blip(990)], [1.4, () => sfx.blip(990)], [1.9, () => sfx.blip(990)]],
       frame(t) {
         px.fillAll('ink');
@@ -376,7 +376,7 @@ export function contrastChapter(api, S) {
       ],
     },
     {
-      title: 'DSA: subtraction', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'DSA: subtraction', minW: 160, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('ink');
         const n = DSA.n, sc = Math.max(1, Math.floor((px.H - 24) / n)), [x, y] = panelAt(n, sc);
@@ -398,7 +398,7 @@ export function contrastChapter(api, S) {
       ],
     },
     {
-      title: 'Roadmap', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'Roadmap', minW: 160, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('ink');
         const n = DSA.n, sc = Math.max(1, Math.floor((px.H - 24) / n)), [x, y] = panelAt(n, sc);

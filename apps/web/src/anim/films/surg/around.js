@@ -82,7 +82,7 @@ export async function around(api, kind) {
         ],
       }),
       {
-        title: 'The pressure', dur: 15, view: 'pixel', scale: null, cues: [[4.5, () => sfx.blip(660)], [11, () => sfx.down()]],
+        title: 'The pressure', minW: 160, dur: 15, view: 'pixel', scale: null, cues: [[4.5, () => sfx.blip(660)], [11, () => sfx.down()]],
         frame(t) {
           px.fillAll('ink');
           const cx = Math.round(px.W / 2), y1 = Math.min(120, px.H - 74), y0 = 10, Y = (v) => y1 - v / 40 * (y1 - y0);

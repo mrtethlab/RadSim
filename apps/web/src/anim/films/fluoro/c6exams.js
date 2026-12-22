@@ -112,7 +112,7 @@ export function examsChapter(api, S) {
       ],
     }),
     {
-      title: 'The skin’s dose', dur: 18, view: 'pixel', frame: skin, fadeOut: 1.2,
+      title: 'The skin’s dose', minW: 175, dur: 18, view: 'pixel', frame: skin, fadeOut: 1.2,
       cues: [[11, () => sfx.blip(660)]],
       caption: [
         { from: 0.5, to: 11, text: 'A long procedure aims at one patch of skin for an hour. Turn the C by turns to <b>different angles</b>, and no single patch takes it all.', corner: true },

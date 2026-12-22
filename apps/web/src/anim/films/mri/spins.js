@@ -344,7 +344,7 @@ export function relaxation(api, S) {
       ],
     },
     {
-      title: 'T1, PD and T2 weighting', dur: 19, ...PIX, scale: '10 cm', frame: weighting,
+      title: 'T1, PD and T2 weighting', minW: 145, dur: 19, ...PIX, scale: '10 cm', frame: weighting,
       caption: [
         { from: 0.5, to: 5, text: 'Short TR, short TE: <b>T1-weighted</b>. Tissue with a short T1 has grown back, so fat is bright and fluid dark.' },
         { from: 5, to: 12, text: 'Long TR, short TE: <b>proton density</b>. Everything has grown back; what is left is how much hydrogen each holds.' },

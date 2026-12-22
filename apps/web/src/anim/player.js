@@ -295,8 +295,8 @@ function jumpStep(d) {
 function jumpTo(i) { if (!P?.flat[i]) return; P.pending = i; sfx.stopAll(); }
 // (development only: a step at a time into it, for checking a film's frames)
 if (import.meta.env.DEV) {
-  window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; };
-  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); } };          // a frame now, whatever the tab's own rate
+  window.__animSeek = (i, t = 0) => { if (!P?.flat[i]) return; P.pending = i; P.seekT = t; return P.flat[i].dur ?? P.flat[i].st?.dur; };
+  window.__animDraw = () => { if (P) { cancelAnimationFrame(P.raf); loopFrame(); return { keep: P.keep, W: P.px.W, H: P.px.H }; } };          // a frame now, whatever the tab's own rate
 }
 
 function paintChapters() {
@@ -323,8 +323,10 @@ function resize() {
   P.renderer.setSize(r.width, r.height, false);
   P.cam.aspect = r.width / Math.max(1, r.height);
   P.cam.updateProjectionMatrix();
-  P.px.resize(r.width, r.height);
+  P.px.resize(r.width, r.height, need(P.flat[P.idx]));
 }
+// the least width of 8-bit layer a step's picture needs (its minW): a phone held upright is 128 wide, and grows for it
+const need = (st) => (import.meta.env.DEV && window.__animNeed) || st?.minW || 0;
 function onKey(e) {
   if (!P) return;
   if (e.key === 'Escape') { closeAnimation(); e.preventDefault(); }
@@ -379,6 +381,7 @@ function loopFrame() {
   const i = p.idx, st = p.flat[i], t = p.tl;
   if (enter) {
     const wasPlaying = p.playing;
+    if (need(st) !== p.px.minW) { const r = d.stage.getBoundingClientRect(); p.px.resize(r.width, r.height, need(st)); }
     if (!st.keepSound) sfx.stopAll();
     p.mosaic = 0;
     p.markCache.clear();
@@ -396,7 +399,10 @@ function loopFrame() {
   if (c) {
     p.cam.position.set(...c.pos);
     p.cam.lookAt(...c.look);
-    if (c.fov && c.fov !== p.cam.fov) { p.cam.fov = c.fov; p.cam.updateProjectionMatrix(); }
+    // minAspect: how wide (over its height) the shot must see; in a narrower frame the lens opens until it does
+    const wide = typeof st.minAspect === 'function' ? st.minAspect(t) : st.minAspect || 0, half = Math.tan((c.fov || p.cam.fov) * Math.PI / 360);
+    const fov = c.fov && wide > p.cam.aspect ? Math.atan(half * wide / p.cam.aspect) * 360 / Math.PI : c.fov;
+    if (fov && fov !== p.cam.fov) { p.cam.fov = fov; p.cam.updateProjectionMatrix(); }
   }
   // now, not at render: the frame projects with api.toPx, which must see this frame's camera
   p.cam.updateMatrixWorld(true);
@@ -433,7 +439,7 @@ function loopFrame() {
     if (d.cap.dataset.text !== cap.text) {
       d.cap.dataset.text = cap.text;
       d.cap.innerHTML = cap.text;
-      p.capPos = null; p.capHome = null;                      // a new caption: placed afresh
+      p.capPos = null; p.capHome = null; d.cap.style.maxWidth = '';   // a new caption: placed afresh
     }
     d.cap.classList.add('show');
     const k = held ? 1 : clamp01(Math.min(t - cap.from, cap.to - t) / 0.35);
@@ -454,7 +460,8 @@ function loopFrame() {
 /* Where the caption goes: right under what it is about (the point it names, or the brackets
    drawn this frame), so the eye does not cross the screen to read it; above it, or beside it,
    when that would cover the highlight, a panel or an event's path (api.keepOut), or run off the
-   frame. Eased, so it does not jitter with a moving camera. With nothing to sit by, bottom left. */
+   frame. Eased, so it does not jitter with a moving camera. With nothing to sit by, bottom left. Where
+   no spot is free, the one that covers least (openSpot). */
 /* The reading delay. A caption is up from `from` to `to` in step time; reading it takes about
    1.2 s plus its words at 3 a second (a relaxed 180 a minute). Where its window is shorter, the
    step's clock runs slower over that window, the animation with it, so the words and what they
@@ -475,6 +482,16 @@ function placeCaption(p, cap, t) {
   if (cap.at) { const a = cap.at(t); if (a) anchor = [a[0] - 2, a[1] - 2, 4, 4]; }
   if (!anchor && p.marks.length) anchor = p.marks[p.marks.length - 1];
   let x = M, y = sr.height - ch - M;
+  const all = [...p.keep.map((k) => [k, 1]), ...p.marks.map((k) => [k, 2])].map(([k, w]) => ({ l: k[0] * sx, t: k[1] * sy, r: (k[0] + k[2]) * sx, b: (k[1] + k[3]) * sy, w }));
+  /* The least covering of the corners, the middles of the edges and the spots given: what is pointed at counts double.
+     Bottom left unless another is clearly better, and where the caption already is unless that is. */
+  const over = ([l, t]) => all.reduce((s, o) => s + o.w * Math.max(0, Math.min(l + cw, o.r) - Math.max(l, o.l)) * Math.max(0, Math.min(t + ch, o.b) - Math.max(t, o.t)), 0);
+  const openSpot = (more = []) => {
+    const X = [M, sr.width - cw - M, (sr.width - cw) / 2], Y = [sr.height - ch - M, M], cX = (v) => Math.max(M, Math.min(X[1], v)), cY = (v) => Math.max(M, Math.min(Y[0], v));
+    let best = p.capHome && p.capHome[0] <= X[1] + 1 && p.capHome[1] <= Y[0] + 1 ? p.capHome : [X[0], Y[0]], least = over(best);
+    for (const q of [...X.flatMap((v) => Y.map((u) => [v, u])), ...more.map(([u, v]) => [cX(u), cY(v)])]) { const o = over(q); if (o < least * 0.75 - 200) { best = q; least = o; } }
+    return best;
+  };
   if (anchor && !cap.corner) {
     const A = { l: anchor[0] * sx, t: anchor[1] * sy, r: (anchor[0] + anchor[2]) * sx, b: (anchor[1] + anchor[3]) * sy };
     const cx = (A.l + A.r) / 2, cy = (A.t + A.b) / 2;
@@ -495,8 +512,17 @@ function placeCaption(p, cap, t) {
       const [px_, py_] = at[o](), r = { l: px_, t: py_, r: px_ + cw, b: py_ + ch };
       if (fits(r) && clear(r)) { best = [px_, py_]; break; }
     }
-    if (!best) best = [M, sr.height - ch - M];               // no room round it: the corner, not over it
+    if (!best) best = openSpot(order.map((o) => at[o]()));    // no room round it
     [x, y] = best;
+  } else if (over([x, y]) > 0) [x, y] = openSpot();
+  // still over something, with a strip free beside it all: a narrower caption, in the strip (once, then it keeps that width)
+  if (all.length && !d.cap.style.maxWidth && over([x, y]) > 200) {
+    const left = Math.min(...all.map((o) => o.l)) - 2 * M, right = sr.width - Math.max(...all.map((o) => o.r)) - 2 * M, w = Math.floor(Math.max(left, right));
+    if (w >= 200 && w < cw) {
+      d.cap.style.maxWidth = w + 'px';
+      if (d.cap.offsetHeight + 2 * M <= sr.height) { p.capPos = null; p.capHome = null; placeCaption(p, cap, t); return; }
+      d.cap.style.maxWidth = '';
+    }
   }
   /* Steady, so it can be read: once placed, the caption stays where it is while that spot still
      fits, covers nothing it must not, and is still near its anchor (within REST px of where it

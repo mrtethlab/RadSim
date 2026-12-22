@@ -375,7 +375,7 @@ export function scanner(api, S) {
       ],
     },
     {
-      title: 'Data acquisition', dur: 12, view: 'pixel', fadeOut: 0.5, scale: '1 cm',
+      title: 'Data acquisition', minW: 145, dur: 12, view: 'pixel', fadeOut: 0.5, scale: '1 cm',
       cues: Array.from({ length: 24 }, (_, k) => [0.25 + k * 0.5, () => sfx.tick()]),
       frame(t) {
         const r = dasScene(t);

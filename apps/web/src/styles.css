@@ -2438,6 +2438,8 @@ body:not(.mode-dxa) .dxmodal{display:none}
 body.mobile .surg-menu button{min-height:44px}
 body.mobile .anim-title{font-size:16px}
 body.mobile .anim-cap{font-size:13px; left:10px; bottom:10px}
+/* on a phone the steps have a row to themselves, over the buttons: a long film has 80 */
+@media (max-width:640px){ .anim-bar{flex-wrap:wrap; row-gap:4px; justify-content:space-between} .anim-steps{order:-1; flex:1 0 100%; gap:1px; height:18px} .anim-seg{min-width:0} }
 @media (prefers-reduced-motion: reduce){ .anim-stepname.show{animation:none; opacity:1} }
 
 /* ---- PROTOCOL TRAINER (src/trainer/protocolTrainer.js) ---------------------------------- */

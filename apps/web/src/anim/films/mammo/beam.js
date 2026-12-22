@@ -67,7 +67,7 @@ export async function beamChapter(api, S) {
       },
     },
     {
-      title: 'Bremsstrahlung in molybdenum', dur: 13, view: 'pixel', scale: '100 pm',
+      title: 'Bremsstrahlung in molybdenum', minW: 145, dur: 13, view: 'pixel', scale: '100 pm',
       cues: [[3.7, () => sfx.pew(1500)]],
       frame(t) {
         const panel = [px.W - 104, 4, 100, 62];
@@ -81,7 +81,7 @@ export async function beamChapter(api, S) {
       ],
     },
     {
-      title: 'Molybdenum’s K lines', dur: 15, view: 'pixel', scale: '100 pm',
+      title: 'Molybdenum’s K lines', minW: 145, dur: 15, view: 'pixel', scale: '100 pm',
       cues: [[3.4, () => sfx.blip(660)], [5.4, () => sfx.ping(1568)], [12.4, () => sfx.blip(660)], [14.4, () => sfx.ping(1760)]],
       frame(t) {
         const panel = [px.W - 104, 4, 100, 62];

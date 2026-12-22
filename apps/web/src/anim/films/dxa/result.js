@@ -303,12 +303,12 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'The hip’s regions', dur: 15, view: 'pixel', scale: '10 cm',
+      title: 'The hip’s regions', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
       cues: [[1.2, () => sfx.blip(660)], [4.2, () => sfx.blip(740)], [6.2, () => sfx.blip(830)], [8.6, () => sfx.blip(990)]],
       frame(t) {
         px.fillAll('ink');
         if (!HP) return;
-        const h = px.H - 16, cell = h / HP.nz, g = { x: 14, y: 8, cell, w: HP.nx * cell, h };
+        const cell = Math.min((px.H - 16) / HP.nz, (px.W - 92) / HP.nx), h = HP.nz * cell, g = { x: 14, y: 8, cell, w: HP.nx * cell, h };
         blit(px, mapCanvas(HP, 'bmd', hipCol), g.x, g.y, cell);
         api.keepOut([g.x, g.y, g.w, g.h]);
         const show = [['Neck', 1], ['Troch', 4], ['Inter', 6], ['Wards', 8.6], ['Total', 10]];

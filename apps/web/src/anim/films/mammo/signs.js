@@ -113,7 +113,7 @@ export function signsChapter(api, S) {
         ],
       }),
       {
-        title: 'Finding it with a needle', dur: 19, view: 'pixel', scale: '1 cm', frame: stereo,
+        title: 'Finding it with a needle', minW: 175, dur: 19, view: 'pixel', scale: '1 cm', frame: stereo,
         cues: [[0.9, () => sfx.blip(700)], [4.1, () => sfx.blip(700)], [13.6, () => sfx.blip(990)], ...Array.from({ length: 6 }, (_, i) => [14.55 + i * 0.55, () => sfx.tick()])],
         caption: [
           { from: 0.5, to: 7.5, text: 'Specks too small to feel or to see on ultrasound still have to be sampled. Two pictures, from <b>15°</b> either side: the same target casts its shadow in two places.' },

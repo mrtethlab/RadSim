@@ -62,11 +62,13 @@ export class PixelLayer {
     this.under = under; this.ug = under?.getContext('2d') || null; this.dirty = false;
     this.cv = canvas;
     this.g = canvas.getContext('2d');
-    this.H = rows;
+    this.H = this.rows = rows; this.minW = 0;
     this.W = rows;
     this.alpha = 1;
   }
-  resize(cssW, cssH) {
+  // `rows` tall, or taller where that would leave it narrower than minW (finer pixels, all of the picture)
+  resize(cssW, cssH, minW = 0) {
+    this.minW = minW; this.H = Math.max(this.rows, Math.ceil(minW * cssH / Math.max(1, cssW)));
     this.W = Math.max(1, Math.round(this.H * cssW / Math.max(1, cssH)));
     this.cv.width = this.W; this.cv.height = this.H;
     this.g.imageSmoothingEnabled = false;

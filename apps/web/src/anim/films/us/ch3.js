@@ -223,7 +223,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'Focusing and steering', dur: 18, view: 'pixel', scale: '1 mm',
+      title: 'Focusing and steering', minW: 285, dur: 18, view: 'pixel', scale: '1 mm',
       cues: [0.3, 4.8, 9.3, 13.8].map((c) => [c, () => sfx.blip(1500)]),
       frame(t) {
         px.fillAll('ink');
@@ -280,7 +280,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'Frame rate', dur: 15, view: 'pixel', scale: '10 cm',
+      title: 'Frame rate', minW: 145, dur: 15, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
         const sw = Math.min(118, Math.floor(px.W / 2 - 64)), y0 = 12;
@@ -313,7 +313,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'Time-gain compensation', dur: 15, scale: '10 cm',
+      title: 'Time-gain compensation', minAspect: 1.4, dur: 15, scale: '10 cm',
       enter() { S.roomReset(); M.reset(); },
       cam: [[0, W.monPos, W.monLook, 36]],
       frame(t) {
@@ -330,7 +330,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'Gain and dynamic range', dur: 15, scale: '10 cm',
+      title: 'Gain and dynamic range', minAspect: 1.4, dur: 15, scale: '10 cm',
       enter() { S.roomReset(); M.reset(); },
       cam: [[0, W.monPos, W.monLook, 36]],
       frame(t) {

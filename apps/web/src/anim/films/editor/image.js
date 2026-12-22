@@ -160,7 +160,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'Paint and fill', dur: 17, view: 'pixel', scale: '10 cm',
+      title: 'Paint and fill', minW: 285, dur: 17, view: 'pixel', scale: '10 cm',
       cues: [
         ...E.stoneOrder.map((_, k) => [STROKE0 + k * PER, () => sfx.blip(700 + (k % 5) * 40)]),
         ...SIDE.map(([, at]) => [at, () => sfx.tick()]), [7.0, () => sfx.tick()],
@@ -230,7 +230,7 @@ export function imaging(api, S) {
       caption: [{ from: 0.8, to: 11, text: '<b>Save to session</b> makes the edited volume a subject: the rooms can now lay it on the table, shown as its voxels, and image it.' }],
     },
     {
-      title: 'Through the voxels', dur: 15, scale: (t) => (t < 4 ? '10 cm' : '1 cm'),
+      title: 'Through the voxels', minW: 220, dur: 15, scale: (t) => (t < 4 ? '10 cm' : '1 cm'),
       enter() {
         S.only('room'); S.put(S.shellG, R.g, D.room.centre); S.shellG.rotation.y = 0; S.colourShell(true);
         setOpacity(S.shell, 0.55); setOpacity(R.r.deck, 0.35); S.paintImage(0);
@@ -398,7 +398,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'CT of the same voxels', dur: 15, scale: '10 cm',
+      title: 'CT of the same voxels', minW: 145, dur: 15, scale: '10 cm',
       enter() {
         S.only('ct'); sfx.stop('gantry');
         if (S.meshes.skin) S.meshes.skin.visible = false; if (S.meshes.bone) S.meshes.bone.visible = false;
@@ -489,7 +489,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'MRI', dur: 17, view: 'pixel', scale: '10 cm',
+      title: 'MRI', minW: 220, dur: 17, view: 'pixel', scale: '10 cm',
       cues: [[1, () => sfx.power()], [8, () => sfx.blip(660)]],
       frame(t) {
         px.fillAll('ink');
@@ -510,7 +510,7 @@ export function imaging(api, S) {
       ],
     },
     {
-      title: 'One voxel, every question', dur: 16, view: 'pixel', scale: null, fadeOut: 1,
+      title: 'One voxel, every question', minW: 200, dur: 16, view: 'pixel', scale: null, fadeOut: 1,
       frame(t) {
         px.fillAll('ink');
         const rows = [['LIVER', 11], ['FAT', 2], ['BLOOD', 8], ['URINE', 5], ['BONE', 18], ['GAS', 0]], cols = [['HU', 'yellow'], ['Z', 'cyan'], ['T1', 'orange'], ['T2', 'pink']];

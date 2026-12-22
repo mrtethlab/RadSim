@@ -308,7 +308,7 @@ export function protectChapter(api, S) {
       ],
     },
     {
-      title: 'Receptor close, skin far', dur: 18, fadeOut: 1, scale: '10 cm',
+      title: 'Receptor close, skin far', minW: 160, dur: 18, fadeOut: 1, scale: '10 cm',
       enter() { room(false); U.skinAlpha(0.6); },
       cam: [[0, [30, 10, 230], [-5, 0, 0], 38], [18, [40, 15, 220], [-5, 2, 0], 38]],
       frame(t) {

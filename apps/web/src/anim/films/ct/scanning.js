@@ -104,7 +104,7 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'The scout', dur: 13, scale: '10 cm',
+      title: 'The scout', minW: 145, dur: 13, scale: '10 cm',
       enter() { base({ inside: true, shell: 0 }); S.setCouch(S.couchForMeshZ(370), 0); },
       cam: [[0, [210, 120, 170], [0, 0, -5], 38], [13, [190, 100, 120], [0, 0, -12], 38]],
       frame(t) {
@@ -128,11 +128,11 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'Planning the range', dur: 12, view: 'pixel', scale: '10 cm',
+      title: 'Planning the range', minW: 200, dur: 12, view: 'pixel', scale: '10 cm',
       cues: [[1.5, () => sfx.click()], [4.4, () => sfx.click()], [7.4, () => sfx.click()]],
       frame(t) {
         px.fillAll('ink');
-        const h = px.H - 14, sc = h / scout.h, w = Math.round(scout.w * sc), x = Math.round(px.W / 2 - w / 2) - 30, y = 7;
+        const sc = Math.min((px.H - 14) / scout.h, (px.W - 74) / scout.w), h = scout.h * sc, w = Math.round(scout.w * sc), x = Math.max(6, Math.round(px.W / 2 - w / 2) - 30), y = 7;
         drawGrey(px, scout.w, scout.h, x, y, sc, (i) => scout.v[i], { smooth: true });
         api.keepOut([x, y, w, h]);
         const r0 = 14, r1 = 334;                         // the lung apices; below the symphysis

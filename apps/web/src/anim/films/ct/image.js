@@ -257,10 +257,10 @@ export function picture(api, S) {
       ],
     },
     {
-      title: 'Coronal and sagittal', dur: 10, view: 'pixel', scale: '10 cm',
+      title: 'Coronal and sagittal', minW: 200, dur: 10, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
-        const h = px.H - 16, s = h / I.cor.h, wc = I.cor.w * s, ws = I.sag.w * s, gap = 10;
+        const h0 = px.H - 16, s = Math.min(h0 / I.cor.h, (px.W - 26) / (I.cor.w + I.sag.w)), wc = I.cor.w * s, ws = I.sag.w * s, h = I.cor.h * s, gap = 10;
         const x0 = Math.round((px.W - wc - ws - gap) / 2), y0 = 8;
         const k = span(t, 0.2, 1.2);
         drawSlice(px, I.cor, x0, y0, s, { L: 40, W: 400, sigma: 6, a: k, seed: 9 });
