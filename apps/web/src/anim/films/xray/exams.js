@@ -1,9 +1,9 @@
-/* X-RAY FILM, chapter 6: the exams, and what each is for. Why two views; the chest and what is found
+/* X-RAY FILM: the exams, and what each is for. Why two views; the chest and what is found
    on it; erect or supine; PA or AP; the abdomen; reading a fracture; checking a repair; joints; a
-   child's growth plates; a request and its views. Every film is the app's own ray-caster through the
+   child's growth plates. Every film is the app's own ray-caster through the
    shipped anatomy, the disease stamped into the tissue (core/pathology.js), at the exam's own
    technique (scripts/build-anim-xray.mjs). */
-import { gallery, table } from '../../kit/gallery.js';
+import { gallery } from '../../kit/gallery.js';
 
 export function exams(api, S) {
   const P = S.pics, T = (g, n) => P.tile(g, n), { px, span } = api;
@@ -104,7 +104,7 @@ export function exams(api, S) {
       ],
     }),
     gallery(api, {
-      title: 'A child is not a small adult', dur: 15, scale: '1 cm',
+      title: 'A child is not a small adult', dur: 15, fadeOut: 1.2, scale: '1 cm',
       pics: [{ src: T('limb', 'knee.ap'), label: 'ADULT' }, { src: T('child', 'knee'), label: '11 YEARS', at: 2.5, c: 'cyan' }],
       marks: [[4, 15, 1, [0.26, 0.33, 0.52, 0.32], 'cyan']],
       caption: [
@@ -112,19 +112,7 @@ export function exams(api, S) {
         { from: 8.5, to: 15, text: 'It is also the weakest part, where a child’s bone gives first. And the exposure is a child’s: smaller field, less mAs, usually no grid.' },
       ],
     }),
-    table(api, {
-      title: 'The request and its views', dur: 16, fadeOut: 1.2,
-      rows: [
-        ['COUGH, FEVER?', ['CHEST PA', 'LATERAL'], 'yellow'], ['CHEST PAIN, BREATHLESS?', ['CHEST PA ERECT'], 'cyan'], ['BLOCKED BOWEL?', ['ABDOMEN SUPINE', 'ERECT'], 'orange'],
-        ['WRIST, FALL?', ['PA', 'OBLIQUE', 'LATERAL', 'SCAPHOID'], 'lime'], ['ANKLE, TWISTED?', ['AP', 'MORTISE', 'LATERAL'], 'pink'], ['HIP, FALL?', ['AP PELVIS', 'CROSS-TABLE LATERAL'], 'peach'],
-        ['SHOULDER, FALL?', ['AP', 'SCAPULAR Y', 'AXIAL'], 'blue'], ['KNEE, WORN?', ['AP STANDING', 'LATERAL', 'SKYLINE'], 'violet'],
-      ],
-      caption: [
-        { from: 0.5, to: 8, text: 'Each question has its views, each made to throw one part clear of the rest.', corner: true },
-        { from: 8, to: 16, text: 'Quick, cheap, everywhere, and a very low dose: the first image for most of medicine’s questions.', corner: true },
-      ],
-    }),
   ];
   void px; void span;
-  return { title: 'The exams', steps };
+  return steps;
 }

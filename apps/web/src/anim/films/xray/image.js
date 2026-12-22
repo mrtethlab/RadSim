@@ -1,4 +1,4 @@
-/* X-RAY FILM, chapter 4: the image. The digitised values placed pixel by pixel into the image
+/* X-RAY FILM: the image. The digitised values placed pixel by pixel into the image
    matrix; the histogram they make; rescaling to the values of interest; the look-up table and
    the window (brightness and contrast); the finished image on the monitor. The image is the hand
    model's own projection (public/anim/hand_pa.png, scripts/build-anim-xray.mjs). */
@@ -219,5 +219,5 @@ export async function imaging(api, S) {
       caption: [{ from: 2, to: 8, text: 'The processed image goes to the monitor for review, and on to the archive (PACS).' }],
     },
   ];
-  return { title: 'The image', steps };
+  return steps;
 }

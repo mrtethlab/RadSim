@@ -1,4 +1,4 @@
-/* X-RAY FILM, chapter 5: choosing the technique. mA times time; a short time against motion; the
+/* X-RAY FILM: the technique's steps (order.js places them). mA times time; a short time against motion; the
    focal spot's blur; what kV does to a chest; the exposure index, and why a digital image hides a
    wrong exposure; the dose of each exam. The pictures are the app's own films (scripts/build-anim-xray.mjs). */
 import { gallery, bars } from '../../kit/gallery.js';
@@ -100,7 +100,7 @@ export function technique(api, S) {
       caption: [{ from: 0.4, to: 11, text: 'If the part moves while the beam is on, every edge is smeared along its path. High mA lets the time be <b>short</b>; a rested, supported limb and held breath do the rest.' }],
     }),
     {
-      title: 'The focal spot', dur: 14, view: 'pixel', frame: penumbra,
+      title: 'Penumbra', dur: 14, view: 'pixel', frame: penumbra,
       caption: [
         { from: 0.5, to: 5, text: 'The focal spot has a width, so an edge casts a soft shadow, the <b>penumbra</b>. A small spot keeps it narrow: the choice for hands and feet.', corner: true },
         { from: 5, to: 14, text: 'A large spot takes the heat of a big exposure, but blurs more. The blur is spot × OID ÷ SOD: a part close to the detector hides it.', corner: true },
@@ -133,5 +133,5 @@ export function technique(api, S) {
     },
   ];
   void arrow; void painter;
-  return { title: 'Choosing the technique', steps };
+  return steps;
 }

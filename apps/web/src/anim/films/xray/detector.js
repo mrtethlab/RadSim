@@ -1,4 +1,4 @@
-/* X-RAY FILM, chapter 3: the detector. The AEC's chambers ending the exposure; the flat panel's
+/* X-RAY FILM: the detector. The AEC's chambers ending the exposure; the flat panel's
    layers; an x-ray turned to light in a caesium iodide needle and to charge in a pixel's
    photodiode; the pixel's parts (detecting area, storage capacitor, thin-film transistor, gate and
    data lines); the rows read out one at a time; the charge amplified and digitised. */
@@ -259,7 +259,7 @@ export async function detector(api, S) {
       ],
     },
     {
-      title: 'The flat-panel detector', dur: 13, scale: '10 cm',
+      title: 'The flat-panel detector', dur: 13, fadeIn: 0.5, scale: '10 cm',
       enter() { S.only('det'); aec.visible = false; slab.visible = false; setOpacity(cover, 0.9); },
       cam: [[0, [50, 40, 60], [0, 0, 0], 40], [13, [55, 30, 55], [0, -4, 0], 40]],
       frame(t) {
@@ -321,5 +321,5 @@ export async function detector(api, S) {
     },
   ];
   void lerp;
-  return { title: 'The detector', steps };
+  return steps;
 }

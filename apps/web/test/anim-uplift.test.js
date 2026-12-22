@@ -2,10 +2,12 @@
 // drawn finer than their data, round fields cut round, and the baked pictures the films name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { boxOf, overlap, apart, alike, homeOf, findSpot, filled, planCaption, runCaptions, clearCaptions } from '../src/anim/captions.js';
 import { smoothPixels, INK } from '../src/anim/pixel.js';
 import { roundOf, layout } from '../src/anim/kit/picture.js';
+import { arrange } from '../src/anim/films/xray/order.js';
+import { gridStop } from '../src/anim/films/xray/grid.js';
 import { tissueAt, tissueSmooth } from '../src/anim/films/surg/geom.js';
 
 const W = 1280, H = 600, sizes = [{ w: 420, h: 66 }, { w: 330, h: 88 }, { w: 260, h: 110 }];
@@ -161,4 +163,29 @@ test('every baked picture a film names is in its sheet', () => {
     }
   }
   assert.ok(n > 60, `${n} named`);
+});
+
+test('the X-ray film: every step is shown once, grouped by subject', () => {
+  const titles = readdirSync(new URL('../src/anim/films/xray/', import.meta.url)).filter((f) => f !== 'order.js')
+    .flatMap((f) => [...readFileSync(new URL(`../src/anim/films/xray/${f}`, import.meta.url), 'utf8').matchAll(/^\s+title: '([^']+)', (?:minW: \d+, )?dur:/gm)].map((m) => m[1]));
+  const film = arrange(titles.map((title) => ({ title })));
+  assert.equal(film.reduce((n, c) => n + c.steps.length, 0), titles.length);
+  const where = (t) => film.findIndex((c) => c.steps.some((s) => s.title === t));
+  assert.equal(where('Penumbra'), where('Elongation')); assert.equal(where('mA and time'), where('kV and contrast'));
+  assert.throws(() => arrange([...titles.map((title) => ({ title })), { title: 'Another' }]), /left out/);
+  assert.throws(() => arrange(titles.slice(1).map((title) => ({ title }))), /no step/);
+});
+
+test('a grid: straight down a gap gets through; at a slant past h/D the photon ends on a strip\'s face', () => {
+  for (const ratio of [6, 12]) {
+    const G = { x0: 10, pitch: 8, w: 2, n: 9, top: 50, h: ratio * 6 }, face = (x) => [0, 2].some((e) => Math.abs((x - 10 - e) / 8 - Math.round((x - 10 - e) / 8)) < 1e-9);
+    assert.equal(gridStop(G, 15, 0, 0), null); assert.deepEqual(gridStop(G, 11, 0, 0), [11, 50]);
+    for (const d of [-1, 1]) {
+      const into = d > 0 ? 28.01 : 33.99, steep = 1 / ratio;                    // in at one corner of a gap, across to the other
+      assert.equal(gridStop(G, into - d * steep * 0.98 * 50, 0, d * steep * 0.98), null);
+      const s = gridStop(G, into - d * steep * 1.1 * 50, 0, d * steep * 1.1); assert.ok(s && s[1] > 50 && s[1] <= 50 + G.h);
+      for (const tan of [0.2, 0.5, 0.9]) { const q = gridStop(G, 30 - d * tan * 50, 0, d * tan); assert.ok(q && face(q[0]) && q[1] > 50 && q[1] < 50 + G.h, `${q}`); }
+    }
+    assert.equal(gridStop(G, 200, 0, 0), null);
+  }
 });

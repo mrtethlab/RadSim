@@ -8,6 +8,12 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### X-ray animation: grouped by subject, and a grid that absorbs — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **Eight chapters, one to a subject**: making the x-rays; in the patient (with barium); mAs, kV and contrast (with motion, AEC and dose); scatter and the grid; sharpness and distortion (with penumbra); the detector; the image (with the exposure index); the exams. The order is one list, `films/xray/order.js`.
+- **Scattered photons end on the grid's lead.** Each red photon's path is traced to the strip it meets (`films/xray/grid.js`), which lights up where it takes the photon. Green primary photons pass down the gaps. The grid ratio step is redrawn the same way, with h and D marked.
+- The last step, the request and its views, is removed.
+- **Checked:** all 61 steps at 1280x720 and 375x700, no errors; one caption (bremsstrahlung, on a phone) still covers part of its plot. `npm test`: 439 passing, two new, proved on three breakages.
+
 ### Animations: the older films brought up to date — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **About 100 new steps on what each exam is for and what it finds**: X-ray (technique, and the exams), CT, fluoroscopy, ultrasound, mammography, DXA beyond the T-score, IV access in harder veins and longer lines, and why and what next for the four surgical films. The Model Editor film reaches MRI and compares what each machine asks of a voxel.
 - Their pictures are baked by `scripts/build-anim-*.mjs` from the app's own models and simulators, or from drawn anatomy.

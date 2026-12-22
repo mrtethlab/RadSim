@@ -1,4 +1,4 @@
-/* X-RAY FILM, chapter 1: making the x-rays. The tube's own parts at work (filament current, the
+/* X-RAY FILM: making the x-rays. The tube's own parts at work (filament current, the
    electron cloud, the rotor, the kV across the gap, the focal spot and its heat), then down into
    the tungsten target, an 8-bit field of atoms where the electrons' energy becomes heat,
    bremsstrahlung and characteristic photons, and back out: the beam through the housing's port,
@@ -539,5 +539,5 @@ export function generation(api, S) {
       ],
     },
   ];
-  return { title: 'X-ray generation', steps };
+  return steps;
 }
