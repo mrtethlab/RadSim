@@ -11,8 +11,9 @@ handoff document and is not committed.)
 ### X-ray animation: grouped by subject, and a grid that absorbs — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **Eight chapters, one to a subject**: making the x-rays; in the patient (with barium); mAs, kV and contrast (with motion, AEC and dose); scatter and the grid; sharpness and distortion (with penumbra); the detector; the image (with the exposure index); the exams. The order is one list, `films/xray/order.js`.
 - **Scattered photons end on the grid's lead.** Each red photon's path is traced to the strip it meets (`films/xray/grid.js`), which lights up where it takes the photon. Green primary photons pass down the gaps. The grid ratio step is redrawn the same way, with h and D marked.
+- **Choosing the AEC chambers**, a new step after AEC (`films/xray/aec.js`): a PA chest metered on the outer pair (11 ms), on the centre alone (37 ms), then on one of each (18 ms). The beam stays on as the first chamber fills and stops when the average of the selected chambers reaches the level. The signals are the console's own, from exposures taken on each selection.
 - The last step, the request and its views, is removed.
-- **Checked:** all 61 steps at 1280x720 and 375x700, no errors; one caption (bremsstrahlung, on a phone) still covers part of its plot. `npm test`: 439 passing, two new, proved on three breakages.
+- **Checked:** the 61 steps before the AEC one was added at 1280x720 and 375x700, no errors, then the new step at both sizes; one caption (bremsstrahlung, on a phone) still covers part of its plot. `npm test`: 440 passing, three new, proved on five breakages.
 
 ### Animations: the older films brought up to date — [#102](https://github.com/mrtethlab/RadSim/pull/102)
 - **About 100 new steps on what each exam is for and what it finds**: X-ray (technique, and the exams), CT, fluoroscopy, ultrasound, mammography, DXA beyond the T-score, IV access in harder veins and longer lines, and why and what next for the four surgical films. The Model Editor film reaches MRI and compares what each machine asks of a voxel.

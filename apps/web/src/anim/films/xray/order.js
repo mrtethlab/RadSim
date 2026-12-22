@@ -4,7 +4,7 @@ export const ORDER = [
   ['X-ray generation', ['The x-ray room', 'Inside the tube head', 'Filament current', 'The rotor spins up', 'kV: across the gap', 'The focal spot', 'Heat', 'Into the target',
     'Tungsten atoms: heat', 'Bremsstrahlung', 'Characteristic radiation', 'The spectrum and kVp', 'Out of the tube', 'Filtration', 'Collimation']],
   ['In the patient', ['Into the tissue', 'Photoelectric absorption', 'Compton scatter', 'Differential absorption', 'Barium', 'Double contrast']],
-  ['mAs, kV and contrast', ['mA and time', 'A short time stops motion', 'kV and contrast', 'kV for the exam', 'Automatic exposure control', 'The dose']],
+  ['mAs, kV and contrast', ['mA and time', 'A short time stops motion', 'kV and contrast', 'kV for the exam', 'Automatic exposure control', 'Choosing the chambers', 'The dose']],
   ['Scatter and the grid', ['Scatter', 'The grid', 'Grid ratio', 'Grid errors']],
   ['Sharpness and distortion', ['Divergence', 'Magnification', 'Penumbra', 'Elongation', 'Foreshortening', 'Angling for true length', 'Angling to clear overlap']],
   ['The detector', ['The flat-panel detector', 'Light, then charge', 'One pixel element', 'Read out row by row', 'Analog to digital']],

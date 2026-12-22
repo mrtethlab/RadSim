@@ -4,6 +4,7 @@
 import { gallery, bars } from '../../kit/gallery.js';
 import { layout, show, painter } from '../../kit/picture.js';
 import { arrow } from '../mri/draw.js';
+import { chambers } from './aec.js';
 
 export function technique(api, S) {
   const { px, sfx, span, lerp, clamp01 } = api, P = S.pics;
@@ -123,6 +124,7 @@ export function technique(api, S) {
         { from: 13, to: 19, text: 'Eight times too much looks the best of all, and gives the patient eight times the dose for nothing. Read the index, not the grey.', corner: true },
       ],
     },
+    chambers(api, S),
     {
       title: 'The dose', dur: 13, view: 'pixel',
       frame(t) { px.fillAll('ink'); const w = Math.min(px.W - 12, 330); bars(api, [Math.round((px.W - w) / 2), 18, w, 112], DOSE, t, { max: 3, log: 0.0004, lab: 78, every: 0.6 }); },

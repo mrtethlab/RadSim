@@ -7,6 +7,7 @@ import { boxOf, overlap, apart, alike, homeOf, findSpot, filled, planCaption, ru
 import { smoothPixels, INK } from '../src/anim/pixel.js';
 import { roundOf, layout } from '../src/anim/kit/picture.js';
 import { arrange } from '../src/anim/films/xray/order.js';
+import { RATE, average, stopMas } from '../src/anim/films/xray/aec.js';
 import { gridStop } from '../src/anim/films/xray/grid.js';
 import { tissueAt, tissueSmooth } from '../src/anim/films/surg/geom.js';
 
@@ -188,4 +189,11 @@ test('a grid: straight down a gap gets through; at a slant past h/D the photon e
     }
     assert.equal(gridStop(G, 200, 0, 0), null);
   }
+});
+
+test('the AEC film: the exposure ends on the average of the chambers, as the console\'s own did', () => {
+  // the console's PA chest on each selection, mAs (app.js, AEC on, 320 mAs backup)
+  for (const [sel, mas] of [['LR', 4.498], ['LC', 7.133], ['LCR', 5.847], ['C', 14.611]]) assert.ok(Math.abs(stopMas([...sel]) - mas) < 0.01, `${sel}: ${stopMas([...sel])}`);
+  const T = stopMas(['L', 'C']); assert.ok(Math.abs(average(['L', 'C'], T) - 1) < 1e-9);
+  assert.ok(RATE.L * T > 1.4 && RATE.C * T < 0.6);                    // past the first to fill, well before the last
 });
