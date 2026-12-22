@@ -4381,12 +4381,12 @@ function wireBackendToggles(){
   // Interface / vendor toggle (General Electrons vs Cannon/Toshibuzz) — changes the reposition workflow.
   $('ctIfaceSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) ctSetIface(b.dataset.iface); });
   $('ctConsoleOpen')?.addEventListener('click',()=>ctOpenConsole());
-  $('ctVendorSeg')?.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    S.ct.vendor=b.dataset.vendor;
-    [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===S.ct.vendor));
-    ctApplyVendor();
-  });
+  $('ctVendorSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) setCtVendor(b.dataset.vendor); });
+}
+function setCtVendor(v){
+  S.ct.vendor=v;
+  [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===v));
+  return ctApplyVendor();
 }
 // Reflect S.ct.features onto the toggle checkboxes.
 function syncFeatureToggles(){
@@ -4709,7 +4709,7 @@ function ctrstDrawCurve(){
    which has no JS implementation. Gating on the engine toggle would take away a combination
    that works. The gate is service reachability. */
 // the haemodynamic solver (a reprogrammable injector) is Realistic CT's, on the Python backend
-const contrastLive=()=>!!S.computeInfo && S.realistic==='ct';
+const contrastLive=()=>!!S.computeInfo && S.realistic==='ct' && !S.voxelModel?.vesselsFrom;
 function ctrstBlocker(){
   const vm=S.voxelModel;
   if(!vm || !vm.hasVessels)
@@ -5013,6 +5013,10 @@ window.addEventListener('load',()=>{
            contrastStart: ()=>{ if(S.contrast.on && S.contrast.timeline) ctrstStart(); },
            contrastReset: ()=>ctrstReset(),
            contrastAt: (t)=>ctrstSetAcq(t),
+           // the injection programmed from the scanner's console; false where the timeline is a preset
+           contrastProgram: (p)=>{ if(S.contrast.static || ctrstBlocker()) return false;
+             if(S.contrast.run.t0!=null) ctrstReset();
+             Object.assign(S.contrast.params, p); ctrstReadUI(); ctrstQueueSolve(); return true; },
            resetStudy: ()=>resetStudyState(),
            ensureSubject: ()=>ensureSubject(),
            // opened from the home screen with nothing chosen yet: the PA hand (the seated bucky),
@@ -5112,7 +5116,8 @@ window.addEventListener('load',()=>{
     rightVec: () => { const R=objMat(); return [R[0], R[3], R[6]]; },   // the patient's right, in the room
     bilateral: () => BILATERAL.has(S.subject),
     midlineX: () => S.objOff.x-BK().x, receptorGap });
-  initTutorial({ applyMode: ctApplyMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface });
+  initTutorial({ applyMode: ctApplyMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface,
+                 ctVendor: ()=>S.ct.vendor, setCtVendor });
   initPalpation({ THREE, three, S, voxelFlips, objMat, poseLoc,
     modelCentre: () => [S.objOff.x-BK().x, restHeight() + S.objOff.y, S.objOff.z-BK().z] });
   initTrainer({ S, applyMode: ctApplyMode, findProtocol, applyProtocol, syncScene, setContent, setRoom,

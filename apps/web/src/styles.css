@@ -275,6 +275,12 @@
 /* mode-scoped visibility (body class set by ct.js applyMode) */
 .ct-only{display:none}
 body.mode-ct .ct-only{display:block}
+/* CT: a vendor console does its own planning, so its button takes the place of the scout and scan planners */
+body.ct-viface #ctSettings, body.ct-viface #ctScouts .scangroups, body.ct-viface #ctScouts .scanplan-hdr{display:none!important}
+body:not(.ct-viface) #ctConsoleGrp{display:none!important}
+#ctConsoleOpen{width:100%;padding:12px;font-size:14px}
+#ctConsoleOpen.flash{animation:ccflash 1s steps(2) infinite}
+@keyframes ccflash{50%{filter:brightness(1.6)}}
 body.mode-ct .xray-only{display:none}
 .ed-only{display:none}
 body.mode-editor .ed-only{display:block}

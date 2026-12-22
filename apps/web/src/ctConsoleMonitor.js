@@ -1,6 +1,7 @@
 /* The vendor console's second monitor: the localizers with the scan boxes on them, the slice in the
    gantry, and the finished images. It lies over the console, or floats beside it (Pop out). */
 import { esc } from './ctConsoleScreens.js';
+import { paintData, flipMu } from './ctConsoleShared.js';
 
 export function makeMonitor(A) {
   const { st, b, C } = A, TABS = [['loc', 'Localizer'], ['live', 'Live'], ['img', 'Images']];
@@ -29,10 +30,10 @@ export function makeMonitor(A) {
   M.pickLevel = (mm, cb) => { level = mm; onLevel = cb; if (mm != null) M.show('loc', true); else if (M.shown && !M.popped) M.toggle(false); place(); };
 
   /* ---- pictures */
-  M.paintData = (c, im, muW, w, l) => { const g = c.getContext('2d'), out = g.createImageData(im.w, im.h), lo = l - w / 2; if (c.width !== im.w || c.height !== im.h) { c.width = im.w; c.height = im.h; } for (let i = 0; i < im.data.length; i++) { const hu = 1000 * (im.data[i] - muW) / muW, v = isNaN(hu) ? 0 : 255 * (hu - lo) / w; out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = v; out.data[i * 4 + 3] = 255; } g.putImageData(out, 0, 0); };
+  M.paintData = paintData;
   const small = document.createElement('canvas');
   // (a reconstruction as it comes, bottom row first, scaled into a canvas)
-  M.paintMu = (c, mu, N, muW, w, l) => { const d = new Float32Array(N * N); for (let y = 0; y < N; y++) d.set(mu.subarray((N - 1 - y) * N, (N - y) * N), y * N); small.width = small.height = N; M.paintData(small, { data: d, w: N, h: N }, muW, w, l); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, c.width, c.height); };
+  M.paintMu = (c, mu, N, muW, w, l) => { paintData(small, flipMu(mu, N), muW, w, l); const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, c.width, c.height); };
 
   /* ---- the images: exam, series, recon */
   const exams = () => [...(st.exam ? [st.exam] : []), ...st.exams];

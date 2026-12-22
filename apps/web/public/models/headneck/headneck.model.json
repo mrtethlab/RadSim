@@ -417,5 +417,14 @@
     -1794,
     3972
   ],
-  "backendOnly": false
+  "backendOnly": false,
+  "arclen": "headneck.arclen.bin",
+  "contrast": "../chest/chest.contrast.json",
+  "contrastSites": {
+    "basilic": "../chest/chest.contrast.json",
+    "central": "../chest/chest.contrast.central.json",
+    "radial": "../chest/chest.contrast.radial.json",
+    "femoral": "../chest/chest.contrast.femoral.json"
+  },
+  "vesselsFrom": "chest"
 }

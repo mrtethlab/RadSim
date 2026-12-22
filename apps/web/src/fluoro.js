@@ -1500,7 +1500,7 @@ let gw = null, gwGeom = null, gwAcc = 43, gwPts = null, gwBusy = false;
 async function wireGeometry() {
   const S = ctx.S, vm = S.voxelModel;
   if (gwGeom && gwGeom.for === S.subject) return gwGeom;
-  if (!vm?.data || !vm.loadArclen || !vm.hasVessels) return null;
+  if (!vm?.data || !vm.loadArclen || !vm.hasVessels || vm.vesselsFrom) return null;
   const C = S.contrast;
   let sVol = C && C.sVol && C.sVolFor === S.subject ? C.sVol : null;
   if (!sVol) {

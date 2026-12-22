@@ -18,7 +18,7 @@
 // ============================================================================
 
 import { XRAY_STEPS, CT_STEPS, EDITOR_STEPS, BARIUM_STEPS, CONTRAST_STEPS, FLUORO_STEPS,
-         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE_END } from './tutorial-content.js';
+         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE2_STEPS, CONSOLE_END, CONSOLE2_END } from './tutorial-content.js';
 
 let ctx = null;
 let T = null;            // the running tutorial, or null
@@ -79,17 +79,19 @@ export function initTutorial(context) {
 }
 
 const STEPS = { xray: XRAY_STEPS, ct: CT_STEPS, editor: EDITOR_STEPS, barium: BARIUM_STEPS,
-                contrast: CONTRAST_STEPS, console: CONSOLE_STEPS,
+                contrast: CONTRAST_STEPS, console: CONSOLE_STEPS, console2: CONSOLE2_STEPS,
                 fluoro: FLUORO_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS,
                 mri: MRI_STEPS };
 // A tutorial does not have to be a mode of its own: the barium walkthrough is a set of
 // steps that happens to run inside x-ray mode, because fluoroscopy IS x-ray with a clock;
 // the contrast walkthrough likewise runs inside CT.
 // what the closing card says, where there is more to say than that every control has been shown
-const END = { mri: MRI_END, console: CONSOLE_END };
-const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct' };
+const END = { mri: MRI_END, console: CONSOLE_END, console2: CONSOLE2_END };
+const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct', console2: 'ct' };
 // the CT walkthroughs are each written for one interface; whichever was in use comes back afterwards
-const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor' };
+const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor', console2: 'vendor' };
+// and each vendor console belongs to one scanner
+const TUT_VENDOR = { console: 'electrons', console2: 'cannon' };
 
 export async function startTutorial(mode) {
   const steps = STEPS[mode];
@@ -97,7 +99,7 @@ export async function startTutorial(mode) {
   ctx.applyMode(TUT_MODE[mode] || mode);     // the tutorial runs inside the real mode
   T = { mode, steps, i: -1, met: false, opening: true };
   const mine = T;
-  if (TUT_IFACE[mode]) { T.iface = ctx.ctIface(); try { await ctx.setCtIface(TUT_IFACE[mode]); } catch (err) { console.error(err); } if (T !== mine) return; }
+  if (TUT_IFACE[mode]) { T.iface = ctx.ctIface(); T.vendor = ctx.ctVendor(); try { if (TUT_VENDOR[mode]) await ctx.setCtVendor(TUT_VENDOR[mode]); await ctx.setCtIface(TUT_IFACE[mode]); } catch (err) { console.error(err); } if (T !== mine) return; }
   document.body.classList.add('tut-on');
   tickTimer = setInterval(tick, TICK);
   setTimeout(() => go(0), 420);              // let the mode finish laying itself out
@@ -106,10 +108,10 @@ export async function startTutorial(mode) {
 export function endTutorial() {
   if (!T) return;
   clearInterval(tickTimer); tickTimer = null;
-  const iface = T.iface;
+  const { iface, vendor } = T;
   T = null;
   document.body.classList.remove('tut-on');
-  if (iface) ctx.setCtIface(iface);
+  if (iface) { ctx.setCtIface(iface); if (vendor !== ctx.ctVendor()) ctx.setCtVendor(vendor); }
   ctx.applyMode('home');
 }
 
@@ -269,7 +271,8 @@ const MODALS = [
   ['#kpad.open', '.kpad-win'],
   ['#ctBtrk.show', null],
   ['#dxModal.show', '.dxm-card'],          // the DXA exam's intake form and its intro
-  ['#ctConsole.show', '.mv:last-of-type .md'],   // the vendor console's own pop-ups
+  ['#ccRoot.show', '.mv:last-of-type .md'],   // the vendor consoles' own pop-ups
+  ['#c2Root.show', '.mv:last-of-type .md'],
   ['#mrModal.show', '.mrd-card'],          // MRI: the alarm ball, the quench warning, the review
 ];
 

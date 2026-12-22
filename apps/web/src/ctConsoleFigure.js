@@ -2,9 +2,10 @@
    screens. The gantry stands on the left, so head first puts the head on the left. With `act`, the feet
    and the space in front of the face are buttons: which end goes in first, and which way up they lie. */
 let n = 0;
-export function pict(orient, pos, w, h, act = null) {
-  const id = 'cf' + (n = (n + 1) % 1000), ff = orient === 'Feet First', side = /Decubitus/.test(pos), prone = pos === 'Prone', ink = 'stroke="#16181f" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"';
-  const u = (k) => `url(#${id}${k})`, line = (d) => `<path d="${d}" fill="none" ${ink}/>`, part = (k, d) => `<path d="${d}" fill="${u(k)}" ${ink}/>`;
+// the patient alone, head on the right; `u` gives the fill of each part: s skin, t trousers, g gown
+export function patient(orient, pos, u) {
+  const ff = orient === 'Feet First', side = /Decubitus/.test(pos), prone = pos === 'Prone', ink = 'stroke="#16181f" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"';
+  const line = (d) => `<path d="${d}" fill="none" ${ink}/>`, part = (k, d) => `<path d="${d}" fill="${u(k)}" ${ink}/>`;
   // drawn with the head on the right, on a couch whose top is at y 149; turned over for head first
   const headUp = part('s', 'M329 124 L342 119 L347 138 L330 141 Z') + part('s', 'M341.5 120 C340 116 342.5 112.5 346 111.6 L346.6 109.2 L348.6 108.6 L349.4 103 L353.6 107.2 C358 105 362 104.8 365 106.6 C375 110 380 118 379 128 C378 139 369 144.5 360 143.5 C354 143 349 140 346 136 Z')
     + `<path d="M364 106 C376 109.5 380.6 118 379.6 128.4 C378 139.6 369 145.4 359 144.2 C353 143.4 349 140 346 136 C352 136 356 133 357 128 C359.6 126 362.4 124 362 119.6 C361.2 114.4 362 110 364 106 Z" fill="#0b0c10"/><path d="M355 125.4 C358.4 124.4 359.8 127 358.6 129.4 C357.6 131.4 355.2 131.4 354.6 129.6" fill="${u('s')}" ${ink} stroke-width="1"/><path d="M356.4 110.6 L359.6 111.4 M347.4 112.6 L350.4 113.6" stroke="#16181f" stroke-width="1.2" fill="none"/>`;
@@ -23,6 +24,10 @@ export function pict(orient, pos, w, h, act = null) {
     body = part('s', foot) + part('t', 'M106 131 C145 128 184 119.6 214 111 C232 106 245 103.4 258 103.4 L258 149 L106 149 Z') + line('M118 130 L118 149') + headUp
       + part('g', 'M258 103.4 C275 98.6 296 99.4 311 105.6 C323 110.6 329 117.6 331.6 128 L332 138 C328.6 146.4 322 149 312 149 L258 149 Z') + arm;
   }
+  return body;
+}
+export function pict(orient, pos, w, h, act = null) {
+  const id = 'cf' + (n = (n + 1) % 1000), ff = orient === 'Feet First', prone = pos === 'Prone', u = (k) => `url(#${id}${k})`, body = patient(orient, pos, u);
   const zone = (k, x, y, zw, zh, t) => `<g class="fz" data-a="${act}:${k}"><title>${t}</title><rect x="${ff ? x : 487 - x - zw}" y="${y}" width="${zw}" height="${zh}" rx="8"/></g>`;
   return `<svg width="${w}" height="${h}" viewBox="0 0 416 240" preserveAspectRatio="xMidYMid slice" style="display:block" role="img" aria-label="${pos}, ${orient}"><defs>
 <linearGradient id="${id}b" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#b9c0d2"/><stop offset=".45" stop-color="#eef0f6"/><stop offset="1" stop-color="#c3c9da"/></linearGradient><linearGradient id="${id}f" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b92a8"/><stop offset="1" stop-color="#737b96"/></linearGradient>

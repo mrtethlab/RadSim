@@ -1,9 +1,4 @@
 /* The vendor console (ctConsole.js): 1280 x 1024 of lavender, bevels and yellow, scaled to the window. */
-body.ct-viface #ctSettings, body.ct-viface #ctScouts .scangroups, body.ct-viface #ctScouts .scanplan-hdr{display:none!important}
-body:not(.ct-viface) #ctConsoleGrp{display:none!important}
-#ctConsoleOpen{width:100%;padding:12px;font-size:14px}
-#ctConsoleOpen.flash{animation:ccflash 1s steps(2) infinite}
-@keyframes ccflash{50%{filter:brightness(1.6)}}
 .cc{position:fixed;inset:0;z-index:40;display:none;background:#15171f;font-family:Arial,Helvetica,sans-serif;color:#1b2152;user-select:none}
 .cc.show{display:flex;gap:12px;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
 .cc *{box-sizing:border-box}

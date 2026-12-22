@@ -8,6 +8,7 @@
    a series on this screen IS the scanner's scan groups. */
 import './ctConsole.css';
 import * as C from './core/ctConsole.js';
+import { fits } from './ctConsoleShared.js';
 import { makeScreens } from './ctConsoleScreens.js';
 import { makeDialogs } from './ctConsoleDialogs.js';
 import { makeMonitor } from './ctConsoleMonitor.js';
@@ -107,13 +108,12 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
 
   /* ---------------------------------------------------------------- the exam */
   const findProtocol = (k) => [...C.LIBRARY, ...st.user].find((p) => C.libKey(p) === k), findAny = (k) => findProtocol(k) || st.recent.find((p) => C.libKey(p) === k);
-  const FITS = { chest: ['chest', 'chestabdopelvis', 'wholebody'], chestabdopelvis: ['chestabdopelvis', 'wholebody'], skull: ['skull', 'headneck', 'wholebody'], headneck: ['headneck', 'wholebody'], hand: ['hand', 'upperextremity'], upperextremity: ['upperextremity'], lowerextremity: ['lowerextremity'] };
   // a protocol written out as series: the scouts, then each prescription
   const seriesOf = (p) => [{ kind: 'scout', number: 1, desc: 'Scout', scouts: p.scouts ? C.copy(p.scouts) : [C.mkScout({ start: p.scout[0], end: p.scout[1], plane: 0 }), C.mkScout({ start: p.scout[0], end: p.scout[1], plane: 90 })], ref: p.ref, flags: { autoScan: false, seriesTransfer: false }, stage: 'rx', scanned: false },
     ...p.series.map((s, i) => ({ kind: 'rx', number: i + 2, ...(s.recons?.[0]?.film ? C.copy(s) : C.mkSeries({ ref: p.ref, ...s })), stage: 'rx', scanned: false }))];
   async function startExam(p, patient, from = null) {
     st.busy = 'Loading patient…'; dirty(); mute = true;
-    try { if (!(FITS[p.subject] || [p.subject]).includes(b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
+    try { if (!fits(p.subject, b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
     st.exam = { number: st.nextExam++, date: Date.now(), patient, protocol: p, from, series: seriesOf(p), cur: 0, dlp: 0, cardiac: p.series.some((s) => s.groups?.some((g) => g.type === 'Cardiac')) };
     st.screen = 'rx'; st.over = []; st.armed = null; st.sel = 0; st.slot = 1; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
     if (!st.recent.some((q) => C.libKey(q) === C.libKey(p))) st.recent.unshift(C.copy(p)); st.recent.length = Math.min(st.recent.length, 12);
@@ -238,7 +238,6 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
       st.exam.series[0].scanned = false; st.exam.series[0].stage = 'rx'; st.exam.series[0].scouts.forEach((r) => { r.taken = false; }); st.armed = null; st.scanning = false; st.sp = null; st.exam.cur = 0; setTimeout(() => { const s = st.exam?.series[0]; if (s) b.setScout(s.scouts[0].start, s.scouts[0].end); }, 0); dirty();
     }
   }
-  b.attach(hook, { seconds: (v, part) => A.voice.seconds(v, part), play: (v, part) => A.voice.play(v, part) });
 
   /* ---------------------------------------------------------------- opening, closing, sizing */
   function size() {
@@ -267,5 +266,5 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   Object.assign(A, { close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
     actions: { close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
   A.dlg = makeDialogs(A); A.mon = makeMonitor(A); A.screens = makeScreens(A);
-  return { key, open, state: st, app: A, start() {}, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };
+  return { key, open, state: st, app: A, start() { b.attach(hook, A.voice); }, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };
 }

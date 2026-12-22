@@ -45,7 +45,7 @@ export const isStepped = (v) => v.type === 'Axial' || (v.type === 'Cardiac' && v
 // a gated helix overlaps so far that every level is seen in 1, 2 or 4 beats: the pitch follows the heart
 export const gatedPitch = (hr, rot, sectors) => clamp((hr / 60) * rot * (sectors === 1 ? 0.36 : sectors === 2 ? 0.34 : 0.32), 0.16, 0.3);
 export const SECTORS = { segment: 1, burst: 2, burstplus: 4 };
-export const pitchOf = (v) => (v.type === 'Cardiac' && isHelical(v) ? gatedPitch(v.hr || 70, v.rot, SECTORS[v.cardiac] || 1) : v.pitch);
+export const pitchOf = (v) => (v.type === 'Cardiac' && isHelical(v) ? v.gatedPitch ?? gatedPitch(v.hr || 70, v.rot, SECTORS[v.cardiac] || 1) : v.pitch);
 export const speedRot = (v) => (isHelical(v) ? pitchOf(v) * v.cov : 0);
 export const speedSec = (v) => speedRot(v) / v.rot;
 export const rangeMM = (v) => Math.abs(v.end - v.start);
@@ -68,10 +68,12 @@ export function endForImages(v, n) {
   const step = isHelical(v) ? v.interval : v.thk;
   return v.start + (v.end >= v.start ? 1 : -1) * Math.max(0, Math.round(n) - 1) * step;
 }
-export function irradiatedMM(v) { return isHelical(v) ? rangeMM(v) + 33 : isCine(v) ? v.cov : rotationsPerPass(v) * v.cov; }
+export function irradiatedMM(v) { return isHelical(v) ? rangeMM(v) + (v.overMM ?? 33) : isCine(v) ? v.cov : rotationsPerPass(v) * v.cov; }
 export const dlpOf = (v, ctdi) => ctdi * irradiatedMM(v) / 10;
 export const doseEfficiency = (v) => 100 * v.cov / (v.cov + PENUMBRA_MM);
-export const detector = (v) => ({ rows: Math.round(v.cov / DEL), config: Math.round(v.cov / DEL) + ' × ' + DEL });
+// (the other scanner's rows are 0.5 mm: its groups say so, and give their field in mm)
+export const detector = (v, el = v.rowMM || DEL) => ({ rows: Math.round(v.cov / el), config: Math.round(v.cov / el) + ' × ' + el });
+export const sfovOf = (v) => v.sfovMM || SFOVS.find(([n]) => n === v.sfov)[1];
 
 /* When each rotation of a stepped group fires, seconds from the first: the interscan delay between them,
    and a pause to breathe whenever the next would run past the breath hold. */
@@ -86,12 +88,12 @@ export function axialSchedule(v) {
 
 /* ---------------------------------------------------------------- automatic mA
    m = { auto, smart, ni, ref, min, max, manual }. The middle of the range holds the reference noise in
-   an average patient; a lower noise index needs its square more, and a thicker level more still. */
+   an average patient (or `base` does); a lower noise index needs its square more, and a thicker level more still. */
 export const DW_REF = { head: 17, body: 28 };
 export const niFactor = (m) => Math.pow(m.ref / Math.max(m.ni, 0.1), 2);
 export function autoMA(m, dw = null, phantom = 'body') {
   const size = dw == null ? 1 : Math.exp(0.17 * (dw - DW_REF[phantom]));
-  return clamp((m.min + m.max) / 2 * niFactor(m) * size, m.min, m.max);
+  return clamp((m.base ?? (m.min + m.max) / 2) * niFactor(m) * size, m.min, m.max);
 }
 export const meanMA = (m, dws, phantom) => (!m.auto ? m.manual : dws && dws.length ? dws.reduce((a, d) => a + autoMA(m, d, phantom), 0) / dws.length : autoMA(m)) * (m.auto && m.smart ? 0.9 : 1);
 export const niForDose = (ref, pct) => ref / Math.sqrt(Math.max(0.05, 1 + pct / 100));
@@ -250,10 +252,10 @@ export function acquisition(v) {
   const n = imagesPerPass(v), dir = v.end >= v.start ? 1 : -1, positions = [], times = [], ipr = perRotation(v);
   const couch = [];
   if (isCine(v)) { for (let k = 0; k < cineRotations(v); k++) for (let i = 0; i < n; i++) { positions.push(v.start + i * v.thk); times.push(k * v.rot); couch.push(v.start + (v.cov - v.thk) / 2); } return { positions, times, couch, perPass: n, total: cineRotations(v) * v.rot }; }
-  const helical = isHelical(v), sched = helical ? null : axialSchedule(v), one = helical ? rangeMM(v) / Math.max(speedSec(v), EPS) : sched.total, turn = 1;
+  const helical = isHelical(v), sched = helical ? null : axialSchedule(v), lead = helical ? (v.overMM || 0) / 2 / Math.max(speedSec(v), EPS) : 0, one = helical ? rangeMM(v) / Math.max(speedSec(v), EPS) + 2 * lead : sched.total, turn = 1;   // lead: the run-up a scanner that says so counts in its scan time
   for (let p = 0; p < passesOf(v); p++) for (let j = 0; j < n; j++) {
     const i = p % 2 ? n - 1 - j : j, k = Math.floor(j / ipr);
-    positions.push(v.start + dir * i * (helical ? v.interval : v.thk)); times.push(p * (one + turn) + (helical ? j * v.interval / speedSec(v) : sched[k]));
+    positions.push(v.start + dir * i * (helical ? v.interval : v.thk)); times.push(p * (one + turn) + (helical ? lead + j * v.interval / speedSec(v) : sched[k]));
     couch.push(helical ? positions.at(-1) : v.start + dir * ((p % 2 ? sched.length - 1 - k : k) * v.cov + (v.cov - v.thk) / 2));
   }
   return { positions, times, couch, perPass: n, total: passesOf(v) * one + (passesOf(v) - 1) * turn };
@@ -261,12 +263,13 @@ export function acquisition(v) {
 // the group as its scan data is kept: images as close and as thin as the finest recon asks for
 export function finest(v, recons) {
   if (isCine(v) || passesOf(v) > 1) return v;
-  const thk = Math.min(v.thk, ...recons.map((r) => r.thk)); return isHelical(v) ? { ...v, interval: Math.min(v.interval, ...recons.map((r) => r.interval)) } : { ...v, thk, interval: v.cov };
+  const least = v.minStep || 0, thk = Math.max(least, Math.min(v.thk, ...recons.map((r) => r.thk))); return isHelical(v) ? { ...v, interval: Math.max(least, Math.min(v.interval, ...recons.map((r) => r.interval))) } : { ...v, thk, interval: v.cov };
 }
 /* ---------------------------------------------------------------- the image: kernel and iterative blend
    A kernel sharpens (or softens) against the local mean; the iterative blend takes out noise where a
    pixel is close to its neighbours and leaves an edge alone. Values are attenuation, NaN = no data. */
-const SHARP = { Soft: -0.7, Stnd: 0, Detail: 0.35, Chest: 0.25, Lung: 1, Bone: 1.2, 'Bone Plus': 1.6, Edge: 2.2, 'HD Stnd': 0.3, 'HD Detail': 0.6, 'HD Lung': 1.3, 'HD Bone': 1.5, 'HD Bone Plus': 1.9, 'HD Ultra': 2.3, 'HD Edge': 2.6 };
+const SHARP = { Soft: -0.7, Stnd: 0, Detail: 0.35, Chest: 0.25, Lung: 1, Bone: 1.2, 'Bone Plus': 1.6, Edge: 2.2, 'HD Stnd': 0.3, 'HD Detail': 0.6, 'HD Lung': 1.3, 'HD Bone': 1.5, 'HD Bone Plus': 1.9, 'HD Ultra': 2.3, 'HD Edge': 2.6,
+  FC03: -0.4, FC05: 0.5, FC12: 0, FC14: 0.4, FC18: 0, FC26: 0, FC30: 1.2, FC43: 0.25, FC52: 1, FC56: 1.5, FC81: 1.8 };
 export function imageFilter(src, w, h, { kernel = 'Stnd', asir = 0 }, muW) {
   const a = SHARP[kernel] || 0; let out = src;
   if (asir) {
