@@ -192,7 +192,7 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'The voxel', dur: 14, scale: (t) => (t < 4 ? '10 cm' : t < 6.4 ? '1 cm' : '1 mm'),
+      title: 'The voxel', minW: 285, dur: 14, scale: (t) => (t < 4 ? '10 cm' : t < 6.4 ? '1 cm' : '1 mm'),
       enter() {
         S.only('vol'); S.put(S.shellG, S.sets.vol); setOpacity(S.shell, 1); S.cutShell(ZCUT); S.colourShell(false);
         for (const m of S.plates) m.visible = false;
@@ -253,7 +253,7 @@ export function scanning(api, S) {
       ],
     },
     {
-      title: 'Segmentation', dur: 13, view: 'pixel', scale: '10 cm',
+      title: 'Segmentation', minW: 205, dur: 13, view: 'pixel', scale: '10 cm',
       cues: LABELS.map((_, i) => [1.2 + i * 1.15, () => sfx.blip(520 + i * 70)]),
       frame(t) {
         px.fillAll('ink');
@@ -276,7 +276,7 @@ export function scanning(api, S) {
       caption: [{ from: 0.8, to: 13, text: 'A <b>segmentation</b> (here TotalSegmentator’s) labels each voxel with the structure it lies in: kidney, aorta, vena cava, liver, bowel, bone.' }],
     },
     {
-      title: 'Labels and HU make materials', dur: 14, view: 'pixel', scale: '10 cm',
+      title: 'Labels and HU make materials', minW: 220, dur: 14, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
         const ox = 8, oy = 3;

@@ -1,8 +1,9 @@
-/* X-RAY FILM, chapter 2: the beam in the patient. Divergence and the inverse square; a field of
+/* X-RAY FILM: the beam in the patient. Divergence and the inverse square; a field of
    tissue (fat, soft tissue, bone) where each photon is absorbed (photoelectric), scattered
    (Compton, coherent) or transmitted, by the app's own attenuation coefficients; what kV does to
    that and to contrast; the geometry of magnification, elongation and foreshortening, cast by real
    projection; scatter, the grid, its ratio and its four errors; barium, and double contrast. */
+import { gridStop } from './grid.js';
 import * as THREE from 'three';
 import { atom, electron, keVColor, tungstenSpectrum, curvePlot } from '../../kit/micro.js';
 import { std, mesh, rayLines, setOpacity, beamCone } from '../../kit/stage.js';
@@ -144,10 +145,20 @@ export async function patient(api, S) {
     return { type: 'through', depth };
   }
 
+  /* A photon ending in a grid's strip: its tail runs in after it, and the lead there lights up and fades.
+     past: how far it would have gone on by now. */
+  function absorbed([x, y], sx, sy, len, past, c, phase, G) {
+    if (past < len) px.photon(x, y, sx, sy, Math.ceil(len - past), c, 0.9, phase);
+    const k = 1 - past / 45; if (k <= 0) return;
+    const X = G.x0 + Math.max(0, Math.min(G.n - 1, Math.round((x - G.w / 2 - G.x0) / G.pitch))) * G.pitch;
+    px.rect(X, Math.max(G.top, y - 2.5), G.w, Math.min(5, G.top + G.h - y + 2.5), c, k); px.glow(x, y, 3.2, c, 0.8 * k * k, 1);
+  }
+
   /* The field. Columns side by side; photons fall from the top, each by its own history. Counts
      at the detector row build an image strip under it (white where few arrive). Options pick the
      kV, which event to slow and point at, scatter's visibility and a grid. */
-  function tissueScene(t, { kVp = 80, rate = 40, hi = null, hiAt = 0, hiCol = null, slow = 1, strip = true, grid = null, hideScatter = false, x0 = 0, w = null, top = 10, atomsOn = true, colsDef = COLS }) {
+  function tissueScene(t, { kVp = 80, rate = 40, hi = null, hiAt = 0, hiCol = null, slow = 1, strip = true, grid = null, hideScatter = false, x0 = 0, w = null, top = 10, atomsOn = true, colsDef = COLS, sort = false }) {
+    // sort: the primary green and the scatter red, whatever their energy
     const W = w || px.W, H = px.H;
     const colW = Math.floor((W - 16) / colsDef.length), L = x0 + 8;
     // while a slowed event plays, everything else fades back
@@ -155,7 +166,7 @@ export async function patient(api, S) {
     const dimAll = hi && fAge > 0 && fAge < 3.2 ? 0.35 : 1;
     px.alpha = dimAll;
     const y0 = top + 14, cm = 9;                           // pixels per cm
-    const thick = 10 * cm, yDet = y0 + thick + (grid ? 22 : 8);
+    const thick = 10 * cm, yDet = y0 + thick + (grid ? grid.h + 8 : 8);
     // the tissue, shaded by material, with its atoms
     colsDef.forEach((c, ci) => {
       let y = y0;
@@ -177,11 +188,9 @@ export async function patient(api, S) {
       px.frame(L + ci * colW, y0, colW, thick, 'dkgrey', 0.7);
     });
     px.alpha = 1;
-    // the grid (lead strips, focused straight down here) above the detector
-    if (grid) {
-      const gy = y0 + thick + 6, gh = grid.h;
-      for (let gx = L; gx < L + colW * colsDef.length; gx += grid.pitch) px.rect(gx, gy + (16 - gh), 1, gh, 'lead');
-    }
+    // the grid (lead strips, upright) above the detector
+    const G = grid && { x0: L, pitch: grid.pitch, w: 1, n: Math.floor((colW * colsDef.length - 1) / grid.pitch) + 1, top: y0 + thick + 5, h: grid.h };
+    if (G) for (let k = 0; k < G.n; k++) px.rect(G.x0 + k * G.pitch, G.top, G.w, G.h, 'lead');
     // the detector row
     px.rect(L, yDet, colW * colsDef.length, 4, 'navy');
     const counts = new Array(colsDef.length).fill(0), fog = new Array(colsDef.length).fill(0);
@@ -198,7 +207,8 @@ export async function patient(api, S) {
       if (focus && hi) {                                     // the slowed one: force its story
         for (let k = 0; k < 60 && h.type !== hi; k++) h = history(r, col, E);
       }
-      const xIn = L + ci * colW + 4 + r() * (colW - 8);
+      let xIn = L + ci * colW + 4 + r() * (colW - 8);
+      if (G) xIn = G.x0 + (Math.floor((xIn - G.x0) / G.pitch) + 0.5) * G.pitch;             // the primary is in line with the gaps
       const age = (t - i / rate) / (focus ? slow : 1);
       if (age < 0) continue;
       px.alpha = focus ? 1 : dimAll;
@@ -208,11 +218,11 @@ export async function patient(api, S) {
       if (focus) focusEv = { x: xIn, y: yHit, type: h.type, age, tHit, E };
       if (h.type === 'through') {
         const tDet = (yDet - (top - 10)) / v;
-        if (age < tDet) px.photon(xIn, top - 10 + age * v, 0, 1, focus ? 9 : 5, keVColor(E), focus ? 1 : 0.85, t * 30 + i);
+        if (age < tDet) px.photon(xIn, top - 10 + age * v, 0, 1, focus ? 9 : 5, sort ? 'lime' : keVColor(E), focus ? 1 : 0.85, t * 30 + i);
         else { counts[ci]++; if (age - tDet < 0.08) px.rect(xIn - 1, yDet - 1, 3, 3, 'white', 0.8); }
         continue;
       }
-      if (age < tHit) { px.photon(xIn, top - 10 + age * v, 0, 1, focus ? 9 : 5, keVColor(E), focus ? 1 : 0.85, t * 30 + i); continue; }
+      if (age < tHit) { px.photon(xIn, top - 10 + age * v, 0, 1, focus ? 9 : 5, sort ? 'lime' : keVColor(E), focus ? 1 : 0.85, t * 30 + i); continue; }
       const e = age - tHit;
       if (h.type === 'pe') {
         // gone: absorbed by an inner electron, which flies off (the photoelectron), the atom ionised
@@ -229,20 +239,16 @@ export async function patient(api, S) {
         const fx = xIn + sx * L2, fy = yHit + sy * L2;
         if (h.type === 'compton' && e < 0.7) electron(px, xIn - sx * e * 25, yHit + e * 10, (1 - e / 0.7) * 0.8, 'cyan');
         if (e < 0.12) px.glow(xIn, yHit, focus ? 4 : 2, 'orange', 0.8, i);
-        // through a grid, an angled photon meets lead (the steeper, the surer)
-        let stopY = Infinity;
-        if (grid && sy > 0) {
-          const tanA = Math.abs(sx / sy), pass = Math.max(0, 1 - tanA * grid.ratio);
-          if (((i * 2654435761) % 1000) / 1000 > pass) stopY = y0 + thick + 6 + (16 - grid.h) + r() * grid.h;
-        }
-        if (fy >= stopY) { if (fy - stopY < 6) px.rect(fx - 1, stopY - 1, 3, 3, 'grey', 0.8); continue; }
+        // in the grid, one at an angle runs into a strip, and ends there
+        const hit = G && sy > 0 ? gridStop(G, xIn, yHit, sx / sy) : null;
+        if (hit && fy >= hit[1]) { absorbed(hit, sx, sy, 5, (fy - hit[1]) / sy, sort ? 'red' : keVColor(E2), t * 30 + i, G); continue; }
         if (fy >= yDet) {
           const cx = Math.floor((fx - L) / colW);
           if (cx >= 0 && cx < colsDef.length) fog[cx]++;
           continue;
         }
         if (fx < L - 6 || fx > L + colW * colsDef.length + 6 || fy < top - 12) continue;
-        px.photon(fx, fy, sx, sy, focus ? 9 : 5, keVColor(E2), focus ? 1 : 0.8, t * 30 + i);
+        px.photon(fx, fy, sx, sy, focus ? 9 : 5, sort ? 'red' : keVColor(E2), focus ? 1 : 0.8, t * 30 + i);
       }
     }
     px.alpha = 1;
@@ -555,13 +561,13 @@ export async function patient(api, S) {
         px.fillAll('ink');
         const half = Math.floor(px.W / 2);
         // left: primary only; right: with scatter reaching the detector
-        tissueScene(t + 80, { rate: 45, w: half - 4, hideScatter: true, colsDef: [COLS[1], COLS[2], COLS[1]] });
-        const r = tissueScene(t + 80, { rate: 45, w: half - 4, x0: half + 4, colsDef: [COLS[1], COLS[2], COLS[1]] });
+        tissueScene(t + 80, { rate: 45, w: half - 4, hideScatter: true, sort: true, colsDef: [COLS[1], COLS[2], COLS[1]] });
+        const r = tissueScene(t + 80, { rate: 45, w: half - 4, x0: half + 4, sort: true, colsDef: [COLS[1], COLS[2], COLS[1]] });
         // scatter adds a fog to the right image (counted in its strip already)
         if (t > 6) api.mark([half + 8, r.yDet + 6, half - 20, 18], 'yellow', t);
       },
       caption: [
-        { from: 1, to: 6, text: 'Compton photons leave the patient at all angles. Those that reach the detector land in the wrong place: they carry no information about where they came from.' },
+        { from: 1, to: 6, text: 'Compton photons (red) leave the patient at all angles. Those that reach the detector land in the wrong place: they carry no information about where they came from.' },
         { from: 6, to: 12, text: 'They add an even <b>fog</b> over the image, lifting the dark areas toward grey: less contrast.' },
       ],
     },
@@ -570,41 +576,46 @@ export async function patient(api, S) {
       cues: [[2, () => sfx.click()]],
       frame(t) {
         px.fillAll('ink');
-        tissueScene(t + 100, { rate: 45, grid: { pitch: 4, h: 14, ratio: 8 }, colsDef: [COLS[1], COLS[2], COLS[1]] });
+        tissueScene(t + 100, { rate: 32, grid: { pitch: 5, h: 24 }, sort: true, colsDef: [COLS[1], COLS[2], COLS[1]] });
       },
       caption: [
         { from: 1, to: 6.5, text: 'A <b>grid</b> of thin lead strips stands between patient and detector, aligned with the primary beam.' },
-        { from: 6.5, to: 12, text: 'Primary photons pass between the strips; scattered ones arrive at an angle and are stopped by the lead. Contrast is restored, at the price of more exposure.' },
+        { from: 6.5, to: 12, text: 'Primary photons (green) pass between the strips. Scattered ones (red) arrive at an angle, run into the lead and are <b>absorbed</b>. Contrast is restored, at the price of more exposure.' },
       ],
     },
     {
-      title: 'Grid ratio', dur: 12, view: 'pixel', scale: '1 mm',
+      title: 'Grid ratio', dur: 14, view: 'pixel', scale: '1 mm',
       frame(t) {
         px.fillAll('ink');
-        const W = px.W, H = px.H, half = W / 2;
-        [[6, 'lead'], [12, 'lead']].forEach(([ratio], s) => {
-          const cx = half * s + half / 2, gy = H / 2 + 10, D = 8, h = ratio * D * 0.5;
-          // three strips and their acceptance: the steepest angle that still gets through
-          for (let k = -2; k <= 2; k++) px.rect(cx + k * D, gy - h, 2, h, 'lead');
-          const acc = Math.atan(D / h);
-          px.line(cx + D / 2, gy, cx + D / 2 - Math.tan(acc) * 60, gy - 60, 'lime', 0.8, 2);
-          px.line(cx + D / 2, gy, cx + D / 2 + Math.tan(acc) * 60, gy - 60, 'lime', 0.8, 2);
-          px.text(ratio + ':1', cx, gy + 10, 'yellow', 1, 1, 'center');
-          px.text('h', cx - 2 * D - 8, gy - h / 2 - 2, 'mid');
-          // scatter at random angles: green if it gets through, a flash where lead stops it
-          const r = rng(300 + s);
-          for (let i = 0; i < 26; i++) {
-            const a = (r() - 0.5) * 1.6, ph = ((t * 0.7 + r()) % 1);
-            const x = cx + D / 2 + Math.tan(a) * (1 - ph) * 60 * 0.8, y = gy - 60 + ph * 60;
-            const ok = Math.abs(a) < acc;
-            if (ph < 0.9 || ok) px.photon(x, y, -Math.sin(a), Math.cos(a), 4, ok ? 'lime' : 'red', 0.85, t * 20 + i);
-            else px.rect(x - 1, y - 1, 3, 3, 'grey');
+        // two grids, the same gap, drawn to their ratio
+        const half = px.W / 2, gap = 6, w = 2, pitch = gap + w, base = 138, v = 46;
+        [6, 12].forEach((ratio, s) => {
+          const h = ratio * gap, n = Math.min(11, Math.floor((half - 26) / pitch) + 1), G = { x0: Math.round(half * s + half / 2 - ((n - 1) * pitch + w) / 2) + 4, pitch, w, n, top: base - h, h };
+          const mid = G.x0 + Math.floor((n - 1) / 2) * pitch + w, span0 = (n - 1) * pitch;
+          for (let k = 0; k < n; k++) px.rect(G.x0 + k * pitch, G.top, w, h, 'lead');
+          px.rect(G.x0 - 4, base + 16, span0 + 10, 3, 'slate');                                   // the detector
+          // the slant that just gets through: corner to corner of one gap, either way
+          for (const d of [-1, 1]) px.line(mid + (d > 0 ? 0 : gap), base, mid + (d > 0 ? gap : 0) + d * 16 / ratio, G.top - 16, 'white', 0.7, 2);
+          // its height, its gap and the two divided
+          px.line(G.x0 - 5, G.top, G.x0 - 5, base, 'yellow', 0.8); px.text('h', G.x0 - 8, base - h / 2 - 3, 'yellow', 1, 1, 'right');
+          px.line(mid, base + 4, mid + gap, base + 4, 'yellow'); px.text('D', mid + gap / 2, base + 7, 'yellow', 1, 1, 'center');
+          px.text(`h/D = ${ratio}:1`, G.x0 + span0 / 2, base + 23, 'yellow', 1, 1, 'center');
+          // the beam: primary straight down the gaps (green), scatter at every angle (red), each to its end
+          const y0 = 40, every = 0.11, last = Math.floor(t / every);
+          for (let i = Math.max(0, last - 60); i <= last; i++) {
+            const r = rng(300 + i), prim = i % 3 === 0, into = G.x0 + w + r() * (span0 - w), tan = prim ? 0 : (r() < 0.5 ? -1 : 1) * lerp(0.03, 0.9, r());
+            const x = prim ? G.x0 + w + gap / 2 + Math.floor(r() * (n - 1)) * pitch : into - tan * (G.top - y0), L = Math.hypot(tan, 1), sx = tan / L, sy = 1 / L, c = prim ? 'lime' : 'red';
+            const go = (t - i * every) * v, y = y0 + go * sy, hit = gridStop(G, x, y0, tan);
+            if (hit && y >= hit[1]) { absorbed(hit, sx, sy, 6, (y - hit[1]) / sy, c, t * 20 + i, G); continue; }
+            if (y >= base + 15) { const k = 1 - (y - base - 15) / 14; if (k > 0) px.rect(x + tan * (base + 15 - y0) - 1, base + 15, 3, 3, c, k); continue; }
+            const X = x + sx * go; if (X > half * s + 3 && X < half * (s + 1) - 3) px.photon(X, y, sx, sy, 6, c, Math.min(0.9, go / 8), t * 20 + i);
           }
+          api.keepOut([G.x0 - 14, y0 - 4, span0 + 24, base + 30 - y0 + 4]);
         });
       },
       caption: [
-        { from: 1, to: 6.5, text: '<b>Grid ratio</b> = the strips’ height ÷ the gap between them. The taller the strips, the narrower the angle a photon can arrive at and still get through.' },
-        { from: 6.5, to: 12, text: 'A 12:1 grid cleans up more scatter than a 6:1, but needs more mAs (the Bucky factor) and is less forgiving of misalignment.' },
+        { from: 1, to: 6.5, text: '<b>Grid ratio</b> = the strips’ height ÷ the gap between them. The taller the strips, the narrower the angle at which scatter (red) still gets through to the detector.' },
+        { from: 6.5, to: 14, text: 'A 12:1 grid cleans up more scatter than a 6:1, but needs more mAs (the Bucky factor) and is less forgiving of misalignment.' },
       ],
     },
     {
@@ -657,5 +668,5 @@ export async function patient(api, S) {
     },
   ];
   void geoCam; void setOpacity; void curvePlot; void clamp01;
-  return { title: 'The beam in the patient', steps };
+  return steps;
 }

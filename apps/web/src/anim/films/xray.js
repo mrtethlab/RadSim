@@ -1,7 +1,8 @@
 /* THE X-RAY FILM: the whole of projection radiography, from the filament to the displayed image.
-   Four chapters (films/xray/*.js): making the x-rays, the beam in the patient, the detector, the
-   image. Its sets: the x-ray room (room.js, the app's own), the tube's insides (xray/tube.js),
-   the patient sets and the detector (built by their chapters). One set shows at a time. */
+   Its steps come from films/xray/*.js and are put in order, a chapter to a subject, by xray/order.js: making
+   the x-rays, the patient, mAs and kV, scatter, distortion, the detector, the image, the exams.
+   Its sets: the x-ray room (room.js, the app's own), the tube's insides (xray/tube.js), the patient sets
+   and the detector (built by their own files). One set shows at a time. */
 import * as THREE from 'three';
 import { buildRoom, buildTubeHead, ROOM_GAP, TABLE_FLOOR } from '../../room.js';
 import { Materials } from '../../core/materials.js';
@@ -11,6 +12,10 @@ import { generation } from './xray/gen.js';
 import { patient } from './xray/patient.js';
 import { detector } from './xray/detector.js';
 import { imaging } from './xray/image.js';
+import { technique } from './xray/technique.js';
+import { exams } from './xray/exams.js';
+import { arrange } from './xray/order.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   const { scene } = api;
@@ -44,16 +49,14 @@ export async function build(api) {
   sets.tube = T.g;
 
   const S = {
+    pics: await loadSheets('xray.json'),
     sets,
     room: { group: room, tubeHead: tube, hand, r },
     tube: T,
     muAl: (E) => Materials.muAl(E),
     only(key) { for (const [k, g] of Object.entries(sets)) g.visible = k === key; },
   };
-  const chapters = [generation(api, S)];
-  for (const ch of [patient, detector, imaging]) {
-    const c = await ch(api, S);
-    if (c) chapters.push(c);
-  }
-  return { title: 'X-ray: the whole process', chapters };
+  const steps = [];
+  for (const part of [generation, patient, detector, imaging, technique, exams]) steps.push(...await part(api, S));
+  return { title: 'X-ray: the whole process', chapters: arrange(steps) };
 }

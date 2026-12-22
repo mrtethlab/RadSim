@@ -205,7 +205,7 @@ export function controlChapter(api, S) {
       ],
     },
     {
-      title: 'Pulse rate', dur: 16, view: 'pixel', scale: '1 cm',
+      title: 'Pulse rate', minW: 145, dur: 16, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('ink');
         const rates = [30, 15, 7.5], n = Math.max(48, Math.min(96, Math.floor((px.W - 24) / 3))), gap = Math.floor((px.W - 3 * n) / 4);
@@ -331,7 +331,7 @@ export function controlChapter(api, S) {
       ],
     },
     {
-      title: 'Noise and dose', dur: 15, view: 'pixel', scale: '1 cm',
+      title: 'Noise and dose', minW: 145, dur: 15, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('ink');
         const levels = [[25, '1x'], [100, '4x'], [400, '16x']], n = Math.max(48, Math.min(90, Math.floor((px.W - 24) / 3))), gap = Math.floor((px.W - 3 * n) / 4);

@@ -1,10 +1,11 @@
-/* X-RAY FILM, chapter 4: the image. The digitised values placed pixel by pixel into the image
+/* X-RAY FILM: the image. The digitised values placed pixel by pixel into the image
    matrix; the histogram they make; rescaling to the values of interest; the look-up table and
    the window (brightness and contrast); the finished image on the monitor. The image is the hand
-   model's own projection (public/anim/hand_pa.png, services/compute app/build_anim_images.py). */
+   model's own projection (public/anim/hand_pa.png, scripts/build-anim-xray.mjs). */
 import * as THREE from 'three';
 import { histogramPlot, curvePlot } from '../../kit/micro.js';
 import { std, mesh, canvasPlane } from '../../kit/stage.js';
+import { painter } from '../../kit/picture.js';
 
 const BITS = 16383;
 
@@ -21,7 +22,7 @@ export async function imaging(api, S) {
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255;
       res({ w: im.width, h: im.height, a });
     };
-    im.onerror = () => res({ w: 96, h: 142, a: new Float32Array(96 * 142) });
+    im.onerror = () => res({ w: 288, h: 425, a: new Float32Array(288 * 425) });
     im.src = import.meta.env.BASE_URL + 'anim/hand_pa.png';
   });
   // what the detector reports: the transmitted signal, 14 bits (open field near the top)
@@ -34,17 +35,13 @@ export async function imaging(api, S) {
     return [s[Math.floor(s.length * 0.01)], s[Math.floor(s.length * 0.995)]];
   })();
 
-  // draw the image: cell pixels per image pixel, grey(i) 0..1, a window of rows/cols (optional)
-  function drawImage(x, y, cell, grey, { c0 = 0, r0 = 0, cols = img.w, rows = img.h, a = 1 } = {}) {
-    for (let r = r0; r < Math.min(img.h, r0 + rows); r++) for (let c = c0; c < Math.min(img.w, c0 + cols); c++) {
-      const v = clamp01(grey(r * img.w + c)), g = Math.round(v * 255);
-      const xx = x + (c - c0) * cell, yy = y + (r - r0) * cell;
-      if (xx > px.W || yy > px.H || xx + cell < 0 || yy + cell < 0) continue;
-      // edge to edge on whole pixels (rounding each cell alone leaves seams at fractional sizes)
-      const ix = Math.floor(xx), iy = Math.floor(yy), iw = Math.max(1, Math.floor(xx + cell) - ix), ih = Math.max(1, Math.floor(yy + cell) - iy);
-      px.g.globalAlpha = a; px.g.fillStyle = `rgb(${g},${g},${g})`; px.g.fillRect(ix, iy, iw, ih); px.g.globalAlpha = 1;
-    }
+  // draw the image: cell 8-bit pixels per image pixel, grey(i) 0..1 (its pixels square while they are big enough to count)
+  const paint = painter();
+  function drawImage(x, y, cell, grey) {
+    px.picture(paint(img.w, img.h, (i) => clamp01(grey(i))), x, y, img.w * cell, img.h * cell, { smooth: cell < 2 });
   }
+  // every 11th value, plenty for a histogram drawn every frame
+  const some = (a, n = a.length) => { const o = []; for (let i = 0; i < n; i += 11) o.push(a[i]); return o; };
   // the processed grey for a pixel: rescale to the VOI, then an S-shaped LUT of steepness s, then
   // the window (level, width) on top
   const sCurve = (u, s) => (s <= 0.01 ? u : 1 / (1 + Math.exp(-s * 8 * (u - 0.5))));
@@ -64,21 +61,19 @@ export async function imaging(api, S) {
   monitor.add(mesh(new THREE.CylinderGeometry(2, 2, 20, 16), std(0x3b4148, 0.5, 0.3), 0, 6, -2));
   monitor.add(mesh(new THREE.BoxGeometry(22, 1.5, 16), std(0x3b4148, 0.5, 0.3), 0, -4, -2));
   monitor.add(mesh(new THREE.BoxGeometry(120, 4, 60), std(0xd9dde1, 0.6, 0.05), 0, -6, 10));     // the desk
-  const screen = canvasPlane(52, 32, 520, 320, 1.0); screen.position.set(0, 30, 1.6); monitor.add(screen);
+  const screen = canvasPlane(52, 32, 520, 320, 0.45); screen.position.set(0, 30, 1.6); monitor.add(screen);
   const paintScreen = () => {
     const g = screen.userData.g; g.fillStyle = '#000'; g.fillRect(0, 0, 520, 320);
-    const cell = 2, ox = 260 - img.w, oy = 160 - img.h;
-    for (let r = 0; r < img.h; r++) for (let c = 0; c < img.w; c++) {
-      const v = Math.round(process(r * img.w + c, { voi: 1, s: 0.6, level: 0.5, width: 1 }) * 255);
-      g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(ox + c * cell, oy + r * cell, cell, cell);
-    }
+    const cell = 300 / img.h, ox = 260 - img.w * cell / 2, oy = 10;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(paint(img.w, img.h, (i) => process(i, { voi: 1, s: 0.6, level: 0.5, width: 1 })), ox, oy, img.w * cell, img.h * cell);
     g.fillStyle = '#7fe3a4'; g.font = '14px monospace'; g.fillText('R HAND PA', 16, 24);     // (the hand model is a right hand)
     screen.userData.tex.needsUpdate = true;
   };
   paintScreen();
 
   // the corner of the hand the matrix scene starts in: a finger joint
-  const Z = { c0: 30, r0: 34, cols: 10, rows: 7 };
+  const Z = { c0: 106, r0: 98, cols: 10, rows: 7 };
   const steps = [
     {
       title: 'Into the image matrix', dur: 16, view: 'pixel', fadeIn: 0.5,
@@ -126,7 +121,7 @@ export async function imaging(api, S) {
       },
       caption: [
         { from: 0.6, to: 7.5, text: 'Each number from the ADC is placed in the <b>image matrix</b> at its pixel’s row and column, as the rows are read.' },
-        { from: 7.5, to: 16, text: 'Thousands of them together: the raw image. The detector’s values run from many photons (the open field) to few (bone): here it looks flat and the wrong way round.' },
+        { from: 7.5, to: 16, text: 'Millions of them together: the raw image. The detector’s values run from many photons (the open field) to few (bone): here it looks flat and the wrong way round.' },
       ],
     },
     {
@@ -139,7 +134,7 @@ export async function imaging(api, S) {
         const k = span(t, 0.5, 6, api.ease.linear), n = Math.floor(k * img.h);
         drawImage(ox, oy, cell, (i) => rawN[i]);
         if (k < 1) px.rect(ox, oy + n * cell, img.w * cell, 1, 'yellow');
-        const vals = Array.from(rawN.subarray(0, n * img.w));
+        const vals = some(rawN, n * img.w);
         const hx = Math.round(ox + img.w * cell + 14), hw = px.W - hx - 10, hy = 24, hh = px.H - 60;
         histogramPlot(px, hx, hy, hw, hh, vals, { bins: 64, fill: 1, color: 'grey', clip: true });
         api.keepOut([hx, hy, hw, hh]);
@@ -167,7 +162,7 @@ export async function imaging(api, S) {
         drawImage(ox, oy, cell, (i) => lerp(rawN[i], process(i, { voi: k }), k));
         const hx = Math.round(ox + img.w * cell + 14), hw = px.W - hx - 10;
         curvePlot(px, hx, 20, hw, 90, (u) => (k < 0.5 ? lerp(u, 1 - u, k * 2) : clamp01(((1 - u) - lerp(0, VOI[0], k)) / (lerp(1, VOI[1], k) - lerp(0, VOI[0], k)))), { color: 'yellow' });
-        histogramPlot(px, hx, 116, hw, 50, Array.from(logv), { bins: 64, voi: [lerp(0, VOI[0], k), lerp(1, VOI[1], k)], color: 'grey', clip: true });
+        histogramPlot(px, hx, 116, hw, 50, some(logv), { bins: 64, voi: [lerp(0, VOI[0], k), lerp(1, VOI[1], k)], color: 'grey', clip: true });
         api.keepOut([hx, 20, hw, 146]);
         if (t > 6) api.mark([hx + 3 + VOI[0] * (hw - 6), 116, (VOI[1] - VOI[0]) * (hw - 6), 50], 'yellow', t);
       },
@@ -216,7 +211,7 @@ export async function imaging(api, S) {
       ],
     },
     {
-      title: 'On the monitor', dur: 9, fadeOut: 1.2, scale: '10 cm',
+      title: 'On the monitor', dur: 9, fadeOut: 0.6, scale: '10 cm',
       enter() { S.only('room'); },
       cam: [[0, [-60, 40, 300], [-150, 10, 160], 40], [9, [-110, 20, 230], [-150, 10, 160], 34]],
       cues: [[0.5, () => sfx.chime()]],
@@ -224,5 +219,5 @@ export async function imaging(api, S) {
       caption: [{ from: 2, to: 8, text: 'The processed image goes to the monitor for review, and on to the archive (PACS).' }],
     },
   ];
-  return { title: 'The image', steps };
+  return steps;
 }

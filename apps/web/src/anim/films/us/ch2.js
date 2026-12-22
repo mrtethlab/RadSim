@@ -268,7 +268,7 @@ export function tissue(api, S) {
       ],
     },
     {
-      title: 'Specular reflection and scatter', dur: 18, view: 'pixel', scale: '0.3 mm',
+      title: 'Specular reflection and scatter', minW: 145, dur: 18, view: 'pixel', scale: '0.3 mm',
       cues: [[1.5, () => sfx.blip(990)], [9.5, () => sfx.hiss(0.5, 0.2, 2000)]],
       frame(t) {
         px.fillAll('ink');

@@ -7,6 +7,8 @@ export function lights(scene, { amb = 1.6, key = 2.2 } = {}) {
   const k = new THREE.DirectionalLight(0xdff2ff, key); k.position.set(60, 140, 90);
   k.castShadow = true; k.shadow.mapSize.set(2048, 2048);
   Object.assign(k.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 500 });
+  // (off the surface it falls on by a little: without it a lit face shadowed itself in fine stripes that crawled)
+  k.shadow.bias = -0.0003; k.shadow.normalBias = 0.4;
   scene.add(k);
   const rim = new THREE.DirectionalLight(0x35c6d6, 0.35); rim.position.set(-80, 40, -60); scene.add(rim);
   const fill = new THREE.HemisphereLight(0xbfd8ff, 0x1a1410, 0.9); scene.add(fill);
@@ -83,14 +85,22 @@ export function rayLines(color = 0xffd166, opacity = 0.8, max = 64) {
   return l;
 }
 
-// a flat label-free plane (a screen, a detector face) showing a canvas the film draws on
+/* A canvas for a texture, drawn on in w x h units but with up to three times the pixels, so words and
+   lines on a screen or a label stay sharp when the camera comes close. */
+export function fineCanvas(w, h, times = 3) {
+  const k = Math.min(times, 2048 / Math.max(w, h)), cv = document.createElement('canvas');
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const g = cv.getContext('2d'); g.scale(cv.width / w, cv.height / h); g.imageSmoothingQuality = 'high';
+  return { cv, g };
+}
+
+// a flat label-free plane (a screen, a detector face) showing a canvas the film draws on (in cw x ch units)
 export function canvasPlane(w, h, cw = 256, ch = 256, emissive = 0.9) {
-  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.NearestFilter;
+  const { cv, g } = fineCanvas(cw, ch);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({
     map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: emissive, roughness: 0.4 }));
-  m.userData.cv = cv; m.userData.g = cv.getContext('2d'); m.userData.tex = tex;
+  m.userData.cv = cv; m.userData.g = g; m.userData.tex = tex;
   return m;
 }
 

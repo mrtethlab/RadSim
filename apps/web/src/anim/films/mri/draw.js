@@ -9,11 +9,11 @@ export function backdrop(px, holes = [], c = 'ink') {
 }
 
 export function arrow(px, x0, y0, x1, y1, c = 'yellow', a = 1, head = 3) {
-  px.line(x0, y0, x1, y1, c, a);
-  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1.5) return;
-  const ux = (x1 - x0) / L, uy = (y1 - y0) / L, h = Math.min(head, L * 0.6);
-  px.line(x1, y1, x1 - ux * h - uy * h * 0.6, y1 - uy * h + ux * h * 0.6, c, a);
-  px.line(x1, y1, x1 - ux * h + uy * h * 0.6, y1 - uy * h - ux * h * 0.6, c, a);
+  const L = Math.hypot(x1 - x0, y1 - y0); if (L < 1.5) { px.line(x0, y0, x1, y1, c, a); return; }
+  const ux = (x1 - x0) / L, uy = (y1 - y0) / L, h = Math.min(head * 1.25, L * 0.6), b = h * 0.42, g = px.g;
+  px.line(x0, y0, x1 - ux * h * 0.8, y1 - uy * h * 0.8, c, a);
+  g.globalAlpha = a * px.alpha; g.fillStyle = px.col(c); g.beginPath(); g.moveTo(x1 + 0.5, y1 + 0.5);
+  g.lineTo(x1 - ux * h - uy * b + 0.5, y1 - uy * h + ux * b + 0.5); g.lineTo(x1 - ux * h + uy * b + 0.5, y1 - uy * h - ux * b + 0.5); g.closePath(); g.fill(); g.globalAlpha = 1;
 }
 
 /* A view of a small 3D space (x right, y up the field, z toward the viewer), turned az about the

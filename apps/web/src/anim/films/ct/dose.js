@@ -183,10 +183,10 @@ export function contrastDose(api, S) {
       ],
     },
     {
-      title: 'DLP and effective dose', dur: 12, view: 'pixel', scale: '10 cm',
+      title: 'DLP and effective dose', minW: 190, dur: 12, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
-        const h = px.H - 14, sc = h / scout.h, w = Math.round(scout.w * sc), x = 12, y = 7;
+        const sc = Math.min((px.H - 14) / scout.h, (px.W - 84) / scout.w), h = scout.h * sc, w = Math.round(scout.w * sc), x = 12, y = 7;
         drawGrey(px, scout.w, scout.h, x, y, sc, (i) => scout.v[i], { smooth: true, a: 0.85 });
         api.keepOut([x, y, w, h]);
         // the planned range (64 cm) and the irradiated length: half a feed more at each end
@@ -209,11 +209,11 @@ export function contrastDose(api, S) {
       ],
     },
     {
-      title: 'Tube current modulation', dur: 15, view: 'pixel', scale: '10 cm',
+      title: 'Tube current modulation', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
         if (t < 7.5) {
-          const h = px.H - 14, sc = h / scout.h, w = Math.round(scout.w * sc), x = 12, y = 7;
+          const sc = Math.min((px.H - 14) / scout.h, (px.W - 84) / scout.w), h = scout.h * sc, w = Math.round(scout.w * sc), x = 12, y = 7;
           drawGrey(px, scout.w, scout.h, x, y, sc, (i) => scout.v[i], { smooth: true });
           // the mA along the body, beside it, drawn down as the scan goes
           const gx = x + w + 10, gw = px.W - gx - 30;

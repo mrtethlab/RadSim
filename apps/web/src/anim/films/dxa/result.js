@@ -102,7 +102,7 @@ export function results(api, S) {
     if (SP) {
       // the image with its regions
       const cv = mapCanvas(SP, 'bmd', bmdCol), ih = 230, cell = ih / SP.nz, iw = SP.nx * cell, ix = 18, iy = 40;
-      g.imageSmoothingEnabled = false; g.drawImage(cv, ix, iy, iw, ih);
+      g.imageSmoothingEnabled = true; g.drawImage(cv, ix, iy, iw, ih);
       g.strokeStyle = '#ffd400'; g.lineWidth = 1.5;
       for (const r of SP.rois) g.strokeRect(ix + (SP.nx - 1 - r.x1) * cell, iy + (SP.nz - r.b) * cell, (r.x1 - r.x0 + 1) * cell, (r.b - r.a) * cell);
       // BMD against age, the WHO bands behind (as dxaReport.js draws it)
@@ -220,7 +220,7 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'BMC ÷ area = BMD', dur: 16, view: 'pixel', scale: '1 cm',
+      title: 'BMC ÷ area = BMD', minW: 250, dur: 16, view: 'pixel', scale: '1 cm',
       cues: [[2, () => sfx.tick()], [3, () => sfx.tick()], [4, () => sfx.tick()], [5, () => sfx.tick()], [6, () => sfx.tick()], [7.2, () => sfx.ping(1320)]],
       frame(t) {
         px.fillAll('ink');
@@ -232,8 +232,7 @@ export function results(api, S) {
         const gx = 10, gy = Math.round((px.H - nr * cell) / 2);
         const cv = mapCanvas(SP, 'bmd', bmdCol);
         const cc0 = SP.nx - 1 - r.x1, rr0 = SP.nz - r.b;
-        px.g.imageSmoothingEnabled = false;
-        px.g.drawImage(cv, cc0, rr0, ncol, nr, gx, gy, ncol * cell, nr * cell);
+        px.picture(cv, gx, gy, ncol * cell, nr * cell, { crop: [cc0, rr0, ncol, nr], smooth: false });   // each scan pixel a cell: it is the pixels that are counted
         px.frame(gx - 1, gy - 1, ncol * cell + 2, nr * cell + 2, 'yellow');
         api.keepOut([gx - 2, gy - 2, ncol * cell + 4, nr * cell + 4]);
         // the sweep adding them up, row by row from the inferior edge
@@ -304,12 +303,12 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'The hip’s regions', dur: 15, view: 'pixel', scale: '10 cm',
+      title: 'The hip’s regions', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
       cues: [[1.2, () => sfx.blip(660)], [4.2, () => sfx.blip(740)], [6.2, () => sfx.blip(830)], [8.6, () => sfx.blip(990)]],
       frame(t) {
         px.fillAll('ink');
         if (!HP) return;
-        const h = px.H - 16, cell = h / HP.nz, g = { x: 14, y: 8, cell, w: HP.nx * cell, h };
+        const cell = Math.min((px.H - 16) / HP.nz, (px.W - 92) / HP.nx), h = HP.nz * cell, g = { x: 14, y: 8, cell, w: HP.nx * cell, h };
         blit(px, mapCanvas(HP, 'bmd', hipCol), g.x, g.y, cell);
         api.keepOut([g.x, g.y, g.w, g.h]);
         const show = [['Neck', 1], ['Troch', 4], ['Inter', 6], ['Wards', 8.6], ['Total', 10]];
@@ -413,7 +412,7 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'Against her own age: the Z-score', dur: 14, view: 'pixel', scale: null,
+      title: 'Against her own age: the Z-score', minW: 180, dur: 14, view: 'pixel', scale: null,
       frame(t) {
         px.fillAll('ink');
         const R = ref('neck'), W = px.W, x = 16, y = 10, w = W - 32, h = px.H - 40;

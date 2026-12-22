@@ -77,6 +77,12 @@ function arc(cr, cz, rad, a0, a1, n = 6) {
   return p;
 }
 // An extruded slab between two z planes (front zF, back zB), its edges rounded by a bevel.
+// a surface that is only ever seen from its inside, turned to face there (its shadows are worked out on that side)
+function inward(o) {
+  const g = o.geometry, n = g.attributes.normal; g.index.array.reverse();
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return o;
+}
 function slab(shape, zF, zB, bev, m, curveSegments = 36) {
   const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.01, zF - zB - 2 * bev), bevelEnabled: true,
     bevelThickness: bev, bevelSize: bev, bevelSegments: 4, curveSegments });
@@ -138,8 +144,8 @@ function buildBore(shell, E, o) {
   const { ISO_Y, BORE_R } = E;
   const cyl = (z0, z1, m) => mesh(alongZ(new THREE.CylinderGeometry(BORE_R, BORE_R, z0 - z1, 96, 1, true)), m, 0, ISO_Y, (z0 + z1) / 2);
   const liner = o.liner.clone(); liner.side = THREE.DoubleSide;
-  if (o.zThroat > Z_WIN_F + 0.01) shell.add(cyl(o.zThroat, Z_WIN_F, liner));
-  if (o.zBack < Z_WIN_B - 0.01) shell.add(cyl(Z_WIN_B, o.zBack, liner));
+  if (o.zThroat > Z_WIN_F + 0.01) shell.add(inward(cyl(o.zThroat, Z_WIN_F, liner)));
+  if (o.zBack < Z_WIN_B - 0.01) shell.add(inward(cyl(Z_WIN_B, o.zBack, liner)));
   // the window: a translucent inner cover, seen from the bore (its inside face)
   const win = cyl(Z_WIN_F, Z_WIN_B, new THREE.MeshStandardMaterial({ color: o.window, transparent: true, opacity: 0.4,
     roughness: 0.25, metalness: 0, side: THREE.BackSide, depthWrite: false, emissive: 0x1a1d20 }));
@@ -147,8 +153,8 @@ function buildBore(shell, E, o) {
   const seam = mat(o.seam, 0.45, 0.1);
   for (const z of [Z_WIN_F, Z_WIN_B]) shell.add(mesh(new THREE.TorusGeometry(BORE_R + 0.05, 0.32, 6, 96), seam, 0, ISO_Y, z));
   // the cavity the rotor turns in: dark walls, open only toward the window
-  shell.add(lathe([[BORE_R + 0.1, Z_WIN_F - 0.05], [o.rCav, Z_WIN_F - 0.05], [o.rCav, Z_WIN_B + 0.05], [BORE_R + 0.1, Z_WIN_B + 0.05]],
-    mat(0x262c32, 0.85, 0.15, { side: THREE.DoubleSide }), 64, ISO_Y));
+  shell.add(inward(lathe([[BORE_R + 0.1, Z_WIN_F - 0.05], [o.rCav, Z_WIN_F - 0.05], [o.rCav, Z_WIN_B + 0.05], [BORE_R + 0.1, Z_WIN_B + 0.05]],
+    mat(0x262c32, 0.85, 0.15, { side: THREE.DoubleSide }), 64, ISO_Y)));
 }
 
 // ---- the rotor (spins about z in the cavity): tube + collimator at the top (angle 0), the
@@ -214,7 +220,7 @@ function buildElectrons(shell, E) {
   // the dish round the bore (proud of the cover's lip at its rim), down to the throat
   const dish = new THREE.SplineCurve([[66, 0.35], [63.5, 0.1], [61, -0.5], [56, -1.6], [50, -3.0], [44, -4.6], [40, -5.9], [37.6, -7.1], [36.2, -8.2]]
     .map(([r, d]) => new THREE.Vector2(r, d))).getPoints(36).map((p) => [p.x, FACE + p.y]);
-  shell.add(lathe([...dish, [35.3, FACE - 9.2], [35, FACE - 10.2], [35, Z_WIN_F]], Object.assign(M.cover.clone(), { side: THREE.DoubleSide }), 128, ISO_Y));
+  shell.add(inward(lathe([...dish, [35.3, FACE - 9.2], [35, FACE - 10.2], [35, Z_WIN_F]], Object.assign(M.cover.clone(), { side: THREE.DoubleSide }), 128, ISO_Y)));
   shell.add(mesh(new THREE.TorusGeometry(36.3, 0.95, 10, 128), M.lip, 0, ISO_Y, FACE - 8.4));   // the slim grey lip
   // the rear: the throat flares out to a blue-grey back
   shell.add(lathe([[BORE_R, BACK + 4], ...arc(BORE_R + 4, BACK + 4, 4, 180, 270), [DISH + 2, BACK - 0.2]], Object.assign(M.side.clone(), { side: THREE.DoubleSide }), 96, ISO_Y));
@@ -263,7 +269,7 @@ function buildElectrons(shell, E) {
   const wl = decal(texWarn(), 12, 4.5); wl.position.set(88, BOT + 10, FACE + 0.05); shell.add(wl);
   // the plinth: a blue-grey trim band on a dark base
   shell.add(mesh(rbox(2 * HW + 10, 6, FACE + 2 - BACK + 2, 2), M.base, 0, FLOOR_Y + 3, (FACE + 2 + BACK - 2) / 2));
-  shell.add(mesh(rbox(2 * HW + 6, 7, FACE - BACK, 2.5), M.trim, 0, FLOOR_Y + 9.5, (FACE + BACK) / 2));
+  shell.add(mesh(rbox(2 * HW + 8.4, 7, FACE - BACK + 3.4, 2.5), M.trim, 0, FLOOR_Y + 9.5, (FACE + BACK) / 2));
   return { rCav: 58 };
 }
 

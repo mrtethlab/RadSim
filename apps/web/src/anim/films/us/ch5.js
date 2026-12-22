@@ -3,6 +3,7 @@
    field of moving blood cells, its equation, and why the angle matters; colour Doppler, BART;
    pulsed-wave spectral Doppler with the app's own waveform (core/doppler.js); aliasing at the
    Nyquist limit. Then the whole of it at work in the room. */
+import { painter } from '../../kit/picture.js';
 import { flowWave, wrapToWindow, dopplerShift } from '../../../core/doppler.js';
 import { makeField, drawField, panel, poly, arrow, span2, faceStrip, TIS } from './wave.js';
 
@@ -46,20 +47,17 @@ export function motion(api, S) {
     ];
   };
   const GREY = { wall: 130, rvw: 120, blood: 8, myo: 110, peri: 235, lung: 40 };
-  // one column of the heart, its layers L (from layers()), drawn down from top; the speckle rides
-  // with the tissue (hashed on the depth within its layer)
-  const heartColumn = (xDraw, xHash, L, top, cmPx, y1) => {
-    let li = 0;
-    for (let y = top; y < y1; y++) {
-      const dcm = (y - top) / cmPx;
-      while (li < L.length - 1 && dcm >= L[li][2]) li++;
-      const [kind, a] = L[li];
-      const u = Math.floor((dcm - a) * 9), sp = hash(xHash * 3 + 7, u * 13 + kind.length * 101);
-      let g = GREY[kind] * (0.45 + sp * 0.9);
-      if (dcm - a < 0.12 && kind !== 'blood') g = Math.max(g, 200);     // the boundary's specular echo
-      g = Math.min(255, g) | 0;
-      if (g > 10) px.rect(xDraw, y, 1, 1, `rgb(${g},${g},${g})`);
-    }
+  /* The heart as a picture, FINE image pixels to an 8-bit one: grey at a depth dcm of the column
+     hashed as xHash, its layers L (from layers()); the speckle rides with the tissue (hashed on the
+     depth within its layer) and is smeared a little across, as a beam's width smears it. */
+  const FINE = 3, paintL = painter(), paintR = painter(), paintS = painter();
+  const heartGrey = (xHash, L, dcm) => {
+    let li = 0; while (li < L.length - 1 && dcm >= L[li][2]) li++;
+    const [kind, a] = L[li], u = (dcm - a) * 14, u0 = Math.floor(u), f = u - u0, q = xHash / 2, q0 = Math.floor(q), e = q - q0, s = kind.length * 101;
+    const sp = (hash(q0 * 3 + 7, u0 * 13 + s) * (1 - f) + hash(q0 * 3 + 7, (u0 + 1) * 13 + s) * f) * (1 - e) + (hash(q0 * 3 + 10, u0 * 13 + s) * (1 - f) + hash(q0 * 3 + 10, (u0 + 1) * 13 + s) * f) * e;
+    let g = GREY[kind] * (0.25 + sp * 1.4);
+    if (dcm - a < 0.12 && kind !== 'blood') g = Math.max(g, 200);     // the boundary's specular echo
+    return Math.min(1, g / 255);
   };
 
   // ================================================================ Doppler scenes
@@ -96,36 +94,37 @@ export function motion(api, S) {
     const key = w + ':' + h;
     let b = dBase.get(key);
     if (b) return b;
+    w *= FINE; h *= FINE;                                               // (FINE image pixels to an 8-bit one)
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const g = cv.getContext('2d'), im = g.createImageData(w, h), cells = [];
     const lean = (YY) => (YY - 0.25) * (h / w) * Math.tan(steer);       // the box's sides run along the steered lines
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const X = i / w, Y = j / h, ra = vesOf(ART, X, Y), rv = vesOf(VEIN, X, Y);
-      let v = ra != null || rv != null ? 6 + hash(i * 5, j * 3) * 14 : 50 + hash(i * 7 + 1, j * 11) * 120;
+      let v = ra != null || rv != null ? 6 + hash(i * 5, j * 3) * 14 : 50 + (hash((i >> 1) * 7 + 1, j * 11) + hash(((i + 1) >> 1) * 7 + 1, j * 11)) * 60;
       if ((ra != null && Math.abs(Math.abs(ra) - 1) < 0.12) || (rv != null && Math.abs(Math.abs(rv) - 1) < 0.15)) v = 200;
       const o = (j * w + i) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = v; im.data[o + 3] = 255;
       const bx0 = 0.32 + lean(Y);
       if (Y > 0.25 && Y < 0.8 && X > bx0 && X < bx0 + 0.5) {
-        if (ra != null && Math.abs(ra) < 0.88) cells.push(i, j, 1, 1 - ra * ra);
-        else if (rv != null && Math.abs(rv) < 0.85) cells.push(i, j, 2, 1 - rv * rv);
+        if (ra != null && Math.abs(ra) < 0.88) cells.push(j * w + i, 1, 1 - ra * ra);
+        else if (rv != null && Math.abs(rv) < 0.85) cells.push(j * w + i, 2, 1 - rv * rv);
       }
     }
     g.putImageData(im, 0, 0);
-    b = { cv, cells };
+    b = { cv, cells, flow: painter(), at: new Array(w * h).fill(null) };
     dBase.set(key, b);
     return b;
   };
   function dopplerImage(t, x0, y0, w, h, { half = 70, base = 0, box = true, gate = null } = {}) {
     const vA = VPK * flowWave(WAVE_A, t, T), vV = 30 * flowWave('steady', t, T);
     const b = baseOf(w, h), cA = cosTo(ART), cV = cosTo(VEIN);
-    px.g.drawImage(b.cv, x0, y0);
+    px.picture(b.cv, x0, y0, w, h);
     if (box) {
       const c = b.cells;
-      for (let k = 0; k < c.length; k += 4) {
-        const v = c[k + 2] === 1 ? vA * c[k + 3] * cA : vV * c[k + 3] * cV;
-        if (Math.abs(v) <= 3) continue;
-        px.rect(x0 + c[k], y0 + c[k + 1], 1, 1, rgb(colourOf(wrapToWindow(v, half, base), half, base)));
+      for (let k = 0; k < c.length; k += 3) {
+        const v = c[k + 1] === 1 ? vA * c[k + 2] * cA : vV * c[k + 2] * cV;
+        b.at[c[k]] = Math.abs(v) <= 3 ? null : colourOf(wrapToWindow(v, half, base), half, base);
       }
+      px.picture(b.flow(b.cv.width, b.cv.height, (i) => b.at[i]), x0, y0, w, h);
     }
     if (box) {
       // its outline
@@ -147,25 +146,19 @@ export function motion(api, S) {
     panel(api, x0, y0, w, h, 0.95);
     const zeroY = y0 + h / 2 + base * h / 2;
     const vel = (row) => (zeroY - row) / (h / 2) * nyq;          // cm/s at a row (before the wrap)
-    for (let i = 0; i < w - 2; i++) {
-      const tc = t - (w - 2 - i) / colsPerSec;
-      if (tc < 0) continue;
-      const col = Math.floor(tc * colsPerSec);
-      const vmax = VPK * flowWave(WAVE_A, tc, T);                 // angle-corrected, as the machine labels it
+    const wS = (w - 2) * 2, hS = (h - 2) * 2, now = Math.floor(t * colsPerSec * 2);
+    const vmax = Array.from({ length: wS }, (_, i) => { const tc = (now - (wS - 1 - i)) / colsPerSec / 2; return tc < 0 ? null : VPK * flowWave(WAVE_A, tc, T); });   // angle-corrected, as the machine labels it
+    px.picture(paintS(wS, hS, (q) => {
+      const i = q % wS, r = Math.floor(q / wS), vm = vmax[i];
+      if (vm == null) return null;
+      const col = now - (wS - 1 - i), v = vel(y0 + 1 + (r + 0.5) / 2), lo = Math.min(0.5 * vm, vm), hi = Math.max(0.5 * vm, vm);
       // a small gate near the axis: speeds from about half the peak up to it (spectral broadening)
-      for (let row = y0 + 1; row < y0 + h - 1; row++) {
-        const v = vel(row + 0.5);
-        let p = 0;
-        for (const shift of [-2 * nyq * 2 / 2, 0, 2 * nyq]) {          // where an aliased shift lands
-          const u = v + shift;
-          const lo = Math.min(0.5 * vmax, vmax), hi = Math.max(0.5 * vmax, vmax);
-          if (u >= lo - 2 && u <= hi + 2 && Math.abs(vmax) > 4) p = Math.max(p, 1 - Math.abs(u - (lo + hi) / 2) / (Math.abs(hi - lo) / 2 + 4));
-        }
-        const sp = -Math.log(1 - hash(col * 3 + 1, row * 7) * 0.999);
-        const g = clamp01(p * sp * 0.8) * 255 + hash(col, row * 3) * 14;
-        if (g > 18) px.rect(x0 + 1 + i, row, 1, 1, `rgb(${g | 0},${g | 0},${g | 0})`);
-      }
-    }
+      let p = 0;
+      if (Math.abs(vm) > 4) for (const u of [v - 2 * nyq, v, v + 2 * nyq])          // where an aliased shift lands
+        if (u >= lo - 2 && u <= hi + 2) p = Math.max(p, 1 - Math.abs(u - (lo + hi) / 2) / (Math.abs(hi - lo) / 2 + 4));
+      const sp = -Math.log(1 - hash(col * 3 + 1, r * 7) * 0.999), g = clamp01(p * sp * 0.8) + hash(col, r * 3) * 0.055;
+      return g > 0.07 ? Math.min(1, g) : null;
+    }), x0 + 1, y0 + 1, w - 2, h - 2);
     px.rect(x0 + 1, zeroY, w - 2, 1, 'cyan', 0.6);
     // the scale: cm/s at the window's top and bottom (the Nyquist limit), and the baseline
     px.text(String(Math.round(nyq * (1 + base))), x0 + w - 3, y0 + 2, 'white', 1, 1, 'right');
@@ -184,29 +177,25 @@ export function motion(api, S) {
       title: 'M-mode', dur: 17, view: 'pixel', scale: '1 cm', fadeIn: 0.4,
       frame(t) {
         px.fillAll('black');
-        const top = FACE + 2, cmPx = (px.H - top - 6) / 13, s = squeeze(t);
+        const H = px.H - 42, top = FACE + 2, cmPx = (H - top - 6) / 13, s = squeeze(t);
         // left: the heart in B-mode (8-bit), the M line through it
         const lw = Math.round(px.W * 0.36), cx = Math.round(lw / 2);
-        for (let x = 4; x < lw; x++) {
-          const fan = Math.abs(x - cx) < 6 + (lw / 2 - 10) * 0.9;
-          if (!fan) continue;
-          // the sector widens with depth: this column starts where the fan reaches it
-          const dStart = Math.max(0, (Math.abs(x - cx) - 8) * 13 / (lw / 2 - 8));
-          heartColumn(x, x, layers(s, (x - cx) / cmPx), top, cmPx, px.H - 6);
-          if (dStart > 0) px.rect(x, top, 1, dStart * cmPx, 'black');
-        }
+        const wL = (lw - 4) * FINE, hL = (H - 6 - top) * FINE, colL = Array.from({ length: wL }, (_, i) => layers(s, (4 + i / FINE - cx) / cmPx));
+        px.picture(paintL(wL, hL, (i) => {
+          const c = i % wL, dx = Math.abs(4 + c / FINE - cx), dcm = Math.floor(i / wL) / FINE / cmPx;
+          // the sector widens with depth: a column starts where the fan reaches it
+          if (dx >= 6 + (lw / 2 - 10) * 0.9 || dcm < (dx - 8) * 13 / (lw / 2 - 8)) return 0;
+          return heartGrey(c, colL[c], dcm);
+        }), 4, top, lw - 4, H - 6 - top);
         faceStrip(px, cx - 8, cx + 8, FACE, { n: 2, glow: () => 1 });
-        px.line(cx, top, cx, px.H - 6, 'yellow', 0.8, 2);
+        px.line(cx, top, cx, H - 6, 'yellow', 0.8, 2);
         // right: the line against time, newest at the right, a 1 s grid
         const x0 = lw + 10, w = px.W - x0 - 4, cps = 40;
-        px.rect(x0 - 1, top - 1, w + 2, px.H - top - 5, 'black');
-        for (let i = 0; i < w; i++) {
-          const tc = t - (w - 1 - i) / cps;
-          if (tc < 0) continue;
-          heartColumn(x0 + i, cx, layers(squeeze(tc), 0), top, cmPx, px.H - 6);
-        }
-        for (let k = 1; k < w / cps; k++) { const x = x0 + w - 1 - ((t % 1) + k - 1) * cps; if (x > x0) px.rect(x, top, 1, px.H - top - 6, 'cyan', 0.25); }
-        api.keepOut([x0, top, w, px.H - top - 6]);
+        px.rect(x0 - 1, top - 1, w + 2, H - top - 5, 'black');
+        const wR = w * 2, colR = Array.from({ length: wR }, (_, i) => { const tc = t - (wR - 1 - i) / (2 * cps); return tc < 0 ? null : layers(squeeze(tc), 0); });
+        px.picture(paintR(wR, hL, (i) => { const L = colR[i % wR]; return L ? heartGrey(cx * FINE, L, Math.floor(i / wR) / FINE / cmPx) : 0; }), x0, top, w, H - 6 - top);
+        for (let k = 1; k < w / cps; k++) { const x = x0 + w - 1 - ((t % 1) + k - 1) * cps; if (x > x0) px.rect(x, top, 1, H - top - 6, 'cyan', 0.25); }
+        api.keepOut([x0, top, w, H - top - 6]);
         // calipers: the cavity at end diastole and end systole
         const Ld = layers(0, 0), Ls = layers(1, 0);
         const yd0 = top + Ld[3][2] * cmPx, yd1 = top + Ld[4][2] * cmPx, ys0 = top + Ls[3][2] * cmPx, ys1 = top + Ls[4][2] * cmPx;
@@ -336,7 +325,7 @@ export function motion(api, S) {
       ],
     },
     {
-      title: 'Spectral Doppler', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'Spectral Doppler', minW: 190, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('black');
         const w = Math.min(160, px.W - 20), h = 74, x0 = 8, y0 = FACE + 2;
@@ -355,7 +344,7 @@ export function motion(api, S) {
       ],
     },
     {
-      title: 'Aliasing', dur: 17, view: 'pixel', scale: '1 cm',
+      title: 'Aliasing', minW: 190, dur: 17, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('black');
         const w = Math.min(160, px.W - 20), h = 74, x0 = 8, y0 = FACE + 2;

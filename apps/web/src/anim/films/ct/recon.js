@@ -301,7 +301,7 @@ export function reconstruction(api, S) {
     ],
   });
   steps.push({
-    title: 'Among the atoms', dur: 13, view: 'pixel', scale: (t) => (t < 0.8 ? '1 cm' : t < 1.6 ? '1 mm' : '100 pm'),
+    title: 'Among the atoms', minW: 190, dur: 13, view: 'pixel', scale: (t) => (t < 0.8 ? '1 cm' : t < 1.6 ? '1 mm' : '100 pm'),
     cues: [[2.9, () => sfx.pew(1300)], [8.1, () => sfx.zap()]],
     frame(t) {
       if (t < 2.2) {
@@ -326,7 +326,7 @@ export function reconstruction(api, S) {
   // one ray down the middle: through the abdomen, the aorta's edge, the vertebral body, the canal
   const mid = chans[NCH / 2];
   steps.push({
-    title: 'One ray, one sum', dur: 12, view: 'pixel', scale: '10 cm',
+    title: 'One ray, one sum', minW: 205, dur: 12, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
       const s = 0.64, V = view(6, 22, s), yDet = Math.round(V.iy + V.h + 10);
@@ -452,7 +452,7 @@ export function reconstruction(api, S) {
   const order4 = [0, 90, 45, 135];
   const parProfile = (a) => Array.from(R.par.p.subarray(a * N, a * N + N));
   steps.push({
-    title: 'Back-projection', dur: 13, view: 'pixel', scale: '10 cm',
+    title: 'Back-projection', minW: 220, dur: 13, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
       const s = 1.05, size = N * s, x0 = Math.round(px.W / 2 - size / 2) + 24, y0 = Math.round((px.H - size) / 2) + 2;
@@ -541,10 +541,10 @@ export function reconstruction(api, S) {
   // ---- the filter
   const p0 = parProfile(0), q0 = Array.from(filterRow(Float32Array.from(p0), R.K.soft));
   steps.push({
-    title: 'The filter', dur: 13, view: 'pixel', scale: '10 cm',
+    title: 'The filter', minW: 145, dur: 13, view: 'pixel', scale: '10 cm',
     frame(t) {
       px.fillAll('ink');
-      const x = 10, w = px.W - 20, h = 52;
+      const x = px.W > 260 ? 122 : 10, w = px.W - x - 10, h = 52;                    // room for the words beside the plots
       const k = span(t, 3, 10, api.ease.linear);
       // the profile, with the kernel sliding along it
       box(api, x, 6, w, h); curve(p0, x + 3, 9, w - 6, h - 6, { c: 'yellow', lo: 0 });
@@ -567,8 +567,8 @@ export function reconstruction(api, S) {
       else api.mark([x, 122, w, h + 18], 'cyan', t);
     },
     caption: [
-      { from: 0.8, to: 6.5, text: 'So each projection is first <b>filtered</b>: convolved with a <b>kernel</b> that has a sharp positive centre and small negative sides.', place: 'below' },
-      { from: 6.5, to: 13, text: 'Edges come out sharpened, each with a negative dip beside it. Back-projected, the dips cancel the halo.', place: 'above' },
+      { from: 0.8, to: 6.5, text: 'So each projection is first <b>filtered</b>: convolved with a <b>kernel</b> that has a sharp positive centre and small negative sides.' },
+      { from: 6.5, to: 13, text: 'Edges come out sharpened, each with a negative dip beside it. Back-projected, the dips cancel the halo.' },
     ],
   });
   const SCHED2 = [[0, 1], [1.2, 2], [2.4, 4], [3.6, 8], [4.8, 16], [6.2, 32], [7.6, 64], [9, 180]];

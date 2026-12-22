@@ -147,7 +147,7 @@ export function buildCarm(SID, SRC_ISO) {
   // the image intensifier: its face DET above the isocentre, a drum, a lavender ring, the cap
   // that meets the C's upper end
   const ii = new THREE.Group(); ii.name = 'ii';
-  ii.add(mesh(new THREE.CylinderGeometry(17.5, 17.5, 22, 48), M.shell, 0, DET + 11, 0));
+  ii.add(mesh(new THREE.CylinderGeometry(17.5, 17.5, 21.6, 48), M.shell, 0, DET + 10.8, 0));    // (its top under the trim's, DET + 22)
   ii.add(mesh(new THREE.CylinderGeometry(18.6, 18.6, 3.2, 48), M.lav, 0, DET + 6, 0));
   ii.add(mesh(new THREE.CylinderGeometry(18.2, 18.2, 1.0, 48), M.grey, 0, DET + 0.6, 0));
   ii.add(mesh(new THREE.CylinderGeometry(15.2, 15.2, 0.4, 48), M.dark, 0, DET + 0.05, 0));    // the input face
@@ -155,7 +155,7 @@ export function buildCarm(SID, SRC_ISO) {
   // ...or a FLAT PANEL in its place (setReceptor): the same housing squared off — the drum a
   // rounded box of the same span and height, the trim band and the face square, the cap shared
   const fpd = new THREE.Group(); fpd.name = 'fpd'; fpd.visible = false;
-  fpd.add(mesh(rbox(35, 22, 35, 3), M.shell, 0, DET + 11, 0));
+  fpd.add(mesh(rbox(35, 21.6, 35, 3), M.shell, 0, DET + 10.8, 0));
   fpd.add(mesh(rbox(37.2, 3.2, 37.2, 1.4), M.lav, 0, DET + 6, 0));
   fpd.add(mesh(rbox(36.4, 1.0, 36.4, 0.4), M.grey, 0, DET + 0.6, 0));
   fpd.add(mesh(new THREE.BoxGeometry(30, 0.4, 30), M.dark, 0, DET + 0.05, 0));                 // the input face
@@ -172,7 +172,7 @@ export function buildCarm(SID, SRC_ISO) {
   tubeH.add(mesh(rbox(59, 2.0, 35, 0.8), M.lav, 10, ty - 1.5, 0));                              // the trim band
   tubeH.add(mesh(rbox(30, 4, 26, 2), M.shell2, 0, ty + 1.2, 0));                                // the collimator face
   tubeH.add(mesh(new THREE.CylinderGeometry(7, 7, 0.4, 32), M.dark, 0, ty + 3.3, 0));           // its port
-  for (let k = 0; k < 6; k++) tubeH.add(mesh(rbox(0.6, 8, 22, 0.2), M.dark, 39.3, ty - 10, -10 + k * 4));   // grille
+  for (let k = 0; k < 6; k++) tubeH.add(mesh(rbox(0.6, 8, 22, 0.2), M.dark, 39.6, ty - 10, -10 + k * 4));   // grille (proud of its plate: 39.9 over 39.6)
   tubeH.add(mesh(rbox(1.2, 10, 24, 0.5), M.grey, 39.0, ty - 10, 0));
   C.add(tubeH);
   // the high-voltage cable: from the tube up the back of the C to the holder (it moves with the C)
@@ -186,7 +186,7 @@ export function buildCarm(SID, SRC_ISO) {
   /* ---- the holder: the shoe the C slides in, and the hub it turns on ---- */
   const H = parts.holder;
   H.add(ringBlock(RC + 4.6, RC + 12, 11, back - SHOE * d2r, back + SHOE * d2r, 2.5, M.shell2));
-  H.add(ringBlock(RC + 4.6, RC + 6.5, 11.6, back - (SHOE - 1.5) * d2r, back + (SHOE - 1.5) * d2r, 0.6, M.lavDark));
+  H.add(ringBlock(RC + 4.8, RC + 6.5, 11.6, back - (SHOE - 1.5) * d2r, back + (SHOE - 1.5) * d2r, 0.6, M.lavDark));
   // the lips over the C's faces
   for (const s of [-1, 1]) {
     const lip = new THREE.Mesh(ringSeg(RC - 1, RC + 6, 0.9, back - SHOE * d2r, back + SHOE * d2r, 0.4), M.shell2);
@@ -259,8 +259,8 @@ export function buildCarm(SID, SRC_ISO) {
     BASE.add(caster(M, 4.5, legX1 - 3, 0, s * (w - 4)));
   }
   for (const s of [-1, 1]) {
-    const wh = mesh(new THREE.CylinderGeometry(11, 11, 6, 32), M.rubber, cartX0 + 12, 11, s * (w + 1)); wh.rotation.x = Math.PI / 2;
-    const cap = mesh(new THREE.CylinderGeometry(7, 7, 6.4, 24), M.shell2, cartX0 + 12, 11, s * (w + 1)); cap.rotation.x = Math.PI / 2;
+    const wh = mesh(new THREE.CylinderGeometry(11, 11, 6, 32), M.rubber, cartX0 + 12, 11, s * (w + 1.5)); wh.rotation.x = Math.PI / 2;
+    const cap = mesh(new THREE.CylinderGeometry(7, 7, 6.4, 24), M.shell2, cartX0 + 12, 11, s * (w + 1.5)); cap.rotation.x = Math.PI / 2;
     BASE.add(wh, cap);
   }
 

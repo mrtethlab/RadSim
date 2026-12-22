@@ -1,4 +1,4 @@
-/* X-RAY FILM, chapter 1: making the x-rays. The tube's own parts at work (filament current, the
+/* X-RAY FILM: making the x-rays. The tube's own parts at work (filament current, the
    electron cloud, the rotor, the kV across the gap, the focal spot and its heat), then down into
    the tungsten target, an 8-bit field of atoms where the electrons' energy becomes heat,
    bremsstrahlung and characteristic photons, and back out: the beam through the housing's port,
@@ -419,7 +419,7 @@ export function generation(api, S) {
       caption: [{ from: 1, to: 10, text: 'A field of tungsten atoms. Most electrons collide with the atoms’ outer electrons, giving their energy up a little at a time: the atoms shake harder. That is <b>heat</b>.' }],
     },
     {
-      title: 'Bremsstrahlung', dur: 12, view: 'pixel', scale: '100 pm',
+      title: 'Bremsstrahlung', minW: 145, dur: 12, view: 'pixel', scale: '100 pm',
       cues: [[3.7, () => sfx.pew(1500)]],
       frame(t) {
         const panel = [4, 4, 100, 58];
@@ -432,7 +432,7 @@ export function generation(api, S) {
       ],
     },
     {
-      title: 'Characteristic radiation', dur: 12, view: 'pixel', scale: '100 pm',
+      title: 'Characteristic radiation', minW: 160, dur: 12, view: 'pixel', scale: '100 pm',
       cues: [[3.4, () => sfx.blip(660)], [6.4, () => sfx.ping(1568)]],
       frame(t) {
         const panel = [4, 4, 100, 58];
@@ -539,5 +539,5 @@ export function generation(api, S) {
       ],
     },
   ];
-  return { title: 'X-ray generation', steps };
+  return steps;
 }

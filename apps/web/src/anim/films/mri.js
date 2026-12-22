@@ -1,11 +1,12 @@
-/* THE MRI FILM: magnetic resonance imaging, from the magnet to choosing the scan. Seven chapters
+/* THE MRI FILM: magnetic resonance imaging, from the magnet to choosing the scan. Eight chapters
    (films/mri/*.js): the scanner (the magnet and its helium, shims, gradient and radio coils, the
    field that is never off); protons (hydrogen's spin, lining up, precession, resonance, the
-   signal); relaxation and contrast (T1, T2, the spin echo, TR and TE, weighting, worked live on a
-   slice of the brain); locating the signal (one signal from everywhere, slice selection, any plane,
-   frequency and phase encoding); k-space (filling it, what a point of it is, adding the waves, its
+   signal); relaxation and the echo (T1, T2, why the signal dies early, the 180, the spin echo, the coils
+   on a timeline, TR and TE); locating the signal (one signal from everywhere, slice selection, any
+   plane, frequency and phase encoding, the gradients on that timeline, the echo recorded); k-space (filling it, what a point of it is, adding the waves, its
    centre and edges, field of view and wrap, resolution and time, turbo spin echo, echo planar,
-   parallel imaging); kinds of scan, each with its pictures and what it is for (T1 and T2, FLAIR,
+   parallel imaging); setting the contrast (weighting, worked live on a slice of the brain; TR and TE at
+   the console, their ranges, and slices against TR); kinds of scan, each with its pictures and what it is for (T1 and T2, FLAIR,
    diffusion, susceptibility, gadolinium, fat suppression, the spine, joints, angiography, the
    dynamic liver, in and opposed phase, MRCP, the beating heart, function and chemistry); and which
    scan, when. Its pictures are the app's own simulator's (scripts/build-anim-mri.mjs), disease painted
@@ -15,7 +16,7 @@ import { loadPictures } from './mri/pics.js';
 import { buildSets } from './mri/sets.js';
 import { hires } from './mri/hires.js';
 import { scanner } from './mri/scanner.js';
-import { protons, relaxation } from './mri/spins.js';
+import { protons, relaxation, contrast } from './mri/spins.js';
 import { encoding } from './mri/encode.js';
 import { kspace } from './mri/kspace.js';
 import { types } from './mri/types.js';
@@ -28,7 +29,7 @@ export async function build(api) {
   S.P = P; S.H = hires(api);
   if (import.meta.env.DEV) window.__mri = S;
   const chapters = [];
-  for (const ch of [scanner, protons, relaxation, encoding, kspace, types, which]) {
+  for (const ch of [scanner, protons, relaxation, encoding, kspace, contrast, types, which]) {
     const c = await ch(api, S);
     if (c?.steps.length) chapters.push(c);
   }

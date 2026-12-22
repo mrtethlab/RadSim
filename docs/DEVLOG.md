@@ -8,6 +8,49 @@ handoff document and is not committed.)
 
 ## 2026-12-21
 
+### Fluoroscopy models rebuilt; no surface flickers against another — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **The healthcare worker** (`films/fluoro/staff.js`) is one smooth figure instead of cylinders and boxes: scrubs, cap, mask, eyes, gloved hands, clogs, a wrap-round lead apron with straps and a belt, a thyroid collar with a dosimeter, leaded glasses.
+- **The sharps bin, tray and tables** (`films/surg/props.js`): a tapered bin with a red lid, a real slot, a flap, a handle and a biohazard label; a tray moulded in one sheet with a well for each thing; a turned bottle; steel tables with shelves; a new bowl and clamp. The sterile wrap is one cloth that unfolds, hangs over the table's edge and is taped shut.
+- Also the stretcher, foot pedal, ceiling shield, table skirt and RF generator. The smooth shapes come from `kit/form.js`; the gloved hand moved to `kit/hand.js` so three films share it.
+- **Flicker had four causes**, each fixed in the 13 films and the app's own rooms: two surfaces in the same plane (C-arm, CT gantry foot, MRI cabinet, IV supplies, mammography shield); see-through objects at the same depth swapping order (`drawOrder.js`, used by both renderers, and a set order where the camera is square on); surfaces shading themselves in fine stripes (a shadow offset in `kit/stage.js`); and surfaces built inside out, which that offset made worse (the drape, the CT bore).
+- **The drape no longer cuts through** the patient's hands, the foam pads or the table's rail.
+- **The mammography paddle's lip goes down with the paddle.** It used to stay behind in the air.
+- The tray is cleared away before the instruments are re-packed; the wrap used to open through it.
+- **Checked:** a detector turned the camera by a hair at three moments of every 3D step and counted the pixels that changed: up to 13,713 in one view before, at most 22 after (single edge pixels). The same in 72 views of each of the app's nine rooms: at most 92 over all 72. The fluoroscopy and lumbar puncture steps looked at one by one, the other films in part. `npm test`: 446 passing, three new, proved on two breakages.
+
+### Animations: no more text tables — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **The 17 steps that were a list of words on a black screen are removed**, with their shared helper: CT (before the contrast; the question and its CT), DXA (from density to risk; who, and when), fluoroscopy (what is done under it), IV (which line for contrast), mammography (BI-RADS), ultrasound (is it safe; the question and its scan), MRI (the exam), the Model Editor (one voxel, every question), and the hip, epidural and RFA films (other uses, before, afterwards, what to tell the patient, when to ring).
+- **Checked:** the 13 films stepped through at three moments of every step, no errors, and no step left that is only a list. `npm test`: 443 passing.
+
+### MRI animation: the spin echo, the timeline and the console; a LOOP button — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **Why the 180° pulse is sent**, in two steps before the spin echo: protons in one voxel turning at slightly different paces and cancelling out, then the pulse turning them over beside three runners told to turn round. Everything is back in step as long after the 180° as that came after the 90°.
+- **Three timelines** (`films/mri/timeline.js`): the body coil sending and the head coil listening; the slice, phase and read gradients one after another, with the brain's rows and columns twisting under them; the echo sampled into one line of k-space. The timings and gradient areas are `films/mri/seq.js`.
+- **A chapter on setting the contrast** (`films/mri/console.js`): TR, TE and turbo factor clicked up on a protocol card while the picture, the two waits and the scan time answer; the usual ranges for T1, PD and T2; and slices against TR (raise TR, or two passes).
+- **The signal step is plainer**: no field lines from the magnet. The loop's face is coloured by the field through it.
+- **Finished captions stay put** in every film. Moving drawing under one used to push it about; now only something that stays over it for 0.8 s does, once, and a second time the caption goes.
+- **LOOP**, under AUTO in every animation (key L): the step begins again each time it ends. One of the two at a time.
+- **The knee, tibia and femur films are positioned as the app's own exams are**: rolled 23° out for the AP and 117° for the lateral (that leg lies toes in). The child's knee is rolled 12° out.
+- **Checked:** the 13 films at 1280x720, and the MRI one at 375x700, with no errors; the signal step in real playback, each caption in one place throughout. A few captions in other films still move once. `npm test`: 443 passing, three new, proved on eight breakages.
+
+### X-ray animation: grouped by subject, and a grid that absorbs — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **Eight chapters, one to a subject**: making the x-rays; in the patient (with barium); mAs, kV and contrast (with motion, AEC and dose); scatter and the grid; sharpness and distortion (with penumbra); the detector; the image (with the exposure index); the exams. The order is one list, `films/xray/order.js`.
+- **Scattered photons end on the grid's lead.** Each red photon's path is traced to the strip it meets (`films/xray/grid.js`), which lights up where it takes the photon. Green primary photons pass down the gaps. The grid ratio step is redrawn the same way, with h and D marked.
+- **Choosing the AEC chambers**, a new step after AEC (`films/xray/aec.js`): a PA chest metered on the outer pair (11 ms), on the centre alone (37 ms), then on one of each (18 ms). The beam stays on as the first chamber fills and stops when the average of the selected chambers reaches the level. The signals are the console's own, from exposures taken on each selection.
+- The last step, the request and its views, is removed.
+- **Checked:** the 61 steps before the AEC one was added at 1280x720 and 375x700, no errors, then the new step at both sizes; one caption (bremsstrahlung, on a phone) still covers part of its plot. `npm test`: 440 passing, three new, proved on five breakages.
+
+### Animations: the older films brought up to date — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **About 100 new steps on what each exam is for and what it finds**: X-ray (technique, and the exams), CT, fluoroscopy, ultrasound, mammography, DXA beyond the T-score, IV access in harder veins and longer lines, and why and what next for the four surgical films. The Model Editor film reaches MRI and compares what each machine asks of a voxel.
+- Their pictures are baked by `scripts/build-anim-*.mjs` from the app's own models and simulators, or from drawn anatomy.
+- **MRI**: the gradient step has a grid of field arrows and a strength graph, each axis seen square on; the signal step shows a turning magnet, its field through a wire loop, the charges moving and the current as it is made. The oxygen cylinder no longer stays into later steps. Tissue labels read WHITE (BRAIN) and GREY (BRAIN).
+
+### Animations: sharper drawing, and captions that stay beside their subject — [#102](https://github.com/mrtethlab/RadSim/pull/102)
+- **Text, sprites, tissue sections and round fluoroscopy fields are drawn at the screen's resolution** (`src/anim/pixel.js`, `kit/picture.js`), not in large pixels. Step coordinates are unchanged.
+- **Captions look ahead** (`src/anim/captions.js`): the player runs the step, unseen and unheard, at a few moments of the caption's time, one a frame, to find where its subject and the pictures will be. The caption is placed once by that and stays still while it is read. Objects are put back as they were after each look.
+- A finished caption stays beside its picture while the next arrives. It goes when its picture does, when it would cover one, or at the end of the step.
+- Steps laid out wide say how much width they need (`minW`), so they fit a phone.
+- **Checked:** every film played at 1280x720 and 375x700 with no errors, its captions measured against pictures, words and each other. About 230 captions used to jump while being read; about 15 still move once, by a fade. A few full-screen plots on a phone still have a caption over part of them. Most steps compared with and without the look-ahead: the same picture (about 20 late steps were not compared). `npm test`: 437 passing, with new `test/anim-uplift.test.js` (12 tests), proved on 13 breakages.
+
 ### MRI: the animation — [#101](https://github.com/mrtethlab/RadSim/pull/101)
 - **How the picture is made, in 48 steps** (`src/anim/films/mri.js` and `films/mri/`): the scanner with its covers cut away (magnet, shims, gradients, radio coils, the field that never switches off); protons lining up, precessing and resonating; T1, T2, the spin echo, TR and TE, and a brain whose contrast is worked out live as they move; slice selection, frequency and phase encoding; k-space filling as the picture forms, one point and its stripes, centre and edges, wrap, scan time, turbo spin echo, echo-planar and parallel imaging.
 - **The kinds of scan and what each is for**: T1 and T2, FLAIR, diffusion, susceptibility, gadolinium, fat suppression, spine, joints, angiography, the dynamic liver, in and opposed phase, MRCP, cardiac cine, fMRI and spectroscopy, each on scans that show its finding (a stroke an hour old, multiple sclerosis, a tumour, a haemorrhage with microbleeds, a fracture, a herniated disc, a torn meniscus, a liver cancer and a haemangioma, a fatty liver, bile duct stones, an aneurysm). Last, four brain diseases in seven weightings, and which an exam uses for each question.

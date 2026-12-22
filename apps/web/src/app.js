@@ -3,6 +3,7 @@
 // the hand phantom in ./phantom/hand.js (both stay CT/model-ready).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { drawOrder } from './drawOrder.js';
 import { Spectrum } from './core/spectrum.js';
 import { Phantom } from './core/phantom.js';
 import { AttenuationEngine } from './core/engine.js';
@@ -63,6 +64,7 @@ let three = {};
 function initScene(){
   const canvas=document.getElementById('view');
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setTransparentSort(drawOrder);
   // phones: a DPR-3 canvas quadruples the fill cost for detail nobody can see at arm's
   // length in a dark room render — cap harder there than on desktop
   const coarse=matchMedia('(pointer: coarse)').matches;
@@ -186,6 +188,7 @@ function initScene(){
          amb,key,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
   // Observability: a same-stack render + readback for headless verification (the
   // Browser pane cannot screenshot when hidden; WebGL backbuffers do not persist).
+  if (import.meta.env?.DEV) window.__view3d = { renderer, scene, cam };
   window.__snap3d = () => { renderer.render(scene, cam); return renderer.domElement.toDataURL('image/png'); };
 
   // camera: free orbit OR tube's-eye bird's view

@@ -14,11 +14,11 @@ export function scanner(api, S) {
   const P3 = (x, y, z) => api.toPx(V.set(x, y, z));
   const ISO = S.isoZ(930);
   const base = (o = {}) => {
-    setOpacity(S.magnet, 1); C.fade(C.group, 1);
+    setOpacity(S.magnet, 1); C.fade(C.group, 1); setOpacity(S.room.patient.group, 1); setOpacity(S.headCoil, 1);
+    for (const k of Object.keys(C.parts)) C.parts[k].visible = true;
     for (const k of Object.keys(C.parts)) C.glow(C.parts[k], false);
     S.show({ room: true, magnet: true, cut: false, head: false, ...o });
     S.sync({ ...HOME, on: { ...HOME.on }, ...(o.state || {}) });
-    fringe.visible = false; tank.visible = false;
   };
   // B0 along the bore: dots streaming through it, out of the front and round (8-bit, in 3D)
   function fieldLines(t, a = 1, { n = 9, r = 22, speed = 40 } = {}) {
@@ -31,29 +31,64 @@ export function scanner(api, S) {
       }
     }
   }
-  /* The field's arrows across one direction of the bore (all along z, the field's own direction),
-     their length the field there: a slope across x, y or z. g: the slope's strength, 0..1. */
-  function ramp(t, axis, g, a = 1) {
-    const N = 7;
-    for (let i = 0; i < N; i++) {
-      const u = (i / (N - 1)) * 2 - 1, p = [0, 0, 0];
-      if (axis === 'x') p[0] = u * 26; else if (axis === 'y') p[1] = u * 26; else p[2] = u * 60;
-      const L = 9 * (1 + 0.55 * g * u), [x0, y0, ok] = P3(p[0], p[1], p[2] - L / 2), [x1, y1] = P3(p[0], p[1], p[2] + L / 2);
-      if (!ok) continue;
-      const c = g * u > 0.05 ? 'orange' : g * u < -0.05 ? 'blue' : 'white';
-      arrow(px, x0, y0, x1, y1, c, a, 3);
+  /* The field in the plane being looked at square on, as a grid of arrows: all along the bore, as the
+     field is, each as long as the field is strong there, blue where weaker and orange where stronger;
+     beside it, the field's strength drawn against the axis. g: the slope's strength, -1..1. The
+     lengths are exaggerated; the tesla are a 40 mT/m gradient's over the 50 cm shown. */
+  const tint = (u) => { const w = [240, 244, 248], q = u > 0 ? [255, 150, 20] : [41, 150, 255], k = Math.min(1, Math.abs(u) * 1.15); return `rgb(${w.map((v, i) => Math.round(lerp(v, q[i], k))).join(',')})`; };
+  function field(axis, g, a) {
+    const R = 25, across = axis === 'z' ? 'y' : axis, rows = 11, cols = axis === 'z' ? 9 : 5, zr = axis === 'z' ? 44 : 40;
+    const at = (u, v) => { const p = { x: 0, y: 0, z: 0 }; if (axis === 'z') { p.z = u * zr; p.y = v * R; } else { p[across] = u * R; p.z = v * zr; } return p; };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+      const r = (i / (rows - 1)) * 2 - 1, c = (j / (cols - 1)) * 2 - 1, u = axis === 'z' ? c : r, p = axis === 'z' ? at(c, r) : at(r, c);
+      const L = (axis === 'z' ? 6 : 11) * (1 + 0.62 * g * u), q0 = P3(p.x, p.y, p.z - L / 2), q1 = P3(p.x, p.y, p.z + L / 2);
+      arrow(px, q0[0], q0[1], q1[0], q1[1], tint(g * u), a, 2.4);
+      x0 = Math.min(x0, q0[0], q1[0]); x1 = Math.max(x1, q0[0], q1[0]); y0 = Math.min(y0, q0[1]); y1 = Math.max(y1, q0[1]);
     }
+    const col = { x: 'red', y: 'blue', z: 'lime' }[axis], T = (u) => `${(3 + 0.01 * g * u).toFixed(3)} T`, lo = P3(...Object.values(at(-1, 0))), hi = P3(...Object.values(at(1, 0)));
+    if (axis === 'z') {                                                       // the strength, under the grid, along the bore
+      const yb = y1 + 18, X = (u) => lerp(lo[0], hi[0], (u + 1) / 2), Y = (u) => yb - 7 * g * u;
+      px.line(X(-1), yb, X(1), yb, 'mid', a, 1.5);
+      for (let k = 0; k < 24; k++) { const u = k / 12 - 1, v = u + 1 / 12; px.line(X(u), Y(u), X(v), Y(v), tint(g * (u + v) / 2), a, 0, 1.6); }
+      const flip = hi[0] < lo[0], out = (u) => (flip ? -u : u);
+      for (const u of [-1, 1]) px.text(T(u), X(u) + 6 * out(u), Y(u) - 2, tint(g * u), a, 1, out(u) < 0 ? 'right' : 'left');
+      px.text('3.000 T', X(0), yb + 5, 'white', a, 1, 'center');
+      arrow(px, X(-1), y0 - 7, X(1), y0 - 7, col, a, 4); px.text('Z', X(1) + 6 * out(1), y0 - 9.5, col, a, 1, 'center');
+      y0 -= 11; y1 = yb + 11; x0 -= 26; x1 += 26;
+    } else {                                                                  // beside it, up the axis
+      const xb = x1 + 20, Y = (u) => lerp(lo[1], hi[1], (u + 1) / 2), X = (u) => xb + 10 * g * u;
+      px.line(xb, Y(-1), xb, Y(1), 'mid', a, 1.5);
+      for (let k = 0; k < 24; k++) { const u = k / 12 - 1, v = u + 1 / 12; px.line(X(u), Y(u), X(v), Y(v), tint(g * (u + v) / 2), a, 0, 1.6); }
+      for (const u of [-1, 0, 1]) px.text(u ? T(u) : '3.000 T', xb + 15, Y(u) - 2.5, tint(g * u), a);
+      arrow(px, x0 - 8, Y(-1), x0 - 8, Y(1), col, a, 4); px.text(axis.toUpperCase(), x0 - 8, Math.min(Y(-1), Y(1)) - 16, col, a, 1, 'center');
+      x0 -= 12; x1 = xb + 44; y0 -= 9;
+    }
+    const b = [x0, y0, x1 - x0, y1 - y0 + 2];
+    api.keepOut(b); return b;
   }
+  /* The gradients' camera: round to straight above the bore (x is up the screen), then a quarter turn about
+     it to its side (y up the screen, and for z the bore across it): always square to the plane shown,
+     from far off through a long lens, so nothing is foreshortened. */
+  const FAR = 415, from = [230, 90, 200], fromL = Math.hypot(...from);
+  const gradCam = (t) => {
+    const a = ease.inOut(span(t, 2.4, 4, ease.linear)), ph = (1 - ease.inOut(span(t, 8.6, 9.8, ease.linear))) * Math.PI / 2;
+    const end = [Math.cos(ph), Math.sin(ph), 0], up = [-Math.sin(ph), Math.cos(ph), 0];
+    if (a >= 1) { api.camera.up.set(...up); return { pos: end.map((v) => v * FAR), look: [0, 0, 0], fov: 14 }; }
+    const d = from.map((v, i) => lerp(v / fromL, end[i], a)), l = Math.hypot(...d), fov = lerp(40, 14, a), r = lerp(fromL * Math.tan(Math.PI / 9), FAR * Math.tan(7 * Math.PI / 180), a) / Math.tan(fov * Math.PI / 360);
+    api.camera.up.set(lerp(0, up[0], a), lerp(1, up[1], a), 0).normalize();
+    return { pos: d.map((v) => v / l * r), look: [0, 0, 0], fov };
+  };
   // the 0.5 mT line round the magnet, on the floor (a shielded 3 T magnet's: about 2.8 m along the bore, 1.7 m across)
   const fringe = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 97 }, (_, i) => { const a = i / 96 * 2 * Math.PI; return new THREE.Vector3(170 * Math.cos(a), MAG.FLOOR + 0.6, 280 * Math.sin(a)); })),
     new THREE.LineDashedMaterial({ color: 0xffa300, dashSize: 8, gapSize: 6 }));
-  fringe.computeLineDistances(); fringe.visible = false; api.scene.add(fringe);
+  fringe.computeLineDistances(); fringe.visible = false; api.scene.add(fringe); S.strays.push(fringe);
   // an oxygen cylinder (steel: it is pulled in)
   const tank = new THREE.Group();
   { const m = new THREE.MeshStandardMaterial({ color: 0x2f8f4e, roughness: 0.4, metalness: 0.5 }), b = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 62, 20), m);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m); cap.position.y = 31;
     const valve = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 8, 10), new THREE.MeshStandardMaterial({ color: 0xb9c1c8, metalness: 0.8, roughness: 0.3 })); valve.position.y = 39;
-    tank.add(b, cap, valve); tank.visible = false; api.scene.add(tank); }
+    tank.add(b, cap, valve); tank.visible = false; api.scene.add(tank); S.strays.push(tank); }
   const tankAt = (k) => {
     // from beside the door, 4 m out, tipping and flying into the bore's mouth
     const p0 = new THREE.Vector3(250, MAG.FLOOR + 31, 330), p1 = new THREE.Vector3(10, 0, MAG.HALF + 6), e = k * k * k;
@@ -127,26 +162,27 @@ export function scanner(api, S) {
       caption: [{ from: 0.5, to: 8, text: 'Iron plates and <b>shim</b> coils even the field out, to a few parts per million across the patient.' }],
     },
     {
-      title: 'Gradient coils', dur: 17, scale: '50 cm',
+      title: 'Gradient coils', dur: 22.5, scale: '20 cm', bg: 0x05070b, minAspect: 1.35,
       enter() { base({ cut: true, magnet: false, state: { z: ISO } }); },
-      cam: [[0, [230, 90, 200], [0, 0, 0], 40], [17, [170, 120, 230], [0, 0, 0], 40]],
-      cues: [...knock(3.2, 10, 0.09), ...knock(6.6, 10, 0.09), ...knock(10, 12, 0.11), ...knock(13.6, 18, 0.09)],
+      cam: gradCam,
+      cues: [...knock(4.2, 8, 0.09), ...knock(9.8, 8, 0.09), ...knock(13.8, 8, 0.09), ...knock(17.8, 40, 0.11)],
       frame(t) {
-        const ph = t < 3 ? null : t < 6.4 ? 'x' : t < 9.8 ? 'y' : 'z';
-        C.glow(C.parts.gx, ph === 'x', 0xff004d); C.glow(C.parts.gy, ph === 'y', 0x29adff); C.glow(C.parts.gz, ph === 'z', 0x00e436);
-        if (ph) {
-          const k0 = { x: 3, y: 6.4, z: 9.8 }[ph], g = Math.sin(Math.min(1, (t - k0) / 0.8) * Math.PI / 2) * (t > 13.2 ? Math.sign(Math.sin((t - 13.2) * 9)) : 1);
-          ramp(t, ph, g);
-          if (t < 13.2) api.mark(C.parts['g' + ph], { x: 'red', y: 'blue', z: 'lime' }[ph], t);
-          const [lx, ly] = P3(ph === 'x' ? 32 : 0, ph === 'y' ? 32 : 0, ph === 'z' ? 70 : 0);
-          px.text(ph.toUpperCase(), lx + 3, ly - 2, { x: 'red', y: 'blue', z: 'lime' }[ph]);
-        }
+        const ph = t < 4 ? null : t < 8.7 ? 'x' : t < 9.7 ? null : t < 13.7 ? 'y' : 'z', clear = span(t, 2.2, 3.6);
+        for (const k of ['x', 'y', 'z']) { C.glow(C.parts['g' + k], ph === k || (!ph && t < 4), { x: 0xff004d, y: 0x29adff, z: 0x00e436 }[k]); C.fade(C.parts['g' + k], ph && ph !== k ? 0.12 : 1); }
+        // everything but the gradient coils and the patient clears away
+        for (const k of Object.keys(C.parts)) if (!/^g[xyz]$/.test(k)) { C.fade(C.parts[k], 1 - clear); C.parts[k].visible = clear < 0.98; }
+        S.bare(clear > 0.4); setOpacity(S.room.patient.group, 1 - 0.55 * clear); setOpacity(S.headCoil, 1 - 0.65 * clear);
+        if (t > 0.5 && t < 2.6) api.mark(C.parts.gz, 'yellow', t);
+        if (!ph) return;
+        const k0 = { x: 4, y: 9.7, z: 13.7 }[ph], a = span(t, k0, k0 + 0.6), g = t > 17.8 ? Math.sin((t - 17.8) * 6 + Math.PI / 2) : span(t, k0 + 0.6, k0 + 1.8);
+        api.mark(field(ph, g, a), { x: 'red', y: 'blue', z: 'lime' }[ph], t);
       },
       caption: [
-        { from: 0.5, to: 3, text: 'Inside the magnet, three <b>gradient coils</b>.' },
-        { from: 3, to: 9.8, text: 'Each tilts the field: a little stronger on one side, weaker on the other. Left–right (x), front–back (y)…' },
-        { from: 9.8, to: 13.2, text: '…and head–foot (z). The slope is tiny beside B0, but it is what makes a picture.' },
-        { from: 13.2, to: 17, text: 'Switched thousands of times a second, the coils jolt in the field: the <b>knocking</b> of a scan.' },
+        { from: 0.5, to: 3.4, text: 'Inside the magnet, three <b>gradient coils</b>.' },
+        { from: 4, to: 8.7, keep: false, text: 'From above. Each arrow is the field at that spot. The <b>x gradient</b> makes it stronger on one side of the body, weaker on the other.' },
+        { from: 9.8, to: 13.7, keep: false, text: 'From the side. The <b>y gradient</b> does the same from front to back.' },
+        { from: 13.7, to: 17.8, keep: false, text: 'The <b>z gradient</b>, from head to foot. The arrows always point along the bore: only their strength changes.' },
+        { from: 17.8, to: 22.5, text: 'The slope is tiny beside 3 T, but it is what makes a picture. Switched thousands of times a second, the coils jolt in the field: the <b>knocking</b> of a scan.' },
       ],
     },
     {

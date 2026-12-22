@@ -17,6 +17,7 @@
    interspinous ligaments: muscle in the voxels, painted as ligament in the section), the
    ligamentum flavum (3 mm), the epidural space (3 mm), the dura. */
 import { buildKit, VIEWS, LANDMARKS } from './surg/kit.js';
+import { around } from './surg/around.js';
 import { sectionAxes, tissueAt } from './surg/geom.js';
 
 const D = Math.PI / 180;
@@ -593,6 +594,7 @@ export async function build(api) {
       { title: 'Creating the space', steps: theSpace },
       { title: 'Confirm and inject', steps: inject },
       { title: 'Closing', steps: closing },
+      await around(api, 'epidural'),
     ],
   };
 }

@@ -12,6 +12,8 @@ import { buildCarm, buildTower, setReceptor, CARM } from '../../../carm.js';
 import { std, mesh, setOpacity } from '../../kit/stage.js';
 import { fanBeam, fieldOutline } from './util.js';
 import { capMeshFrame } from '../capFrame.js';
+import { buildStaff } from './staff.js';
+import { rbox, cord, limb, sheet } from '../../kit/form.js';
 
 export const OEK = { SID: 99, SRC_ISO: 60, FIELD: 23 };      // fluoro.js's OEK geometry
 export const FLOOR_Y = -90;
@@ -41,7 +43,7 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     const top = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.2 });
     const white = new THREE.MeshStandardMaterial({ color: 0xe9ecee, roughness: 0.45, emissive: 0x3a3e43 });
     const grey = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.5, metalness: 0.2 });
-    const box = (grp, w, h, d, m, x, y, z) => { const o = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
+    const box = (grp, w, h, d, m, x, y, z) => { const o = mesh(rbox(w, h, d, Math.min(1.6, h * 0.42, w * 0.42)), m, x, y, z); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
     box(bed, 55, 2.4, 210, top, 0, -1.6, 0);
     for (const s of [-1, 1]) box(bed, 2.2, 3.4, 210, white, s * 28.6, -1.9, 0);
     box(bed, 55, 3.4, 4, white, 0, -1.9, 104);
@@ -57,9 +59,9 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     const c = cv.getContext('2d'); c.fillStyle = '#3c4a5c'; c.fillRect(0, 0, 64, 64);
     c.fillStyle = '#334052'; for (let i = 0; i < 64; i += 8) c.fillRect(i, 0, 4, 64);         // its folds
     const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.repeat.set(6, 1); t.colorSpace = THREE.SRGBColorSpace;
-    const dr = mesh(new THREE.PlaneGeometry(90, 62), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide }), 30.2, -34, -6);
+    const dr = mesh(pleats(90, 62), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide }), 31.2, -34, -6);
     dr.rotation.y = Math.PI / 2; skirt.add(dr);
-    skirt.add(mesh(new THREE.BoxGeometry(1.2, 2, 92), std(0x9aa1a8, 0.4, 0.4), 30.2, -3, -6));
+    skirt.add(mesh(rbox(1.4, 2, 92, 0.5), std(0x9aa1a8, 0.4, 0.4), 30.6, -3, -6));
   }
   skirt.visible = false;
 
@@ -162,14 +164,16 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   // ---- the foot pedal: a low housing on the floor, its cable back to the C-arm's cart
   const pedal = new THREE.Group(); pedal.position.set(46, FLOOR_Y, -42); pedal.rotation.y = -0.35; g.add(pedal);
   const pedM = { body: std(0x3a4047, 0.6, 0.2), lav: std(0x8f8db3, 0.5, 0.1, { emissive: 0x2e2c4a }), plate: std(0xc8cdd2, 0.4, 0.5) };
-  pedal.add(mesh(new THREE.BoxGeometry(34, 4, 24), pedM.body, 0, 2, 0));
-  pedal.add(mesh(new THREE.BoxGeometry(36, 1.2, 26), pedM.lav, 0, 0.6, 0));
-  pedal.add(mesh(new THREE.BoxGeometry(4, 9, 24), pedM.body, -15, 4.5, 0));          // the guard at the back
+  pedal.add(mesh(rbox(34, 3.6, 24, 1.4), pedM.body, 0, 2.4, 0));
+  pedal.add(mesh(rbox(36, 1.2, 26, 0.5), pedM.lav, 0, 0.7, 0));
+  pedal.add(mesh(rbox(4, 8.4, 23.6, 1.6), pedM.body, -14.6, 5.2, 0));          // the guard at the back
+  pedal.add(new THREE.Mesh(cord([[-14, 4, -12.4], [-13, 11, -12.6], [0, 14.5, -12.6], [0, 14.5, 12.6], [-13, 11, 12.6], [-14, 4, 12.4]], 0.7), pedM.lav));     // the bar it is hooked and carried by, over the toes
   const pedals = [];
   for (const z of [-6, 6]) {
     const hinge = new THREE.Group(); hinge.position.set(-11, 5, z); pedal.add(hinge);
-    const plate = mesh(new THREE.BoxGeometry(22, 1.4, 9.5), pedM.plate, 11, 0.7, 0);
-    plate.rotation.z = -0.12; hinge.add(plate); hinge.rotation.z = 0;
+    const plate = mesh(rbox(22, 1.4, 9.5, 0.6), pedM.plate, 11, 0.7, 0);
+    plate.rotation.z = -0.12; hinge.add(plate);
+    for (let i = 0; i < 7; i++) { const rib = mesh(rbox(0.7, 0.5, 8.2, 0.22), pedM.body, 3 + i * 2.6 - 11, 0.75, 0); plate.add(rib); }       // its grip hinge.rotation.z = 0;
     pedals.push(hinge);
   }
   {
@@ -187,17 +191,20 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   // ---- the ceiling-suspended shield: an arm from the ceiling, a lead-acrylic pane
   const ceiling = new THREE.Group(); g.add(ceiling);
   {
-    const arm = std(0xd8dcdf, 0.45, 0.2, { emissive: 0x2a2d31 });
-    ceiling.add(mesh(new THREE.CylinderGeometry(2.2, 2.2, 120, 16), arm, 0, 150, 0));
-    ceiling.add(mesh(new THREE.BoxGeometry(8, 6, 8), arm, 0, 92, 0));
-    const pane = mesh(new THREE.BoxGeometry(1.2, 62, 76), new THREE.MeshPhysicalMaterial({ color: 0xc9a86a, transparent: true, opacity: 0.32,
-      roughness: 0.08, metalness: 0, depthWrite: false, side: THREE.DoubleSide }), 0, 58, 0);
+    const arm = std(0xd8dcdf, 0.45, 0.2, { emissive: 0x2a2d31 }), dark = std(0x3a4047, 0.55, 0.2);
+    // the ceiling column, a spring arm down to the yoke, its joints
+    ceiling.add(mesh(new THREE.CylinderGeometry(2.4, 2.4, 70, 24), arm, 26, 175, 0), mesh(new THREE.CylinderGeometry(3.6, 3.6, 5, 24), dark, 26, 139, 0));
+    ceiling.add(new THREE.Mesh(limb([[26, 139, 0], [13, 121, 0], [0, 103, 0]], (t) => 2.5 - 0.7 * t, { nu: 20, nv: 10 }), arm));
+    const knuckle = mesh(new THREE.CylinderGeometry(3, 3, 5, 24), dark, 0, 102, 0); knuckle.rotation.x = Math.PI / 2; ceiling.add(knuckle);
+    ceiling.add(mesh(new THREE.CylinderGeometry(1.4, 1.4, 12, 18), arm, 0, 96, 0), mesh(rbox(5, 4, 9, 1), arm, 0, 91.6, 0));
+    const pane = mesh(rbox(1.2, 61, 75, 0.4), new THREE.MeshPhysicalMaterial({ color: 0xc9a86a, transparent: true, opacity: 0.32,
+      roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false }), 0, 58, 0);
     ceiling.add(pane);
-    ceiling.add(mesh(new THREE.BoxGeometry(2.4, 63, 2.4), arm, 0, 58, 38.5));
-    ceiling.add(mesh(new THREE.BoxGeometry(2.4, 63, 2.4), arm, 0, 58, -38.5));
-    ceiling.add(mesh(new THREE.BoxGeometry(2.4, 2.4, 79), arm, 0, 89, 0));
-    // the cut-out that fits round the patient: a lead-rubber flap along its lower edge
-    ceiling.add(mesh(new THREE.BoxGeometry(1.4, 10, 76), std(0x3c4a5c, 0.8, 0.0), 0, 22, 0));
+    ceiling.add(new THREE.Mesh(cord([[-37.8, 27.5], [-37.8, 86], [-35, 89], [35, 89], [37.8, 86], [37.8, 27.5]].map(([z, y]) => [0, y, z]), 1.15, false, 160), arm));     // the frame
+    for (const s of [-1, 1]) ceiling.add(new THREE.Mesh(cord([[1.2, 52, s * 30], [6, 53, s * 30], [6, 63, s * 30], [1.2, 64, s * 30]], 0.7), dark));       // a handle each side
+    // the cut-out that fits round the patient: lead-rubber strips along its lower edge
+    ceiling.add(mesh(rbox(2.2, 3, 77, 0.8), dark, 0, 26.6, 0));
+    for (let i = 0; i < 9; i++) ceiling.add(mesh(rbox(0.9, 11, 8.5, 0.35), std(0x3c4a5c, 0.8, 0.0), (i % 2) * 1.05 - 0.5, 20.4, -33.6 + i * 8.4));
     ceiling.userData.pane = pane;
   }
   ceiling.position.set(40, 0, -22); ceiling.visible = false;
@@ -209,40 +216,5 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   };
 }
 
-/* A plain figure in teal scrubs, 1.75 m, with its lead as separate pieces: apron (wrap-round),
-   thyroid collar, glasses. Origin: the floor between the feet; it faces +z. */
-function buildStaff() {
-  const g = new THREE.Group();
-  const M = {
-    scrub: std(0x2e8c8a, 0.8, 0.0, { emissive: 0x0c2422 }), skin: std(0xd9a07e, 0.6, 0.0, { emissive: 0x2a170c }),
-    cap: std(0x3a6fb0, 0.8, 0.0), shoe: std(0x2a2f36, 0.7, 0.1),
-    lead: std(0x2f4a78, 0.55, 0.05, { emissive: 0x0b1428 }), trim: std(0x9db4d6, 0.5, 0.05),
-    glass: new THREE.MeshStandardMaterial({ color: 0x9fd0e8, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.55 }),
-  };
-  const body = new THREE.Group(); g.add(body);
-  for (const s of [-1, 1]) {
-    body.add(mesh(new THREE.CylinderGeometry(6.2, 5.2, 82, 14), M.scrub, s * 8, 45, 0));       // legs
-    body.add(mesh(new THREE.BoxGeometry(10, 5, 24), M.shoe, s * 8, 2.5, 4));
-    const arm = mesh(new THREE.CylinderGeometry(4.2, 3.6, 56, 12), M.scrub, s * 22, 117, 6);
-    arm.rotation.x = -0.35; arm.rotation.z = s * 0.12; body.add(arm);
-    body.add(mesh(new THREE.SphereGeometry(4.2, 12, 10), M.skin, s * 23.5, 92, 16));              // hands
-  }
-  body.add(mesh(new THREE.CylinderGeometry(17, 14, 62, 20), M.scrub, 0, 116, 0));                // torso
-  body.add(mesh(new THREE.SphereGeometry(17.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.scrub, 0, 146, 0));
-  body.add(mesh(new THREE.CylinderGeometry(5.5, 6, 10, 14), M.skin, 0, 153, 0));                // neck
-  body.add(mesh(new THREE.SphereGeometry(10.5, 22, 18), M.skin, 0, 167, 1));                    // head
-  body.add(mesh(new THREE.SphereGeometry(11, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2.2), M.cap, 0, 169, 0));
-  body.add(mesh(new THREE.SphereGeometry(2.2, 10, 8), M.skin, 0, 166, 11.2));                   // nose
-  // the lead
-  const apron = new THREE.Group(); g.add(apron);
-  apron.add(mesh(new THREE.CylinderGeometry(18.6, 17.8, 76, 24, 1, true), M.lead, 0, 104, 0));
-  apron.add(mesh(new THREE.CylinderGeometry(18.7, 18.7, 2.4, 24, 1, true), M.trim, 0, 141, 0));
-  for (const s of [-1, 1]) apron.add(mesh(new THREE.BoxGeometry(8, 3, 30), M.lead, s * 11, 146, 0));   // the shoulders
-  const collar = mesh(new THREE.TorusGeometry(7.2, 2.6, 10, 24), M.lead, 0, 152, 0); collar.rotation.x = Math.PI / 2; g.add(collar);
-  const glasses = new THREE.Group(); g.add(glasses);
-  for (const s of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(6.5, 4, 1.2), M.glass, s * 4.4, 169, 10.6); glasses.add(l); }
-  glasses.add(mesh(new THREE.BoxGeometry(17, 0.8, 0.8), std(0x2a2f36, 0.5, 0.3), 0, 171, 10.8));
-  for (const s of [-1, 1]) glasses.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 11), std(0x2a2f36, 0.5, 0.3), s * 8.6, 171, 5.5));
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return { g, body, apron, collar, glasses, M };
-}
+// a lead drape hung in soft pleats: w across, h down, its middle the origin (facing +z)
+const pleats = (w, h) => sheet(150, 20, (u, v) => [(u - 0.5) * w, (v - 0.5) * h, (0.5 + 0.9 * (1 - v)) * Math.sin(u * Math.PI * 2 * 15 + 0.5 * Math.sin(u * 9))]);

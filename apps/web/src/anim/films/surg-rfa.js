@@ -17,6 +17,7 @@
    the beam first meets solid bone (4 mm of it or more, not a stray voxel; measured in the browser
    with the kit's tissue crops, K.tissuesAlong), so the cannula ends on bone as it should. */
 import { buildKit, VIEWS, LANDMARKS } from './surg/kit.js';
+import { around } from './surg/around.js';
 
 const D = Math.PI / 180;
 
@@ -133,6 +134,8 @@ export async function build(api) {
      section (or at the top left when no section shows). */
   const readout = (s, y = SEC.y + SEC.h + 6) => {
     gen.screen({ ...s, temp: s.temp ?? 37 });
+    const c = [-16, 4].map((u, i) => api.toPx(K.wp(gen.g, [u, i ? 77.5 : 87.5, 15.2])));                       // its screen, when it is in view: captions keep off
+    if (c[0][2] && c[1][2] && c[1][0] - c[0][0] > 40) api.keepOut([c[0][0], c[0][1], c[1][0] - c[0][0], c[1][1] - c[0][1]]);
     const x = 6, w = 90, h = 38;
     px.rect(x - 1, y - 1, w + 2, h + 2, 'black', 0.85);
     px.frame(x - 1, y - 1, w + 2, h + 2, 'dkgrey');
@@ -279,7 +282,9 @@ export async function build(api) {
   // the generator's screen, from where the operator stands (it faces the table)
   const GEN = (() => {
     const s = K.wp(gen.g, [-6, 82.5, 15.15]), f = K.wp(gen.g, [-6, 82.5, 16.15]), n = v3.sub(f, s);
-    return { pos: [s[0] + n[0] * 30, s[1] + 14, s[2] + n[2] * 30 - 6], look: [s[0], s[1] - 1, s[2]] };
+    // (to the right of the frame: the section and its numbers are on the left)
+    const R = v3.norm(v3.cross([0, 1, 0], n)), off = v3.mul(R, -7);
+    return { pos: v3.add([s[0] + n[0] * 37, s[1] + 13, s[2] + n[2] * 37 - 6], off), look: v3.add([s[0], s[1] - 1, s[2]], off) };
   })();
   // the needle, then the generator's screen from tA to tB
   const toGen = (tA, tB, end) => [TEST_CAM[0], [tA, ...TEST_CAM[1].slice(1)], [tB, GEN.pos, GEN.look, 40], [end, v3.add(GEN.pos, [3, -2, 2]), GEN.look, 38]];
@@ -612,6 +617,7 @@ export async function build(api) {
       { title: 'S-spine', steps: sacrum },
       { title: 'C-spine', steps: cervical },
       { title: 'Closing', steps: closing },
+      await around(api, 'rfa'),
     ],
   };
 }

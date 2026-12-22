@@ -4,7 +4,7 @@
    two lines joining and running to the patient's port, a screen with the rate, the volume and the
    pressure. The app has no 3D injector: this one is the film's own. Units cm. */
 import * as THREE from 'three';
-import { std, mesh } from '../../kit/stage.js';
+import { std, mesh, fineCanvas } from '../../kit/stage.js';
 import { v3 } from './arm.js';
 
 export function buildInjector(api, S) {
@@ -54,14 +54,14 @@ export function buildInjector(api, S) {
     syr.push({ id, s, liquid, ram, tip: (() => { const o = new THREE.Object3D(); o.position.set(0, 0, 19.8); s.add(o); return o; })() });
   });
   // the screen on the head's back: rate, volume, pressure (numbers only)
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const { cv, g: c } = fineCanvas(256, 128, 4);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const screen = mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.9 }), 0, 7.05, -6);
   screen.rotation.x = -Math.PI / 2; tilt.add(screen);
   let screenKey = '';
   const paintScreen = (rows) => {
     const k = JSON.stringify(rows); if (k === screenKey) return; screenKey = k;
-    const c = cv.getContext('2d'); c.fillStyle = '#071018'; c.fillRect(0, 0, 256, 128);
+    c.fillStyle = '#071018'; c.fillRect(0, 0, 256, 128);
     c.font = 'bold 30px monospace'; c.textAlign = 'right';
     rows.forEach(([v, unit, col], i) => { c.fillStyle = col; c.fillText(v, 170, 38 + i * 40); c.font = '20px monospace'; c.fillStyle = '#7f8ea3'; c.textAlign = 'left'; c.fillText(unit, 180, 38 + i * 40); c.font = 'bold 30px monospace'; c.textAlign = 'right'; });
     tex.needsUpdate = true;

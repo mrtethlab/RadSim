@@ -115,7 +115,7 @@ export function transducer(api, S) {
   const probeCam = { pos: [15, -4.5, 25], look: [0, 3.6, 0] };
   const steps = [
     {
-      title: 'The scan', dur: 14, fadeIn: 0.8, scale: '1 m',
+      title: 'The scan', minAspect: (t) => 1.4 * span(t, 8.5, 12), dur: 14, fadeIn: 0.8, scale: '1 m',
       enter() { S.roomReset(); R.sheet.visible = true; R.fan.visible = true; R.setFan(S.seat.fr, S.seat.g); },
       cam: [[0, [-150, 160, -240], [25, 10, 10], 40], [5.5, [W.face[0] - 50, W.face[1] + 55, W.face[2] - 55], [W.face[0], W.face[1] - 6, W.face[2]], 34],
         [8.5, [W.face[0] - 48, W.face[1] + 52, W.face[2] - 50], [W.face[0], W.face[1] - 6, W.face[2]], 34],
@@ -180,7 +180,7 @@ export function transducer(api, S) {
       },
     },
     {
-      title: 'The piezoelectric effect', dur: 14, view: 'pixel', scale: '0.1 mm',
+      title: 'The piezoelectric effect', minW: 205, dur: 14, view: 'pixel', scale: '0.1 mm',
       cues: [[0.2, () => sfx.tone(880, 880, 0.3, 'square', 0.2)], [4.2, () => sfx.tone(880, 880, 0.3, 'square', 0.2)], [8.2, () => sfx.tone(880, 880, 0.3, 'square', 0.2)], [12.2, () => sfx.tone(880, 880, 0.3, 'square', 0.2)]],
       frame(t) {
         px.fillAll('ink');
@@ -202,7 +202,7 @@ export function transducer(api, S) {
       ],
     },
     {
-      title: 'An echo becomes a voltage', dur: 13, view: 'pixel', scale: '0.1 mm',
+      title: 'An echo becomes a voltage', minW: 205, dur: 13, view: 'pixel', scale: '0.1 mm',
       cues: [1, 5, 9, 13].map((c) => [c + 1.6, () => sfx.blip(1600)]),
       frame(t) {
         px.fillAll('ink');
@@ -225,7 +225,7 @@ export function transducer(api, S) {
       ],
     },
     {
-      title: 'Damping: a short pulse', dur: 13, view: 'pixel', scale: '1 mm',
+      title: 'Damping: a short pulse', minW: 175, dur: 13, view: 'pixel', scale: '1 mm',
       cues: [[0.3, () => sfx.ping(990)], [4.3, () => sfx.blip(990)]],
       frame(t) {
         px.fillAll('ink');

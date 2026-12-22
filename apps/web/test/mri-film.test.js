@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { mz, spinEcho, tissueSignal, toK, fromK, kLog, wave, inversion, nullTI, relax } from '../src/anim/films/mri/signal.js';
+import { SEQ, trapAt, areaTo, readPhase, blipPhase, ahead, scanMs, mmss, slicesIn } from '../src/anim/films/mri/seq.js';
 import { TISSUES } from '../src/core/mrTissue.js';
 import { LESIONS, LESION_CODE, register } from '../../../scripts/build-anim-mri-lesions.mjs';
 
@@ -108,4 +109,29 @@ test('the baked pictures: every sheet there, big enough for its tiles, and every
   has('bile', 'mrcp', 'thin'); has('planes', 'sag', 'cor', 'ax', 'obl', 'z56');
   has('mra', ...Array.from({ length: man.mra.views }, (_, i) => `r${i}`));
   has('heart', ...Array.from({ length: man.heart.phases }, (_, i) => `p${i}`));
+});
+
+test('the spin echo on a timeline: everything is back in step at the echo, and only there', () => {
+  // the echo is as long after the 180 as that is after the 90, and every pace is home by then
+  assert.ok(Math.abs((SEQ.echo - SEQ.rf180) - (SEQ.rf180 - SEQ.rf90)) < 1e-9);
+  for (const w of [-3, -0.4, 0, 1, 2.5]) { assert.ok(Math.abs(ahead(w, 90, 45)) < 1e-9); assert.ok(Math.abs(ahead(w, 45, 45) - w * 45) < 1e-9); assert.ok(Math.abs(ahead(w, 45.001, 45) + w * 45) < 0.01, 'the one ahead is behind by as much'); }
+  // each gradient's area, added up slowly, is what areaTo says
+  for (const q of [...SEQ.slice, ...SEQ.read]) { let s = 0; const d = 1e-4; for (let x = 0; x < 1; x += d) s += trapAt(q, x + d / 2) * d; assert.ok(Math.abs(s - areaTo(q, 1)) < 1e-4, `${q}`); }
+  // half the slice gradient is undone after the 90; half the readout is given before it
+  assert.ok(Math.abs(areaTo(SEQ.slice[1], 1) + areaTo(SEQ.slice[0], 1) - areaTo(SEQ.slice[0], SEQ.rf90)) < 0.002);
+  assert.ok(Math.abs(areaTo(SEQ.read[0], 1) - areaTo(SEQ.read[1], 1) / 2) < 0.001);
+  for (const x of [-1, 0.5, 1]) { assert.ok(Math.abs(readPhase(x, SEQ.echo)) < 0.001, 'the columns are in step at the echo'); assert.ok(Math.abs(readPhase(x, SEQ.echo - 0.08)) > 0.02 && Math.abs(readPhase(x, SEQ.echo + 0.08)) > 0.02); }
+  // the rows keep their twist, by how hard the push was; nothing overlaps a pulse but the slice's own gradient
+  assert.ok(Math.abs(blipPhase(1, SEQ.echo, 0.6)) > 0.03 && blipPhase(1, 0.9, 0.6) === 2 * blipPhase(1, 0.9, 0.3) && Math.abs(blipPhase(1, SEQ.echo, 0)) === 0);
+  for (const p of [SEQ.rf90, SEQ.rf180]) { assert.ok(SEQ.slice.some((q) => trapAt(q, p) > 0)); for (const q of [[...SEQ.phase, 1], ...SEQ.read]) assert.equal(trapAt(q, p), 0); }
+});
+
+test('TR, turbo factor, passes and slices: the times and counts the console step says', () => {
+  assert.equal(mmss(scanMs(500)), '2:08'); assert.equal(mmss(scanMs(4000)), '17:04'); assert.equal(mmss(scanMs(4000, { turbo: 16 })), '1:04');
+  assert.equal(scanMs(500, { turbo: 2, passes: 2 }), 2 * scanMs(500, { turbo: 2 }));
+  assert.equal(slicesIn(500, 25), 20); assert.equal(slicesIn(700, 25), 28);
+  // what the film shows as T1, PD and T2 weighting, at its own numbers
+  const s = (n, tr, te) => tissueSignal(n, { tr, te });
+  assert.ok(s('wm', 500, 12) > s('gm', 500, 12) && s('gm', 500, 12) > s('csf', 500, 12));
+  assert.ok(s('csf', 4000, 100) > s('gm', 4000, 100) && s('gm', 4000, 100) > s('wm', 4000, 100));
 });

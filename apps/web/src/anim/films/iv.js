@@ -1,10 +1,12 @@
-/* THE IV FILM: placing a peripheral IV for contrast, the whole of it. Four chapters
+/* THE IV FILM: placing a peripheral IV for contrast, the whole of it. Five chapters
    (films/iv/*.js): why and where (the injection a CT needs, gauge and flow, the veins of the arm,
    a vein's wall and valves, what lies beside it); getting ready (hygiene and the patient, the
    supplies, the tourniquet, finding and choosing the vein, the skin's antisepsis); in (the closed
    catheter, the seal, anchoring, the puncture, the flashback, lowering and advancing, threading,
    the needle out, the clamp and the tourniquet off); secured and used (the dressing, the flush,
-   the cap, what goes wrong, the power injector, contrast in the vein).
+   the cap, what goes wrong, the power injector, contrast in the vein);
+   harder veins, longer lines and what comes after (ultrasound, PICCs and ports, extravasation,
+   reactions, the kidneys, taking it out).
 
    Its set is the IV room's own (iv.js buildIVModels round the app's arm, films/iv/room.js); the
    needle meets the vein as the app's engine says it does (films/iv/engine.js); the small things
@@ -18,6 +20,8 @@ import { whyWhere } from './iv/why.js';
 import { getReady } from './iv/ready.js';
 import { insertion } from './iv/insert.js';
 import { secured } from './iv/secure.js';
+import { moreLines } from './iv/more.js';
+import { loadSheets } from '../kit/picture.js';
 
 export async function build(api) {
   const { scene } = api;
@@ -50,6 +54,8 @@ export async function build(api) {
   S.supplies = (n) => {
     const P = S.R3.prep;
     P.sup.tq.visible = n < 1; P.sup.tega.visible = n < 2; P.flush.group.visible = n < 3; P.sup.capIn.visible = n < 4;
-  };  const chapters = [await whyWhere(api, S), await getReady(api, S), await insertion(api, S), await secured(api, S)];
+  };
+  [S.us, S.xr] = await Promise.all([loadSheets('usexams.json', ['access']), loadSheets('xray.json', ['chest', 'limb'])]);
+  const chapters = [await whyWhere(api, S), await getReady(api, S), await insertion(api, S), await secured(api, S), moreLines(api, S)];
   return { title: 'IV placement: the whole process', chapters };
 }

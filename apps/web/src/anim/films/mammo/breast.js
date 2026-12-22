@@ -135,7 +135,7 @@ export async function breastChapter(api, S) {
       ],
     },
     {
-      title: 'Why compress: spread out', dur: 14, view: 'pixel', scale: '1 cm',
+      title: 'Why compress: spread out', minW: 190, dur: 14, view: 'pixel', scale: '1 cm',
       frame(t) {
         const c = lerp(1, C, span(t, 3, 7.5));
         const r = overlapScene(t, c);
@@ -200,7 +200,7 @@ export async function breastChapter(api, S) {
       ],
     },
     {
-      title: 'Gland against fat', dur: 15, view: 'pixel', scale: '1 cm',
+      title: 'Gland against fat', minW: 175, dur: 15, view: 'pixel', scale: '1 cm',
       frame(t) {
         px.fillAll('ink');
         const E = t < 2 ? 17 : t < 8 ? lerp(17, 35, span(t, 2, 8)) : t < 10 ? 35 : lerp(35, 18, span(t, 10, 13.5));

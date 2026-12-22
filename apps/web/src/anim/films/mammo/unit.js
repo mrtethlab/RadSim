@@ -203,7 +203,7 @@ export function unitChapter(api, S) {
       ],
     },
     {
-      title: 'The beryllium window', dur: 12, scale: '1 cm',
+      title: 'The beryllium window', minW: 220, dur: 12, scale: '1 cm',
       enter() { insideHead(); setOpacity(T.housing, 0.08); },
       cam: [[0, [P.port[0] + 17, P.port[1] - 4, P.port[2] + 12], [P.port[0], P.port[1] - 0.6, P.port[2]], 36], [12, [P.port[0] + 10, P.port[1] - 2.5, P.port[2] + 7], [P.port[0], P.port[1] - 0.6, P.port[2]], 34]],
       frame(t) {

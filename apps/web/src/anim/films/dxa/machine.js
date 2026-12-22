@@ -69,7 +69,7 @@ export function machine(api, S) {
       ],
     },
     {
-      title: 'Source and detector', dur: 12, scale: '10 cm',
+      title: 'Source and detector', minW: 145, dur: 12, scale: '10 cm',
       enter() { S.reset(); S.patLook(0); S.legsTo(null); S.setArm(PARK); },
       cam: [[0, [190, 60, PARK + 110], [0, 0, PARK], 36], [12, [128, -2, PARK + 52], [0, 5, PARK], 38]],
       cues: [[2.2, () => sfx.power()]],

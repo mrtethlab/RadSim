@@ -37,7 +37,7 @@ export async function imageChapter(api, S) {
   const hung = (img, side, hPx) => {
     if (!cache.has(img)) cache.set(img, new Map());
     const own = cache.get(img), key = side + hPx;
-    if (!own.has(key)) { const r = rot(img, side); own.set(key, shrink(r, Math.max(2, Math.round(hPx * r.w / r.h)), hPx)); }
+    if (!own.has(key)) { const r = rot(img, side); own.set(key, { ...shrink(r, Math.max(2, Math.round(hPx * r.w / r.h)), hPx), full: r }); }
     return own.get(key);
   };
   // the reader's grey: a gentle S on the console's display values (a reading LUT)
@@ -136,7 +136,8 @@ export async function imageChapter(api, S) {
         // the raw signal arrives row by row (the readout's order), then turns into the image
         const rows = Math.floor(span(t, 0.3, 4.5, api.ease.linear) * img.w);
         const k = span(t, 6.5, 10);
-        drawImg(px, { w: img.w, h: img.h, a: img.a.map((v, i) => ((img.w - 1 - (i % img.w)) < rows ? lerp(v, lut(img2.a[i]), k) : 0)) }, x, y, cell);
+        const F = img.full, G = img2.full, seen = rows / img.w * F.w;
+        drawImg(px, { w: img.w, h: img.h, full: { w: F.w, h: F.h, a: F.a.map((v, i) => ((F.w - 1 - (i % F.w)) < seen ? lerp(v, lut(G.a[i]), k) : 0)) } }, x, y, cell);
         // the curve: raw -> log, inverted, windowed
         const gx = Math.round(px.W * 0.62), gw = px.W - gx - 8, gy = 24, gh = 90;
         px.rect(gx, gy, gw, gh, 'ink', 0.85); px.frame(gx, gy, gw, gh, 'dkgrey');
@@ -180,10 +181,10 @@ export async function imageChapter(api, S) {
       ],
     },
     {
-      title: 'A well-positioned pair', dur: 15, view: 'pixel', scale: '10 cm',
+      title: 'A well-positioned pair', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
-        const hP = px.H - 20, gap = 6;
+        const gap = 6, hP = Math.floor(Math.min(px.H - 20, (px.W - 12 - gap) / (mlo.h / mlo.w + cc.h / cc.w)));
         const vm = V.breast_mlo || {}, vc = V.breast_cc || {};
         const hM = hung(mlo, 'R', hP), hC = hung(cc, 'R', hP);
         const cM = hP / mlo.w, cC = hP / cc.w;                                // screen px per image px
@@ -244,10 +245,10 @@ export async function imageChapter(api, S) {
       ],
     },
     {
-      title: 'Density and dose', dur: 16, view: 'pixel', scale: '10 cm',
+      title: 'Density and dose', minW: 190, dur: 16, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
-        const hP = px.H - 60, gap = 10;
+        const gap = 10, hP = Math.floor(Math.min(px.H - 60, (px.W - 12 - gap) / (cc.h / cc.w + ccD.h / ccD.w)));
         const a = hung(cc, 'R', hP), b = hung(ccD, 'R', hP);
         const xa = Math.round(px.W / 2 - a.w - gap / 2), xb = Math.round(px.W / 2 + gap / 2), y = 6;
         // both through one narrower window, so the difference in density is what shows
@@ -316,7 +317,7 @@ export async function imageChapter(api, S) {
       ],
     },
     {
-      title: 'Shift and add', dur: 16, view: 'pixel', scale: '1 cm',
+      title: 'Shift and add', minW: 145, dur: 16, view: 'pixel', scale: '1 cm',
       frame(t) { shiftAdd(t); },
       caption: [
         { from: 0.6, to: 5.5, text: 'Seen from each angle, a structure near the paddle (pink) and one near the detector (white) cast their shadows shifted by different amounts.' },
@@ -324,13 +325,13 @@ export async function imageChapter(api, S) {
       ],
     },
     {
-      title: 'The slices', dur: 16, view: 'pixel', fadeOut: 1.2, scale: '1 cm',
+      title: 'The slices', minW: 180, dur: 16, view: 'pixel', fadeOut: 1.2, scale: '1 cm',
       cues: Array.from({ length: 16 }, (_, k) => [0.6 + k, () => sfx.tick()]),
       frame(t) {
         px.fillAll('ink');
         // scroll down and up through the stack, a slice a second
         const n = dbt.length, cyc = (2 * n - 2), s = Math.floor(t) % cyc, i = s < n ? s : cyc - s;
-        const img = dbt[i], hP = px.H - 30, r = rot(img, 'R'), cell = hP / r.h;
+        const img = dbt[i], hP = px.H - 30, r = rot(img, 'R'), cell = Math.min(hP / r.h, (px.W - 84) / r.w);
         const x = Math.round(px.W / 2 - r.w * cell / 2), y = 8;
         drawImg(px, r, x, y, cell, (v) => v);
         api.keepOut([x, y, r.w * cell, r.h * cell]);

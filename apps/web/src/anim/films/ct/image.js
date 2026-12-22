@@ -184,7 +184,7 @@ export function picture(api, S) {
       ],
     },
     {
-      title: 'Hounsfield units', dur: 14, view: 'pixel', scale: '10 cm',
+      title: 'Hounsfield units', minW: 230, dur: 14, view: 'pixel', scale: '10 cm',
       cues: [2, 4, 6, 8, 10, 12].map((tt) => [tt, () => sfx.blip(520)]),
       frame(t) {
         px.fillAll('ink');
@@ -200,7 +200,7 @@ export function picture(api, S) {
         px.rect(bx - 6, Yb(Math.max(-1000, Math.min(1400, v))), 16, 1, 'yellow');
         px.text((v > 0 ? '+' : '') + v, bx + 4, px.H - 18, 'yellow', 1, 1, 'center');
         px.text('HU', bx + 4, px.H - 10, 'mid', 1, 1, 'center');
-        api.keepOut([bx - 8, 8, px.W - bx + 6, px.H - 8]);
+        api.keepOut([bx - 8, 8, 46, px.H - 8]);
         api.mark([X - 7, Y - 7, 14, 14], 'yellow', t, { live: true });
       },
       caption: [
@@ -257,10 +257,10 @@ export function picture(api, S) {
       ],
     },
     {
-      title: 'Coronal and sagittal', dur: 10, view: 'pixel', scale: '10 cm',
+      title: 'Coronal and sagittal', minW: 200, dur: 10, view: 'pixel', scale: '10 cm',
       frame(t) {
         px.fillAll('ink');
-        const h = px.H - 16, s = h / I.cor.h, wc = I.cor.w * s, ws = I.sag.w * s, gap = 10;
+        const h0 = px.H - 16, s = Math.min(h0 / I.cor.h, (px.W - 26) / (I.cor.w + I.sag.w)), wc = I.cor.w * s, ws = I.sag.w * s, h = I.cor.h * s, gap = 10;
         const x0 = Math.round((px.W - wc - ws - gap) / 2), y0 = 8;
         const k = span(t, 0.2, 1.2);
         drawSlice(px, I.cor, x0, y0, s, { L: 40, W: 400, sigma: 6, a: k, seed: 9 });

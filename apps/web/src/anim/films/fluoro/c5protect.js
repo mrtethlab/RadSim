@@ -62,9 +62,9 @@ export function protectChapter(api, S) {
   };
 
   // ================================================================ the isodose map, in the staff's plane
-  const MAP = { x0: -200, x1: 200, y0: FLOOR_Y, y1: 200, z: STAFF0.z, nx: 100, ny: 72 };
+  const MAP = { x0: -200, x1: 200, y0: FLOOR_Y, y1: 200, z: STAFF0.z, nx: 500, ny: 360 };
   const mapCv = document.createElement('canvas'); mapCv.width = MAP.nx; mapCv.height = MAP.ny;
-  const mapTex = new THREE.CanvasTexture(mapCv); mapTex.magFilter = THREE.NearestFilter; mapTex.colorSpace = THREE.SRGBColorSpace;
+  const mapTex = new THREE.CanvasTexture(mapCv); mapTex.colorSpace = THREE.SRGBColorSpace;
   const mapMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.x1 - MAP.x0, MAP.y1 - MAP.y0), new THREE.MeshBasicMaterial({ map: mapTex, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }));
   mapMesh.position.set((MAP.x0 + MAP.x1) / 2, (MAP.y0 + MAP.y1) / 2, MAP.z); mapMesh.visible = false;
   api.scene.add(mapMesh);
@@ -308,7 +308,7 @@ export function protectChapter(api, S) {
       ],
     },
     {
-      title: 'Receptor close, skin far', dur: 18, fadeOut: 1, scale: '10 cm',
+      title: 'Receptor close, skin far', minW: 160, dur: 18, fadeOut: 1, scale: '10 cm',
       enter() { room(false); U.skinAlpha(0.6); },
       cam: [[0, [30, 10, 230], [-5, 0, 0], 38], [18, [40, 15, 220], [-5, 2, 0], 38]],
       frame(t) {

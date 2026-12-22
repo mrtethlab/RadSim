@@ -9,6 +9,7 @@
    edge-enhanced, in the round field of the intensifier with a little seeded quantum mottle. */
 import { frameWeights, project, v3 } from './geom.js';
 import { rng } from '../../pixel.js';
+import { fieldCanvas } from '../../kit/picture.js';
 
 function loadImg(url) {
   return new Promise((res) => {
@@ -143,26 +144,14 @@ export async function loadSurgImages({ regions = null, crops = null } = {}) {
   }
 
   // ---- drawing a frame: onto a canvas (a monitor's screen), or onto the 8-bit layer
-  const off = document.createElement('canvas'), og = off.getContext('2d');
-  function toOff(lum, n, bg = [0, 0, 0]) {
-    if (off.width !== n) { off.width = n; off.height = n; }
-    const id = og.createImageData(n, n), d = id.data;
-    for (let k = 0; k < n * n; k++) {
-      const v = lum[k];
-      if (v < 0) { d[k * 4] = bg[0]; d[k * 4 + 1] = bg[1]; d[k * 4 + 2] = bg[2]; d[k * 4 + 3] = 255; continue; }
-      const g = Math.round(v * 255);
-      d[k * 4] = g; d[k * 4 + 1] = g; d[k * 4 + 2] = Math.min(255, g + 4); d[k * 4 + 3] = 255;
-    }
-    og.putImageData(id, 0, 0);
-    return off;
-  }
+  const field = fieldCanvas(), toOff = (lum, n, bg = [0, 0, 0]) => field(lum, n, { bg, cool: 4 });
   /* A screen ({ canvas, texture }, as carm.js buildTower's): black, the image square in its middle;
      label: a short line of text top left (a view's name). */
   function toScreen(screen, lum, n, { label = null } = {}) {
     const cv = screen.canvas, g = cv.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
     if (lum) {
-      toOff(lum, n);
+      const off = toOff(lum, n);
       g.imageSmoothingEnabled = true;
       const s = Math.min(cv.width, cv.height) * 0.94;
       g.drawImage(off, (cv.width - s) / 2, (cv.height - s) / 2, s, s);
@@ -172,11 +161,7 @@ export async function loadSurgImages({ regions = null, crops = null } = {}) {
   }
   // x, y the top left (8-bit pixels), size its width; a: opacity
   function blit(px, lum, n, x, y, size, { a = 1 } = {}) {
-    toOff(lum, n, [4, 6, 9]);
-    const g = px.g;
-    g.save(); g.globalAlpha = a * px.alpha; g.imageSmoothingEnabled = false;
-    g.drawImage(off, Math.round(x), Math.round(y), Math.round(size), Math.round(size));
-    g.restore();
+    px.picture(toOff(lum, n, [4, 6, 9]), Math.round(x), Math.round(y), Math.round(size), Math.round(size), { a });
   }
   // where a point of the patient's frame shows on a frame blitted at x, y, size (8-bit pixels)
   const onBlit = (name, orbital, tilt, p, x, y, size) => {

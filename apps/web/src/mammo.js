@@ -180,9 +180,10 @@ function buildRig() {
       roughness: 0.15, side: THREE.DoubleSide }));
   paddle.position.set(0, H0 / 2 + 0.4, 4);
   gantry.add(paddle);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(26, 3.4, 0.8), paddle.material);
-  lip.position.set(0, H0 / 2 + 2.0, 15.6);
-  gantry.add(lip);
+  // (its raised lip, standing on it: part of the paddle, so it goes down with it)
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(26, 2.9, 0.8), paddle.material);
+  lip.position.set(0, 0.41 + 1.45, 11.6);
+  paddle.add(lip);
   // the room's exam lamp is off in this mode; the unit carries its own soft light so
   // the machine and the clamped breast read as more than ambient silhouettes
   // the magnification stand: a platform that raises the subject off the receptor

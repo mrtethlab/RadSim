@@ -206,7 +206,7 @@ export function energies(api, S) {
       ],
     },
     {
-      title: 'The K-edge filter', dur: 14, view: 'pixel', scale: '100 pm',
+      title: 'The K-edge filter', minW: 190, dur: 14, view: 'pixel', scale: '100 pm',
       cues: [[0.2, () => sfx.whoosh()]],
       enter() { zapAt = -1; },
       frame(t) {

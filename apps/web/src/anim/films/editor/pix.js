@@ -24,12 +24,9 @@ export class Img {
     this.g.putImageData(this.im, 0, 0);
     return this;
   }
-  draw(px, x, y, s = 1, a = 1) {
-    const g = px.g;
-    g.imageSmoothingEnabled = false;
-    g.globalAlpha = a * px.alpha;
-    g.drawImage(this.cv, Math.round(x), Math.round(y), Math.round(this.w * s), Math.round(this.h * s));
-    g.globalAlpha = 1;
+  // (its voxels stay square: they are what the film is about. smooth: a finished image)
+  draw(px, x, y, s = 1, a = 1, smooth = false) {
+    px.picture(this.cv, Math.round(x), Math.round(y), this.w * s, this.h * s, { a, smooth });
   }
 }
 

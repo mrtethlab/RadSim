@@ -182,7 +182,7 @@ function makeRoom() {
   }
   const housing = new THREE.Group();
   const chamber = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.55, 14), clear(0xffffff, 0.35)), -0.3);
-  const flashFill = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.55, 12), new THREE.MeshBasicMaterial({ color: 0x9a0a12 })), -0.3);
+  const flashFill = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12), new THREE.MeshBasicMaterial({ color: 0x9a0a12 })), -0.3);
   // the grey safety housing: a long rounded body, a lighter push-off tab with ridges on top
   const body = new THREE.Group(); body.scale.set(1, 0.78, 1.3); body.position.x = -1.95;
   body.add(alongX(new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 2.5, 6, 16), mat(0xa9adb2, { roughness: 0.6 }))));
@@ -211,11 +211,11 @@ function makeRoom() {
   const portBody = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), navy);
   portBody.rotation.z = Math.PI / 2; portBody.position.x = 1.85; port.add(portBody);
   port.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 16), mat(gaugeCol)), 1.55));
-  const portTip = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.3, 14), clear(0xf2f6f9, 0.7)), -0.45);
+  const portTip = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.3, 14), mat(0xf2f6f9, { roughness: 0.3 })), -0.45);
   port.add(portTip);
   const portCap = new THREE.Group(); portCap.position.x = -0.85; port.add(portCap);
   portCap.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 14), clear(0xf3f6f8, 0.6))));
-  portCap.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14), clear(0xffffff, 0.8)), -0.32));
+  portCap.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14), mat(0xf6f8f9, { roughness: 0.35 })), -0.32));
   clampM.position.set(...extRest.clamp); port.position.set(...extRest.port);
   // the blood in the line: a red core in the tubing, shown as far along as it has come
   const bloodTube = new THREE.Mesh(new THREE.TubeGeometry(tubeCurve, 40, 0.075, 6, false), new THREE.MeshBasicMaterial({ color: 0x8a0d16 }));
@@ -703,7 +703,7 @@ function buildPrep(THREE, mat, clear, group) {
   const shBody = new THREE.Mesh(new THREE.BoxGeometry(16, 9, 9), yel); shBody.position.y = 4.5; sh.add(shBody);
   const shTex = canvasTex(1024, 512, paintSharpsLabel);
   const shLabel = new THREE.Mesh(new THREE.PlaneGeometry(12.4, 6.2), mat(0xffffff, { map: shTex, roughness: 0.6 }));
-  shLabel.position.set(-0.9, 4.4, 4.51); sh.add(shLabel);
+  shLabel.position.set(-0.9, 4.4, 4.55); sh.add(shLabel);
   const win = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.3, 4, 12), mat(0x3a1012, { roughness: 0.25 }));
   win.scale.z = 0.12; win.position.set(6.5, 4.6, 4.5); sh.add(win);
   const shLid = new THREE.Mesh(new THREE.BoxGeometry(16.6, 1.4, 9.6), yel); shLid.position.y = 9.7; sh.add(shLid);
@@ -813,7 +813,7 @@ function buildFlushSyringe(THREE, mat, clear) {
   g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.762, 0.762, 5.6, 28, 1, true, 1.5 * Math.PI - 1.15, 2.3),
     new THREE.MeshStandardMaterial({ map: flushLabelTex, transparent: true, roughness: 0.6, side: THREE.DoubleSide })), -3.3));
   // the finger grips: an oval flange
-  const fl = ax(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.16, 28), clear(0xf4f6f8, 0.8)), -6.9);
+  const fl = ax(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.16, 28), mat(0xeef1f3, { roughness: 0.4 })), -6.9);
   fl.scale.set(1, 1, 0.55); g.add(fl);
   g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.55, 14), clear(0xffffff, 0.85)), 0.15));
   g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.3, 18), clear(0xffffff, 0.7)), -0.1));
@@ -825,7 +825,7 @@ function buildFlushSyringe(THREE, mat, clear) {
   const grey = mat(0x6d7176, { roughness: 0.75 });
   plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.71, 0.6, 22), grey), -0.3));
   for (const x of [-0.08, -0.52]) plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.09, 22), grey), x));
-  const rodM = clear(0xf2f4f6, 0.82);
+  const rodM = mat(0xe9edf0, { roughness: 0.4 });          // (solid: two see-through ribs crossing took turns in front)
   const rA = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.12, 1.0), rodM); rA.position.x = -3.75; plunger.add(rA);
   const rB = new THREE.Mesh(new THREE.BoxGeometry(6.3, 1.0, 0.12), rodM); rB.position.x = -3.75; plunger.add(rB);
   plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.14, 24), rodM), -6.95));

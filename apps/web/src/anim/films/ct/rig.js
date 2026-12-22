@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { buildCTRig } from '../../../ct.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { std, mesh, beamCone, glowMat, setOpacity } from '../../kit/stage.js';
+import { std, mesh, fineCanvas, beamCone, glowMat, setOpacity } from '../../kit/stage.js';
 import { buildTubeInsert } from '../xray/tube.js';
 import { capMeshFrame } from '../capFrame.js';
 
@@ -132,10 +132,10 @@ export async function buildSets(api) {
   const jaws = [-1, 1].map((s) => { const j = mesh(new THREE.BoxGeometry(13, 1.8, 4), M.tungsten, 0, 46, s * 3); coll.add(j); return j; });
   // the detector arc: modules facing the focal spot at SID, their electronics behind
   const det = new THREE.Group(); rot.add(det);
-  const faceCv = document.createElement('canvas'); faceCv.width = 40; faceCv.height = 64;
-  { const g = faceCv.getContext('2d'); g.fillStyle = '#dfe9c6'; g.fillRect(0, 0, 40, 64);
+  const { cv: faceCv, g: faceG } = fineCanvas(40, 64, 8);
+  { const g = faceG; g.fillStyle = '#dfe9c6'; g.fillRect(0, 0, 40, 64);
     g.fillStyle = '#6f7a5c'; for (let i = 0; i < 40; i += 3) g.fillRect(i, 0, 1, 64); for (let j = 0; j < 64; j += 4) g.fillRect(0, j, 40, 1); }
-  const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.magFilter = THREE.NearestFilter;
+  const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 8;
   const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, emissive: 0xffffff, emissiveMap: faceTex, emissiveIntensity: 0.15, roughness: 0.5 });
   const modW = 2 * SID * Math.sin(HALF / NMOD) * 0.97;
   const WZ0 = 4 * SID / F;                                  // 40 mm at the isocentre, magnified at the detector
