@@ -2,12 +2,14 @@
    a stone brushed into a kidney, the aorta filled with iodine; the model saved as a subject and
    laid on the x-ray table; one ray's walk through the voxels and its Beer-Lambert sum, energy bin
    by energy bin; the projection filling in (the app's engine made it, data.js); then the same
-   voxels in CT (sinogram, back-projection), fluoroscopy (a pulse, an image) and ultrasound (the
-   materials' impedance). */
+   voxels in CT (sinogram, back-projection), fluoroscopy (a pulse, an image), ultrasound (the
+   materials' impedance) and MRI (their hydrogen); and what each asks of one voxel. */
 import { BodyMaterials } from '../../../core/materials.js';
 import { setOpacity } from '../../kit/stage.js';
 import { keVColor } from '../../kit/micro.js';
-import { RGB, ZE, ID } from './data.js';
+import { RGB, ZE, ID, huOfId } from './data.js';
+import { MR_OF_MATERIAL, TISSUES, FAT } from '../../../core/mrTissue.js';
+import { acousticOf } from '../../../core/acoustics.js';
 import { Img, panel } from './pix.js';
 
 const rgbS = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
@@ -88,6 +90,12 @@ export function imaging(api, S) {
   // ---------------------------------------------------------------- the ray walk
   const walk = D.ray.walk.filter((c) => c.inBody), mu60 = (id) => BodyMaterials.muById(id, 60);
   const sliceImg = new Img(E.nx, E.ny);
+  // the same slice as MRI sees it: a spin echo's signal for each material, water pool and fat pool; fast blood leaves before its echo
+  const mrImg = new Img(E.nx, E.ny);
+  const mrLut = (TR, TE) => Float32Array.from({ length: 256 }, (_, id) => {
+    const m = TISSUES[MR_OF_MATERIAL[id] || 'soft'], se = (t1, t2) => (1 - Math.exp(-TR / t1)) * Math.exp(-TE / t2); if (!m) return 0;
+    return m.pd * (1 - m.ff) * se(m.t1[0], m.t2[0]) * (m.kind === 'artery' ? 0.06 : m.kind === 'vein' ? 0.3 : 1) + FAT.pd * m.ff * se(FAT.t1[0], FAT.t2fse[0]);
+  });
   sliceImg.paint('ed', (c, r) => { const id = E.data[E.i(E.nx - 1 - c, E.ny - 1 - r, ZE)]; return id ? RGB[id] : null; });
   // a world point of the room on the slice's 8-bit layout (x, y of the volume, continuous)
   const toVox = (p) => [(p[0] - D.phantom.min[0]) / 0.4, (p[1] - D.phantom.min[1]) / 0.4];
@@ -444,7 +452,7 @@ export function imaging(api, S) {
       caption: [{ from: 0.8, to: 12, text: '<b>Fluoroscopy</b> casts the same projection again for every pulse, many times a second: a live image through the same voxels.' }],
     },
     {
-      title: 'Ultrasound', dur: 14, view: 'pixel', scale: '10 cm', fadeOut: 1,
+      title: 'Ultrasound', dur: 14, view: 'pixel', scale: '10 cm',
       cues: [[0.8, () => sfx.ping(1760)]],
       frame(t) {
         px.fillAll('ink');
@@ -478,6 +486,47 @@ export function imaging(api, S) {
       caption: [
         { from: 0.8, to: 7, text: 'Ultrasound reads the same material ids another way: each material has an acoustic <b>impedance</b> Z, its density times its speed of sound.' },
         { from: 7, to: 14, text: 'Echoes come back from the boundaries where Z changes, ((Z₂ − Z₁)/(Z₂ + Z₁))² of the sound: gas returns nearly all of it, bone much of it, and both leave a <b>shadow</b>.' },
+      ],
+    },
+    {
+      title: 'MRI', dur: 17, view: 'pixel', scale: '10 cm',
+      cues: [[1, () => sfx.power()], [8, () => sfx.blip(660)]],
+      frame(t) {
+        px.fillAll('ink');
+        const sc = 2, wide = px.W > E.nx * 4 + 24, s2 = wide ? sc : Math.max(1, Math.floor((px.W - 24) / (2 * E.nx) * 2) / 2), ox = Math.max(4, Math.round((px.W - 2 * E.nx * s2 - 10) / 2)), oy = 14, ux = ox + E.nx * s2 + 10, w = E.nx * s2, h = E.ny * s2;
+        sliceImg.draw(px, ox, oy, s2); api.keepOut([ox, oy - 8, w, h + 8]);
+        // from a T1 weighting (short TR, short TE) to a T2 (both long)
+        const k = Math.round(span(t, 8, 11) * 24) / 24, TR = 500 * (4000 / 500) ** k, TE = 12 * (95 / 12) ** k;
+        const g = mrLut(TR, TE), top = 0.62 + (0.42 - 0.62) * k;
+        mrImg.paint('mr' + k, (c, r) => { const v = Math.min(255, 255 * (g[E.data[E.i(E.nx - 1 - c, E.ny - 1 - r, ZE)]] / top) ** 0.8); return [v, v, v]; });
+        const a = span(t, 1, 3); px.alpha = 1; panel(px, ux - 1, oy - 1, w + 2, h + 2); mrImg.draw(px, ux, oy, s2, a, true);
+        px.text('TR ' + Math.round(TR), ux, oy - 8, 'cyan', a); px.text('TE ' + Math.round(TE), ux + 36, oy - 8, 'pink', a); px.text(k < 0.5 ? 'T1' : 'T2', ux + w, oy - 8, 'yellow', a, 1, 'right');
+        api.keepOut([ux - 1, oy - 9, w + 2, h + 10]);
+        if (t > 3 && t < 8) api.mark([ox, oy, w, h], 'yellow', t); else if (t >= 11) api.mark([ux - 1, oy - 1, w + 2, h + 2], 'yellow', t);
+      },
+      caption: [
+        { from: 0.8, to: 8, text: 'MRI does not ask how a voxel stops x-rays, but how much <b>hydrogen</b> it holds, and how fast that recovers (T1) and fades (T2). Each material id is looked up for those instead.' },
+        { from: 8, to: 17, text: 'Change only the <b>timing</b>, and the same voxels change places: fluid from dark to bright. Moving blood, bone and the stone stay black: no signal at all.' },
+      ],
+    },
+    {
+      title: 'One voxel, every question', dur: 16, view: 'pixel', scale: null, fadeOut: 1,
+      frame(t) {
+        px.fillAll('ink');
+        const rows = [['LIVER', 11], ['FAT', 2], ['BLOOD', 8], ['URINE', 5], ['BONE', 18], ['GAS', 0]], cols = [['HU', 'yellow'], ['Z', 'cyan'], ['T1', 'orange'], ['T2', 'pink']];
+        const W = Math.min(px.W - 16, 224), x0 = Math.round((px.W - W) / 2), first = 44, cw = (W - first) / cols.length, y0 = 22, lh = 14;
+        cols.forEach(([n, c], i) => px.text(n, x0 + first + cw * (i + 0.5), y0 - 12, c, span(t, 1 + i * 2.4, 1.5 + i * 2.4), 1, 'center'));
+        rows.forEach(([n, id], r) => {
+          const y = y0 + r * lh, m = TISSUES[MR_OF_MATERIAL[id]], none = m.pd < 0.1 || id === 18 || id === 0, v = [String(Math.round(huOfId(id))), acousticOf(id).z.toFixed(id ? 2 : 4), none ? '-' : String(Math.round(id === 2 ? FAT.t1[0] : m.t1[0])), none ? '-' : String(Math.round(id === 2 ? FAT.t2[0] : m.t2[0]))];
+          px.rect(x0, y - 2, 8, 8, rgbS(RGB[id])); px.frame(x0, y - 2, 8, 8, 'dkgrey'); px.text(n, x0 + 13, y, 'white');
+          v.forEach((s1, i) => px.text(s1, x0 + first + cw * (i + 0.5), y, cols[i][1], span(t, 1.2 + i * 2.4 + r * 0.12, 1.7 + i * 2.4 + r * 0.12), 1, 'center'));
+        });
+        api.keepOut([x0 - 2, 6, W + 4, y0 + rows.length * lh]);
+        const c = Math.floor((t - 1) / 2.4); if (c >= 0 && c < 4) api.mark([x0 + first + cw * c, y0 - 15, cw, rows.length * lh + 12], cols[c][1], t);
+      },
+      caption: [
+        { from: 0.8, to: 10.6, text: 'One byte in each voxel, its material, and every machine in RadSim looks up its own answer: x-rays and CT the attenuation, ultrasound the impedance, MRI the relaxation times, ms at 1.5 T.' },
+        { from: 10.6, to: 16, text: 'So liver and blood are nearly alike to one and <b>far apart</b> to another. That is why there is more than one kind of scan.' },
       ],
     },
   ];
