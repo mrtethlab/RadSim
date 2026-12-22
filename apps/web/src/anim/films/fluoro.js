@@ -59,6 +59,7 @@ export async function build(api) {
       suite.staff.g.visible = false;
       suite.staff.apron.visible = suite.staff.collar.visible = suite.staff.glasses.visible = false;
       suite.ceiling.visible = false; suite.skirt.visible = false;
+      suite.tower.group.visible = true;
       suite.pedal.visible = true; suite.press(0);
       ii.g.visible = false; ii.setFov(11.5, 0);
       T.g.visible = false;

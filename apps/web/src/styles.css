@@ -1397,7 +1397,7 @@ body:not(.realistic) .real-only{display:none !important}
 .roomsel{display:none; position:absolute; bottom:14px; right:14px;    /* (bottom right of the room view) */ z-index:10; padding:5px;
   background:rgba(10,14,18,.72); border:1px solid var(--edge2); border-radius:9px;
   -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px)}
-body.mode-xray .roomsel{display:block}
+body.mode-xray .roomsel:not(.flsel), body.mode-fluoro .flsel{display:block}
 body.mode-home .roomsel, body.bay-flat .roomsel{display:none}
 .roomsel-t{font-family:var(--seg); font-size:10px; letter-spacing:3px; color:var(--muted); margin:0 0 6px 2px}
 .roomsel-g{display:flex; gap:5px}
@@ -2006,7 +2006,11 @@ body.mode-us #film, body.mode-us #bigFilm{cursor:crosshair}
 body.mode-us .us-only .mini button.on{background:var(--cyan-dim); color:#eafcff; border-color:var(--cyan)}
 #usPwAngleV.warn{color:#ffb45a}                 /* angle correction past 60 degrees */
 /* ---- fluoro: floating monitors over the room ---------------------------------------- */
-.flmon{position:absolute; right:12px; bottom:12px; width:min(58%,760px); height:min(46%,420px);
+/* what a drag does in the room, under the monitors, and the joint in hand */
+.flgrab{position:absolute; z-index:13; pointer-events:none; padding:4px 9px; border-radius:5px; background:rgba(8,14,18,.86); border:1px solid var(--cyan-dim); color:var(--txt); font:600 14px var(--disp); letter-spacing:.4px; white-space:nowrap}
+.flgrab b{color:var(--amber); font-family:var(--seg); font-weight:400; margin-left:4px}
+body:not(.mode-fluoro) .flgrab{display:none}
+.flmon{position:absolute; right:12px; bottom:66px; width:min(58%,760px); height:min(46%,420px);
   min-width:300px; min-height:190px; z-index:12; background:#04070a; border:1px solid #2b3a46;
   border-radius:6px; box-shadow:0 8px 28px rgba(0,0,0,.55); resize:both; overflow:hidden;
   flex-direction:column}

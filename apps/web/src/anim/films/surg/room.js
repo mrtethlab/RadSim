@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { buildSuite, FLOOR_Y, ISO } from '../fluoro/suite.js';
 import { std, mesh, setOpacity } from '../../kit/stage.js';
+import { foldAside, wearShorts } from '../capFrame.js';
 import { MAT, canvasTex, makeBackTable, steelTable } from './props.js';
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -26,6 +27,7 @@ export async function buildRoom(api, { patient = 'child' } = {}) {
   let pat, skinG, boneG, skinMat;
   if (adult) {
     pat = suite.patient; skinG = suite.skinG; boneG = suite.boneG; skinMat = suite.skinMat;
+    skinG?.traverse((o) => { if (o.isMesh) foldAside(o, 18); });      // (the hip to be injected, bare)
   } else {
     pat = new THREE.Group(); suite.bed.add(pat);
     const [skin, bone] = await Promise.all([
@@ -36,7 +38,7 @@ export async function buildRoom(api, { patient = 'child' } = {}) {
     const add = (m, mat) => {
       if (!m) return null;
       m.scale.setScalar(0.1);
-      m.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; o.castShadow = true; o.receiveShadow = true; } });
+      m.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; if (mat === skinMat) wearShorts(o); o.castShadow = true; o.receiveShadow = true; } });
       pat.add(m); return m;
     };
     skinG = add(skin, skinMat);

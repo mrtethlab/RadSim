@@ -1039,6 +1039,8 @@ export const BARIUM_STEPS = [
 ];
 
 // ---------------------------------------------------------------- FLUOROSCOPY
+// where every part of the C-arm and the workstation stands, as one value to compare
+const armed = (f) => JSON.stringify([f.orbital, f.tilt, f.wig, f.lift, f.ext, f.long, f.tower]);
 export const FLUORO_STEPS = [
   {
     sel: '.bay',
@@ -1126,13 +1128,27 @@ export const FLUORO_STEPS = [
     title: 'The C-arm is the projection',
     text: 'In the x-ray room you turn the patient; here the MACHINE moves. Orbital swings '
       + 'the C through LAO/RAO, tilt runs cranial/caudal, and the column motions move the '
-      + 'beam itself: lift raises the whole C (magnification), extend and wig-wag slide and '
-      + 'swivel the boom — pan the field across the patient and the ABC re-meters on '
+      + 'beam itself: lift raises the whole C (magnification), extend, wig-wag and long '
+      + 'axis slide and swivel it over the table — pan the field across the patient and the ABC re-meters on '
       + 'whatever it crosses.',
     goal: {
       label: 'Swing the orbital',
       arm: () => S().fluoro.orbital,
       done: (a) => S().fluoro.orbital !== a,
+    },
+  },
+  {
+    sel: '.bay',                       // (the whole room: the drag is in it, the buttons at its foot)
+    title: 'Take hold of it',
+    text: 'Dragging in the room turns your view (<b>Orbit</b>). Press <b>Move equipment</b>, bottom right, and '
+      + 'the places a hand would go light up. Hold the top of the C from the head or foot side to tilt '
+      + 'it, from the other sides to swing the orbital. The handle by the control panel is the '
+      + 'wig-wag, the top of the column the lift, the back of the boom the extend, and the handles at '
+      + 'the very back roll the whole machine along the table. The monitors roll across the floor.',
+    goal: {
+      label: 'Press Move equipment and drag one of the lit places',
+      arm: () => armed(S().fluoro),
+      done: (a) => armed(S().fluoro) !== a,
     },
   },
   {
@@ -1741,7 +1757,8 @@ export const MRI_STEPS = [
       + 'and the button at the foot of the column names whatever is missing. The tag at the top is the '
       + 'safety zone. <b>Zone I</b> is open to anyone. In <b>zone II</b> patients are met and '
       + 'questioned. <b>Zone III</b> is behind a locked door, for people who have been screened. '
-      + '<b>Zone IV</b> is the magnet room itself.',
+      + '<b>Zone IV</b> is the magnet room itself. <b>Skip to scanning</b>, at the foot of every step, '
+      + 'has the preparation done for you and goes straight to the console.',
   },
   {
     sel: '#mrBody .grp:has([data-act=exam])',

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { buildLoonar, buildBlock, buildHolder, buildLegs, LOONAR, BLOCK } from '../../../dxaRoom.js';
 import { std, mesh, setOpacity, beamCone, canvasPlane } from '../../kit/stage.js';
-import { capMeshFrame } from '../capFrame.js';
+import { capMeshFrame, wearShorts } from '../capFrame.js';
 
 export const ZP = 14;                // the patient's centre along the table (toward the head end, as the exam lays them)
 export const FOCUS_Y = -27;          // the focal spot, under the table (local to the arm)
@@ -77,7 +77,7 @@ export async function buildSet(api, J) {
     capMeshFrame(g);
     g.scale.setScalar(0.1);
     let m = null;
-    g.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; o.castShadow = mat === boneMat; m = m || o; } });
+    g.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = mat; if (mat === skinMat) wearShorts(o); o.castShadow = mat === boneMat; m = m || o; } });
     pat.add(g);
     return m;
   };

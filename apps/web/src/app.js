@@ -44,7 +44,7 @@ import { initTutorial } from './tutorial.js';
 import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctApplyColorTheme, ctApplyMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
 import { initMobile } from './mobile.js';
-import { initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
+import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
 import { initMammo, mammoApplyMode, mammoSyncScene, mammoImageToBay } from './mammo.js';
 import { initUS, usApplyMode, usSyncScene, usImageToBay, usPointer } from './ultrasound.js';
 import { initIV, ivApplyMode, ivSyncScene, ivPointer, ivWheel } from './iv.js';
@@ -259,6 +259,7 @@ function initScene(){
     // x-ray: the lead side marker on the receptor can be picked up and moved
     if(S.mode==='xray' && sideMarkerPointer(e,'down',cam,canvas)){ canvas.setPointerCapture(e.pointerId); return; }
     // x-ray: a drag that moves the field or the anatomy (one finger; two still pinch the view)
+    if(!touches.size && S.mode==='fluoro' && fluoroPointer(e,'down',cam,canvas)){ canvas.setPointerCapture(e.pointerId); return; }
     if(!touches.size && bayDragPointer(e,'down',cam,canvas)){ canvas.setPointerCapture(e.pointerId); return; }
     if(S.mode==='ct'){ if(S.ct.pov!=='orbit') return; }   // CT: only the Orbit view drags (AP/Lat are fixed)
     else if(S.viewMode!=='orbit') setCameraView('orbit');
@@ -274,6 +275,7 @@ function initScene(){
     if(S.mode==='iv'){ ivPointer(e,'move',cam,canvas); return; }
     if(S.mode==='us' && usPointer(e,'move',cam,canvas)) return;
     if(S.mode==='xray' && sideMarkerPointer(e,'move',cam,canvas)) return;
+    if(S.mode==='fluoro' && !drag && fluoroPointer(e,'move',cam,canvas)) return;
     if(bayDragPointer(e,'move',cam,canvas)) return;
     if(touches.has(e.pointerId)) touches.set(e.pointerId,[e.clientX,e.clientY]);
     if(pinch && touches.size===2){
@@ -293,9 +295,9 @@ function initScene(){
     if(touches.size===1){ const [p]=[...touches.values()]; lx=p[0]; ly=p[1]; } };
   canvas.addEventListener('pointerup',e=>{ if(S.mode==='us') usPointer(e,'up',cam,canvas);
     if(S.mode==='iv') ivPointer(e,'up',cam,canvas);
-    if(S.mode==='xray') sideMarkerPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas); endTouch(e); if(!touches.size) drag=false;});
+    if(S.mode==='xray') sideMarkerPointer(e,'up',cam,canvas); if(S.mode==='fluoro') fluoroPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas); endTouch(e); if(!touches.size) drag=false;});
   // a touch the browser took back (a system gesture, a call coming in) ends the drag too
-  canvas.addEventListener('pointercancel',e=>{ if(S.mode==='iv') ivPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas);
+  canvas.addEventListener('pointercancel',e=>{ if(S.mode==='iv') ivPointer(e,'up',cam,canvas); if(S.mode==='fluoro') fluoroPointer(e,'up',cam,canvas); bayDragPointer(e,'up',cam,canvas);
     endTouch(e); if(!touches.size) drag=false;});
   three.resetOrbitTarget=()=>{ tx=0; ty=6; tz=0; };
   three.getOrbit=()=>({ az, el, rad, t:[tx,ty,tz] });
@@ -1211,7 +1213,8 @@ const S = {
            beamS:0, pulses:0, dropped:0, msAvg:0, orbital:0, tilt:0,
            // column motions: lift raises the C (cm), extend slides the boom (cm),
            // wig-wag swivels it about the column axis (deg) — all move the isocentre
-           lift:0, ext:0, wig:0,
+           // and long rolls the cart along the table (cm, + toward the head); tower: the workstation's place
+           lift:0, ext:0, wig:0, long:0, tower:[55,-165],
            // Phase B: ABC curve parameter, collimator iris (fraction), mag mode, dose
            abc:true, q:0.35, iris:1.0, mag:0, akMGy:0, dapUGym2:0,
            // staff and skin (core/staffDose.js): tube over the table, where the operator

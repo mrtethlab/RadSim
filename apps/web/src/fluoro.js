@@ -8,8 +8,11 @@
    readout Phase A exists to measure.
    ============================================================================ */
 import { dockConsole } from './core/paneDock.js';
-import { buildCarm, buildTower, setReceptor, CARM } from './carm.js';
-import { carmBeam } from './core/carmPose.js';
+import { buildCarm, buildTower, setReceptor, flex, CARM } from './carm.js';
+import { buildOR, buildTable } from './orModel.js';
+import { makeHands } from './fluoroHands.js';
+import { buildStaff } from './anim/films/fluoro/staff.js';
+import { carmBeam, carmIso } from './core/carmPose.js';
 import { ownsSpace } from './core/keys.js';
 import { fieldArea } from './core/fieldArea.js';
 import { NR_K, recursiveStep, displayMap, edgeEnhance, roadmapSubtract, wsSwap } from './core/fluoroDisplay.js';
@@ -126,7 +129,7 @@ function cineStop() {
   document.querySelectorAll('.cinerow.playing').forEach((r) => r.classList.remove('playing'));
 }
 let timer = null, pulseId = 0, pedalDownAt = 0, lastDrawn = 0;
-let rig = null, stretcher = null, carm = null, tower = null;
+let rig = null, stretcher = null, carm = null, tower = null, theatre = null;
 let pendShown = false;   // the orientation pad's triangle: pending rotation being dialled in
 let shutTouched = 0;     // when collimation was last moved — the leaf wires linger after
 
@@ -187,11 +190,11 @@ function isoBase() {
 }
 /* The column motions move the ISOCENTRE itself: lift raises the whole C (the patient
    drops toward the source — magnification), extend slides the beam across the table,
-   wig-wag arcs it about the column axis LARM behind the beam. All three feed straight
+   wig-wag arcs it about the column axis LARM behind the beam, and the cart rolls along the
+   patient's long axis (long). All of them feed straight
    into beamFrame(), so the image pans and magnifies for real, and ABC re-meters. */
 function isoPoint() {
-  const b = isoBase(), w = F.wig * Math.PI / 180, r = CARM.LARM + F.ext;
-  return [b[0] - CARM.LARM + Math.cos(w) * r, b[1] + F.lift, b[2] - Math.sin(w) * r];
+  return carmIso(F, isoBase(), CARM.LARM);
 }
 function beamFrame() {
   const dir = beamDir(), iso = isoPoint();
@@ -459,7 +462,7 @@ function operatorAt() {
   const iso = isoPoint();
   if (!F.opSide) {
     const b = isoBase();
-    return { x: b[0] - CARM.LARM - OP_AT_CONTROLS[0], z: b[2] - OP_AT_CONTROLS[1] };
+    return { x: b[0] - CARM.LARM - OP_AT_CONTROLS[0], z: b[2] + F.long - OP_AT_CONTROLS[1] };
   }
   const R = ctx.phantomPose().rot;
   const rightSign = Math.sign(R[0]) || 1;
@@ -1144,7 +1147,7 @@ function pedalDown() {
   if (pendShown) { F.dispRot = (F.dispRot + F.pendRot) % 360; F.pendRot = 0; pendShown = false; }
   // live screening takes the live monitor back from a WORKSTATION swap (the reference keeps its still)
   if (swapped()) { swap = { held: undefined, ref: refImg, from: null }; syncLeds(); }
-  $('flPedal')?.classList.add('on');
+  $('flPedal')?.classList.add('on'); theatre?.xray(true);        // (the lamp over the theatre's doors)
   $('lihBadge')?.classList.remove('show');
   cineStop();                                  // live screening takes the monitor back
   if (recArm || dsaOn) recStart();
@@ -1160,7 +1163,7 @@ function pedalUp(force) {
   F.pedal = false;
   F.beamS += (performance.now() - pedalDownAt) / 1000;
   clearInterval(timer); timer = null;
-  $('flPedal')?.classList.remove('on');
+  $('flPedal')?.classList.remove('on'); theatre?.xray(false);
   F.lih = true;
   $('lihBadge')?.classList.add('show');   // the frame persists on the monitor: Last Image Hold
   recStop();
@@ -1197,6 +1200,7 @@ function renderReadouts() {
   set('flLiftV', (Math.round(F.lift * 10) / 10) + ' cm');
   set('flExtV', (F.ext > 0 ? '+' : '') + F.ext + ' cm');
   set('flWigV', F.wig + '°');
+  set('flLongV', (F.long > 0 ? '+' : '') + F.long + ' cm');
   set('flAkV', (F.akMGy < 10 ? F.akMGy.toFixed(2) : F.akMGy.toFixed(1)) + ' mGy');
   set('flAkRateV', (akPerPulseMGy() * F.pps * 60).toFixed(1) + ' mGy/min' + (F.rateLimited ? ' · LIMIT' : ''));
   $('flAkRateV')?.classList.toggle('warn', !!F.rateLimited);
@@ -1249,23 +1253,6 @@ function flashLed(id) {
 }
 
 /* ---- the rig ------------------------------------------------------------- */
-function buildStretcher(THREE) {
-  const g = new THREE.Group();
-  const top = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.2 });
-  const white = new THREE.MeshStandardMaterial({ color: 0xe9ecee, roughness: 0.45, emissive: 0x3a3e43 });
-  const grey = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.5, metalness: 0.2 });
-  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
-  box(55, 2.4, 210, top, 0, -1.6, 0);                                   // the radiolucent top
-  for (const s of [-1, 1]) box(2.2, 3.4, 210, white, s * 28.6, -1.9, 0); // its side rails
-  box(55, 3.4, 4, white, 0, -1.9, 104);                                  // the head end
-  // the pedestal at the foot: a column on a broad base, a frame under the top's last half metre
-  box(48, 6, 60, white, 0, -6.4, -78);
-  box(26, 70, 22, white, 0, FLOOR_Y + 41, -80);
-  box(40, 3, 50, grey, 0, FLOOR_Y + 6, -80);
-  box(60, 3, 64, white, 0, FLOOR_Y + 1.5, -80);
-  return g;
-}
-
 function buildRig() {
   const { THREE, three } = ctx;
   rig = new THREE.Group();
@@ -1279,58 +1266,62 @@ function buildRig() {
   rig.visible = false;
   three.handGroup.parent.add(rig);
   // The machine (carm.js): base, column, cross-arm, holder and C, each posed below
-  carm = buildCarm(OEK.SID, OEK.SRC_ISO);
+  carm = buildCarm(OEK.SID, OEK.SRC_ISO, { renderer: three.renderer });
   for (const g of Object.values(carm)) { g.visible = false; rig.parent.add(g); }
-  // the table the subject lies on: a carbon-fibre top on a white frame, cantilevered from a
-  // pedestal at the foot so the C can reach under it (the x-ray placement lies flat at y≈0)
-  stretcher = buildStretcher(THREE);
+  // the table the subject lies on, cantilevered from a column at the foot so the C can reach under
+  // it (the x-ray placement lies flat at y≈0), in the operating room (orModel.js)
+  stretcher = buildTable(three.renderer);
+  theatre = buildOR(three.renderer); theatre.group.visible = false; rig.parent.add(theatre.group);
   stretcher.visible = false;
   rig.parent.add(stretcher);
   // the monitor cart past the foot of the table, turned up the table toward the room's usual
   // view (the camera orbits on the patient's right, toward the head), its two screens the
   // console's two (syncScreens)
-  tower = buildTower();
+  tower = buildTower({ renderer: three.renderer });
   tower.group.name = 'fluoroTower'; carm.base.name = 'carmBase';
   tower.group.visible = false;
-  tower.group.position.set(55, FLOOR_Y, -165);
-  tower.group.rotation.y = -Math.PI / 2 + 0.4;
   rig.parent.add(tower.group);
-  // the operator: a plain figure where the staff dose is worked out, so "step back" and
-  // "the other side of the table" can be seen as well as read. Grey-blue body = apron on.
-  operator = new THREE.Group();
-  const opMat = new THREE.MeshStandardMaterial({ color: 0x4f7fa0, roughness: 0.8, transparent: true, opacity: 0.55 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(15, 13, 140, 20), opMat);
-  body.position.y = FLOOR_Y + 70; body.name = 'body';
-  const head = new THREE.Mesh(new THREE.SphereGeometry(11, 18, 14), opMat.clone());
-  head.position.y = FLOOR_Y + 160;
-  operator.add(body, head);
-  operator.visible = false;
-  rig.parent.add(operator);
+  hands = makeHands({ F, carm, tower, base: isoBase, larm: CARM.LARM, floor: FLOOR_Y, chip: $('flGrab'), set: (k, v) => {
+    F[k] = v; const el = $(JOINT_SLIDER[k]); if (el) el.value = v; fluoroSyncScene(); renderReadouts(); } });
+  hands.place();
+  // the operator, where the staff dose is worked out, so "step back" and "the other side of the
+  // table" can be seen as well as read: in scrubs, with the lead they have on
+  operator = buildStaff();
+  operator.g.visible = false;
+  rig.parent.add(operator.g);
 }
-let operator = null;
+let operator = null, hands = null;
+const JOINT_SLIDER = { orbital: 'flOrb', tilt: 'flTilt', lift: 'flLift', ext: 'flExt', wig: 'flWig', long: 'flLong' };
 function syncOperator(on) {
   if (!operator) return;
-  operator.visible = on;
+  operator.g.visible = on;
   if (!on) return;
-  const p = operatorAt();
-  operator.position.set(p.x, 0, p.z);
-  const body = operator.getObjectByName('body');
-  if (body) body.material.color.setHex(F.prot.apron ? 0x4f7fa0 : 0x7fa86a);
+  // facing what they work on: the control panel's screen from beside the cart, the table from beside it
+  const p = operatorAt(), iso = isoPoint(), P = F.prot;
+  operator.g.position.set(p.x, FLOOR_Y, p.z);
+  operator.g.rotation.y = F.opSide ? Math.atan2(iso[0] - p.x, iso[2] - p.z) : 0.5;
+  operator.apron.visible = !!P.apron; operator.collar.visible = !!P.collar; operator.glasses.visible = !!P.glasses;
+}
+/* The room's drags (app.js): on the equipment when Move equipment is chosen, else the view's. */
+export const fluoroPointer = (e, phase, cam, canvas) => !!hands?.pointer(e, phase, cam, canvas);
+function setDrag(m) {
+  document.querySelectorAll('#flDragSel button').forEach((b) => b.classList.toggle('on', b.dataset.fldrag === m));
+  hands?.mode(m === 'equip');
 }
 
 export function fluoroSyncScene() {
   if (!ctx || !rig) return;
   const { THREE, S, three } = ctx;
   const on = S.mode === 'fluoro';
-  rig.visible = on; stretcher.visible = on;
+  rig.visible = on; stretcher.visible = on; theatre.group.visible = on;
   syncOperator(on);
   for (const g of Object.values(carm)) g.visible = on;
-  tower.group.visible = on;
+  tower.group.visible = on; theatre.xray(on && F.pedal);
   // The x-ray rig belongs to the other room. Hiding is enough: ctSyncScene restores the
   // tube on every sync once the mode is no longer fluoro, so there is nothing to undo.
   if (on) {
     if (three.tube) three.tube.visible = false;
-    if (three.lamp) three.lamp.intensity = 0;
+    three.lamp.intensity = three.amb.intensity = three.key.intensity = 0;      // (the room is lit by its own lamps)
     if (three.cr) three.cr.visible = false;
     // the x-ray receptor belongs to the other room too: ctSyncScene re-shows it on every
     // sync for any non-CT mode, so fluoro overrides it here (this runs after ctSyncScene)
@@ -1356,11 +1347,12 @@ export function fluoroSyncScene() {
     carm.holder.position.set(iso[0], iso[1], iso[2]); carm.holder.quaternion.copy(qh);
     // the cross-arm: its origin on the column's axis (slid out by extend), at the isocentre's
     // height (lift raises it); the column rises with it out of the cart's sleeve
-    const colX = b[0] - CARM.LARM, colZ = b[2];
+    const colX = b[0] - CARM.LARM, colZ = b[2] + F.long;
     carm.boom.position.set(colX + Math.cos(w) * F.ext, b[1] + F.lift, colZ - Math.sin(w) * F.ext);
     carm.boom.quaternion.copy(qw);
     carm.column.position.set(colX, b[1] + F.lift, colZ);
     carm.base.position.set(colX, FLOOR_Y, colZ);
+    flex(carm);
   }
 }
 
@@ -1433,7 +1425,7 @@ function ankleStart() {
    its own column, which is why every ankle list keeps a bump on the trolley. */
 function ankleCentre() {
   const S = ctx.S;
-  F.ext = 0; F.wig = 0;
+  F.ext = 0; F.wig = 0; F.long = 0;
   let w = volToWorld(ankle.frag.p0);
   const iso = isoPoint();
   ctx.movePatient?.(iso[0] - w[0], iso[2] - w[2]);
@@ -1442,7 +1434,7 @@ function ankleCentre() {
   if (el) { el.value = y; el.dispatchEvent(new Event('input')); } else S.objOff.y = y;
   w = volToWorld(ankle.frag.p0);
   F.lift = Math.max(0, Math.min(30, Math.round(w[1] - isoBase()[1])));
-  for (const [id, k] of [['flLift', 'lift'], ['flExt', 'ext'], ['flWig', 'wig']]) { const e = $(id); if (e) e.value = F[k]; }
+  for (const [id, k] of [['flLift', 'lift'], ['flExt', 'ext'], ['flWig', 'wig'], ['flLong', 'long']]) { const e = $(id); if (e) e.value = F[k]; }
   entryKey = '';
 }
 /* The three views, by the C alone (the leg stays on its bump, as it does under the drapes):
@@ -1586,6 +1578,9 @@ export function fluoroApplyMode(on) {
   // Desktop layout: the monitor moves one pane left and the pedal follows it — see
   // core/paneDock.js, which ultrasound shares.
   dockConsole(on, $('flPedalRow'));
+  setDrag('orbit');
+  // the room first: the machine, the table and the theatre round them
+  if (on) ctx.three.setOrbit({ az: 0.82, el: 0.36, rad: 430, t: [-50, 0, -10] });
   placeOverlays(on);
   if (on) {
     ensureWorker();
@@ -1628,6 +1623,7 @@ export function initFluoro(context) {
     });
   });
   $('flEdge')?.addEventListener('change', (e) => { F.edge = e.target.checked; });
+  document.querySelectorAll('#flDragSel button').forEach((b) => b.addEventListener('click', () => setDrag(b.dataset.fldrag)));
   addEventListener('keydown', arrowKeys);
   wireMonitor();
   addEventListener('keydown', (e) => {
@@ -1655,11 +1651,11 @@ export function initFluoro(context) {
       F[key] = parseFloat(e.target.value);
       if (key === 'ma') F.maWant = F.ma;          // the operator's request, clipped per pulse
       renderReadouts();
-      if (['orbital', 'tilt', 'lift', 'ext', 'wig'].includes(key)) fluoroSyncScene();
+      if (['orbital', 'tilt', 'lift', 'ext', 'wig', 'long'].includes(key)) fluoroSyncScene();
     });
   };
   slide('flKv', 'kv'); slide('flMa', 'ma'); slide('flOrb', 'orbital'); slide('flTilt', 'tilt');
-  slide('flLift', 'lift'); slide('flExt', 'ext'); slide('flWig', 'wig');
+  slide('flLift', 'lift'); slide('flExt', 'ext'); slide('flWig', 'wig'); slide('flLong', 'long');
   // ================= THE CONTROL PANEL =================
   // The OEK 9800's own membrane panel, key for key. The rule it is arranged around: ORIENTATION
   // and CONTRAST are electronic — the display turns and brightens and the beam does nothing —
@@ -1674,7 +1670,7 @@ export function initFluoro(context) {
   // ---- the receptor: the 9" intensifier, or a flat panel in its place ----
   $('flFpd')?.addEventListener('change', (e) => {
     F.fpd = e.target.checked;
-    setReceptor(carm, F.fpd);
+    setReceptor(carm, F.fpd); tower.setFlat(F.fpd);
     $('flMon')?.classList.toggle('fpd', F.fpd);
     recFresh = true;                              // a new detector starts its average afresh
     panelSync();

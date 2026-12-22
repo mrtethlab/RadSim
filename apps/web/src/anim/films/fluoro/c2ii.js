@@ -487,8 +487,8 @@ export function iiChapter(api, S) {
       cues: [[2, () => sfx.power()]],
       frame(t) {
         const k = span(t, 2, 4);
-        U.parts.ii.visible = true; U.parts.fpd.visible = true;
-        setOpacity(U.parts.ii, 1 - k); setOpacity(U.parts.fpd, k);
+        U.flat(k > 0.5);                                            // the whole machine changes with its receptor
+        setOpacity(U.parts.ii, Math.max(0.02, 1 - 2 * k)); setOpacity(U.parts.fpd, Math.max(0.02, 2 * k - 1));
         U.setBeam({ a: 0.8, square: k > 0.5, R: k > 0.5 ? 11.5 : 11.5 });
         if (t > 4) api.mark(U.parts.fpd, 'cyan', t);
         const n = 64, sc = Math.max(1, Math.floor(Math.min(px.H * 0.45, px.W * 0.3) / n));

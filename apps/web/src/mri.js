@@ -35,7 +35,7 @@ const COILS = { head: 'Head 20', knee: 'Knee 15', spine: 'Spine 32', body: 'Body
 const ORDER = STAGES.map((s) => s[0]), idx = (s) => ORDER.indexOf(s);
 const HOLD_MAX = 22;                                       // seconds this patient holds a breath without moving
 
-let ctx = null, room = null, building = null, desk = null, viewer = null, loop = 0, last = 0, X = null, seed = 1 + Math.floor(Math.random() * 9000), cold = null, prepTone = null;
+let tutor = null, ctx = null, room = null, building = null, desk = null, viewer = null, loop = 0, last = 0, X = null, seed = 1 + Math.floor(Math.random() * 9000), cold = null, prepTone = null;
 
 /* ---------------------------------------------------------------- the state of one exam */
 function fresh(o = {}) {
@@ -65,7 +65,7 @@ const btn = (act, label, o = {}) => `<button type="button" class="mrb ${o.cls ||
 const grp = (t, inner, side = '') => `<div class="grp"><div class="lab">${t}${side ? `<em>${side}</em>` : ''}</div><div class="bod">${inner}</div></div>`;
 const seg = (act, list, cur, cls = '') => `<div class="mrseg ${cls}">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const task = (act, t, done, o = {}) => `<button type="button" class="mrtask${done ? ' done' : ''}${o.hot ? ' hot' : ''}" data-act="${act}"${o.v != null ? ` data-v="${o.v}"` : ''}${o.dis ? ' disabled' : ''}><i></i><span>${t}${o.sub ? ` <small>${o.sub}</small>` : ''}</span></button>`;
-const next = (label, act = 'next') => { const n = need(); return `<button type="button" class="mrnext${n.length ? '' : ' go'}" data-act="${act}" data-at="${X.stage}">${label}</button>`; };
+const next = (label, act = 'next') => { const n = need(); return `<button type="button" class="mrnext${n.length ? '' : ' go'}" data-act="${act}" data-at="${X.stage}">${label}</button>${btn('scan', 'Skip to scanning', { cls: 'wide ghost mrtoscan' })}`; };
 const ICON = {
   brain: '<path d="M16 26c-6-2-8-8-6-13S18 4 25 5s12 6 11 13c0 4 3 5 2 7l-3 2c0 5-2 7-7 6v5H16z"/>', lspine: '<path d="M20 4h9v6h-9zM19 12h9v6h-9zM19 20h9v6h-9zM20 28h9v6h-9zM22 36h8l-2 6h-5z"/>',
   knee: '<path d="M17 3h13v13l3 5-3 5v15H18V26l-3-5 2-5zM13 18a4 5 0 0 0 0 7"/>', abdomen: '<path d="M8 15c9-6 23-6 31-2 1 7-5 10-13 11-6 1-9 9-15 8-4-4-5-12-3-17z"/>',
@@ -153,6 +153,13 @@ const DO = {
   set() { X.lm.err = room.bodyZ(MAG.LASER - X.tab.z) - bodyPlace()[2]; X.lm.set = true; X.laser = false; MRSound.beep(1100, 0.12, 1, 'sine'); }, unset() { X.lm.set = false; X.lm.iso = false; X.laser = true; },
   iso() { X.tab.goal = { z: X.tab.z - MAG.LASER, then: () => { X.lm.iso = true; } }; }, door() { X.doorGoal = X.doorGoal ? 0 : 1; },
   pick(v) { X.cur = X.steps[+v]; desk.refresh(); hud(); }, again() { const s = X.cur; if (!s) return; const n = makeStep(s.def, s); n.name = s.name.replace(/(_r\d+)?$/, (m) => `_r${m ? +m.slice(2) + 1 : 2}`); X.steps.splice(X.steps.indexOf(s) + 1, 0, n); X.cur = n; desk.refresh(); }, drop() { const i = X.steps.indexOf(X.cur); X.steps.splice(i, 1); X.cur = X.steps[Math.min(i, X.steps.length - 1)] || null; desk.refresh(); },
+  // straight to the console, for whoever came to scan: the rest of the procedure done, and done right. The
+  // safety form is a no throughout (a yes could stop the exam, drop the contrast, or squeeze the ball in the magnet)
+  async scan() {
+    if (tutor.busy) return; tutor.busy = true;
+    X.pt.form = X.pt.form.map((f) => ({ ...f, yes: null })); X.res = {}; X.open = null;
+    try { await tutor.bring('loc'); } finally { tutor.busy = false; }
+  },
   next() {
     const n = need(); if (n.length) { flash(`<b>First</b> ${n.join(' · ')}`); document.querySelectorAll('#mrBody .mrtask:not(.done):not(:disabled), #mrBody .mrseg:not(:has(.on)), #mrBody .mrcoils').forEach((e) => { e.classList.add('miss'); setTimeout(() => e.classList.remove('miss'), 1600); }); return; }
     if (X.stage === 'position' && !E().dir.includes(X.pos.dir)) { flash(`${E().title}: ${E().dir[0] === 'HFS' ? 'head' : 'feet'} first`); slip('Position', 'Put on the table the wrong way round.'); return; }
@@ -391,7 +398,7 @@ export function initMRI(context) {
   $('mrTabStop').addEventListener('click', () => { if (!X || X.stage !== 'console' || X.over) return; halt(); endExam('The table was brought out.'); }); $('mrQuench').addEventListener('click', () => { if (X && !X.over) modal('quench'); });
   document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (e.key === 'Escape' && $('mrModal').querySelector('.mrd-card [data-m=close]')) { modal(null); return; } if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
   new ResizeObserver(place).observe($('mrDesk')); window.addEventListener('resize', place);
-  const tutor = makePractice({ X: () => X, exam: () => E(), room: () => room, ready: buildRoom, go, begin, skip, halt, setView, align, act: (v) => DO.act(v), close: () => modal(null), wake: () => MRSound.enter(cold), redraw: () => { column(); desk.refresh(); hud(); mriSyncScene(); },
+  tutor = makePractice({ X: () => X, exam: () => E(), room: () => room, ready: buildRoom, go, begin, skip, halt, setView, align, act: (v) => DO.act(v), close: () => modal(null), wake: () => MRSound.enter(cold), redraw: () => { column(); desk.refresh(); hud(); mriSyncScene(); },
     restart(s) { const o = { exam: 'brain', b0: X.b0, angio: X.angio }, own = seed; if (X.run) halt(); seed = s; X = fresh(o); seed = own; reset3d(); load(E().model).catch(() => {}); viewer.clear(); desk.clear(); go('request'); } });
   if (typeof window !== 'undefined') window.radsimMR = { ...tutor, state: () => X, room: () => room, go, DO, begin, desk: () => desk, viewer: () => viewer, column, setView, wanted, apply };
 }
