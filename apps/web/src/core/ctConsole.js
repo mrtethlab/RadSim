@@ -146,17 +146,37 @@ export const PED_ZONES = [['Pink', 6, 7.5, '#f2a3bd'], ['Red', 7.5, 9.5, '#e4574
 export const zoneForKg = (kg) => { const z = PED_ZONES.findIndex((q) => (q.lb ? kg * 2.2046 : kg) >= q.lo && (q.lb ? kg * 2.2046 : kg) < q.hi); return z >= 0 ? z : kg < 3.5 ? 0 : kg < 14.5 && kg >= 11.5 ? 3 : kg < 11.5 ? 1 : 8; };
 
 /* ---------------------------------------------------------------- building a prescription */
-export const DEFAULT_V = { type: 'Helical', cardiac: null, rotLen: 'Full', rot: 0.6, cov: 40, thk: 2.5, pitch: 63 / 64, start: 0, end: 200, interval: 2.5, tilt: 0, sfov: 'Large Body', kv: 120, gsi: false, hiRes: false, mar: false, shuttle: false, passes: 2, odm: false, hr: 70, prep: 0, isd: 1, hold: 0, breathe: 0, cineDur: 2, voice: { msg: 1, lights: true, countdown: true } };
+export const DEFAULT_V = { type: 'Helical', cardiac: null, rotLen: 'Full', rot: 0.6, cov: 40, thk: 2.5, pitch: 63 / 64, start: 0, end: 200, interval: 2.5, tilt: 0, sfov: 'Large Body', kv: 120, gsi: false, hiRes: false, mar: false, shuttle: false, passes: 2, hr: 70, prep: 0, isd: 1, hold: 0, breathe: 0, cineDur: 2, voice: { msg: 1, lights: true, countdown: true } };
 export const DEFAULT_MA = { auto: true, smart: false, ni: 12, ref: 12, min: 100, max: 500, manual: 200 };
 export const DEFAULT_R = { dfov: 36, rl: 0, ap: 0, kernel: 'Stnd', matrix: 512, mode: 'Full', iq: false, asir: 0, ww: 400, wl: 40, thk: 2.5, interval: 2.5, apps: 'Off', film: { auto: false, camera: 'film1', format: '12', ww: 400, wl: 40 } };
 export const DEFAULT_PREP = { on: false, dynamic: true, loc: 0, ma: 40, delay: 8, isd: 2, threshold: 120, diag: 4.1, localizer: false, voice: false, msg: 1, minDelay: false };
 export const copy = (o) => JSON.parse(JSON.stringify(o));
 export const mkGroup = (o = {}) => { const { ma, ...v } = o; return settle({ ...copy(DEFAULT_V), ...copy(v), ma: { ...DEFAULT_MA, ...ma } }, true); };
-export const mkRecon = (slot, o = {}) => ({ ...copy(DEFAULT_R), ...copy(o), film: { ...DEFAULT_R.film, ...o.film }, slot });
+/* R1 has a field of view and a centre of its own. Every later recon says D for each of them, and has
+   R1's, until it is given one: `dup` holds which, and the numbers are kept in step with R1's. */
+export const SAME = ['dfov', 'rl', 'ap'];
+export const mkRecon = (slot, o = {}) => ({ ...copy(DEFAULT_R), ...copy(o), film: { ...DEFAULT_R.film, ...o.film }, ...(slot > 1 ? { dup: Object.fromEntries(SAME.map((k) => [k, o.dup ? !!o.dup[k] : o[k] == null])) } : {}), slot });
+export function followR1(recons) { for (const r of recons.slice(1)) for (const k of SAME) if (r.dup?.[k]) r[k] = recons[0][k]; return recons; }
+// recon `slot` as the console shows it: one that is not enabled has R1's settings to start from, or those it had
+export function reconAt(s, slot) {
+  const on = s.recons.find((q) => q.slot === slot); if (on) return { r: on, on: true };
+  const { dfov, rl, ap, dup, ...a } = s.recons[0], r = s.parked?.[slot] || mkRecon(slot, a); followR1([s.recons[0], r]); return { r, on: false };
+}
+export function enableRecon(s, slot, yes) {
+  const { r, on } = reconAt(s, slot); if (on === yes || slot === s.recons[0].slot) return;
+  if (yes) { s.recons.push(r); if (s.parked) delete s.parked[slot]; } else { (s.parked ||= {})[slot] = r; s.recons = s.recons.filter((q) => q !== r); }
+}
+// the part of a group a later recon covers: all of it, or what it was given that the group still scans
+export function reconRange(v, slot) {
+  const q = v.rec?.[slot], lo = Math.min(v.start, v.end), hi = Math.max(v.start, v.end), all = { from: v.start, to: v.end }; if (!q || isCine(v)) return all;
+  const from = clamp(q.from ?? v.start, lo, hi), to = clamp(q.to ?? v.end, lo, hi); return Math.abs(from - to) < 1e-6 ? all : { from, to };
+}
+export const setReconRange = (v, slot, q) => { (v.rec ||= {})[slot] = { ...v.rec[slot], ...q }; };
+export const reconImages = (v, r) => { if (isCine(v) || passesOf(v) > 1) return imagesOf(v); const q = reconRange(v, r.slot); return Math.round(Math.abs(q.to - q.from) / Math.max(r.interval, 0.1) + EPS) + 1; };
 export function mkSeries(o = {}) {
   const groups = (o.groups || [{}]).map(mkGroup); groups.forEach((g, i) => settle(g, i === 0));
-  const first = groups[0], recons = (o.recons || [{}]).map((r, i) => mkRecon(r.slot || i + 1, { thk: first.thk, interval: isHelical(first) ? first.interval : first.thk, ...r }));
-  return { desc: o.desc || 'Series', ref: o.ref || 'SN', orient: 'Head First', pos: 'Supine', groups, recons, prep: { ...DEFAULT_PREP, ...o.prep }, flags: { autoScan: false, imageCheck: true, priority: false, seriesTransfer: false, autoStore: true, autoTransfer: false, doseTransfer: false, srTransfer: false, copySetup: true, localizer: true, injector: false, ...o.flags }, iv: o.iv || null, oral: o.oral || null };
+  const first = groups[0], recons = (o.recons || [{}]).map((r, i) => mkRecon(r.slot || i + 1, { thk: first.thk, interval: isHelical(first) ? first.interval : first.thk, ...r })); followR1(recons);
+  return { desc: o.desc || 'Series', ref: o.ref || 'SN', orient: 'Head First', pos: 'Supine', groups, recons, prep: { ...DEFAULT_PREP, ...o.prep }, flags: { autoScan: false, priority: false, seriesTransfer: false, autoStore: true, autoTransfer: false, doseTransfer: false, localizer: true, injector: false, ...o.flags }, iv: o.iv || null, oral: o.oral || null };
 }
 export const mkScout = (o = {}) => ({ start: 0, end: 400, kv: 120, ma: 20, plane: 0, voice: { msg: 1, lights: true, countdown: true }, ww: 650, wl: 50, ...o });
 
@@ -169,42 +189,46 @@ const man = (manual) => ({ auto: false, manual }), auto = (min, max, ni, smart =
 const brain = { kernel: 'Stnd', ww: 80, wl: 40, dfov: 25 }, bone = { kernel: 'Bone Plus', ww: 2500, wl: 480 }, lung = { kernel: 'Lung', ww: 1500, wl: -600 }, soft = { kernel: 'Stnd', ww: 400, wl: 40 };
 const CTA = { ...soft, ww: 700, wl: 150, thk: 0.625, interval: 0.625, asir: 50, mode: 'Plus', iq: true };
 export const LIBRARY = [
-  P('1.1', 'Routine Head', 'skull', 'OM', [-140, 80], [{ desc: 'Routine Head', groups: [A(20, -115, 5, { ma: man(280) })], recons: [brain, { ...bone, dfov: 25, slot: 2 }] }]),
-  P('1.2', 'Head Helical', 'skull', 'OM', [-140, 80], [{ desc: 'Head Helical', groups: [H(20, -115, 2.5, { cov: 20, pitch: 33 / 64, rot: 0.8, sfov: 'Head', ma: man(220) })], recons: [brain, { ...bone, dfov: 25, slot: 2 }] }]),
-  P('1.3', 'Trauma Head', 'skull', 'OM', [-140, 80], [{ desc: 'Trauma Head', groups: [H(40, -115, 2.5, { cov: 20, pitch: 63 / 64, rot: 0.6, sfov: 'Head', ma: man(300) })], recons: [brain, { ...bone, dfov: 25, slot: 2 }] }], { emergency: true }),
+  P('1.1', 'Routine Head', 'skull', 'OM', [-140, 80], [{ desc: 'Routine Head', groups: [A(20, -115, 5, { ma: man(280) })], recons: [brain, { ...bone, slot: 2 }] }]),
+  P('1.2', 'Head Helical', 'skull', 'OM', [-140, 80], [{ desc: 'Head Helical', groups: [H(20, -115, 2.5, { cov: 20, pitch: 33 / 64, rot: 0.8, sfov: 'Head', ma: man(220) })], recons: [brain, { ...bone, slot: 2 }] }]),
+  P('1.3', 'Trauma Head', 'skull', 'OM', [-140, 80], [{ desc: 'Trauma Head', groups: [H(40, -115, 2.5, { cov: 20, pitch: 63 / 64, rot: 0.6, sfov: 'Head', ma: man(300) })], recons: [brain, { ...bone, slot: 2 }] }], { emergency: true }),
   P('1.4', 'Head Perfusion', 'skull', 'OM', [-140, 80], [{ desc: 'Head Perfusion', groups: [{ type: 'Cine', start: -60, end: -20, thk: 5, cov: 40, rot: 1, cineDur: 8, kv: 80, sfov: 'Head', ma: man(150), prep: 5 }], recons: [brain], iv: 'Iodinated 350' }]),
-  P('2.1', 'Orbits', 'skull', 'OM', [-140, 80], [{ desc: 'Orbits', groups: [H(25, -35, 1.25, { cov: 20, pitch: 33 / 64, rot: 0.8, sfov: 'Head', ma: man(180) })], recons: [{ ...soft, dfov: 18 }, { ...bone, dfov: 18, slot: 2 }] }]),
+  P('2.1', 'Orbits', 'skull', 'OM', [-140, 80], [{ desc: 'Orbits', groups: [H(25, -35, 1.25, { cov: 20, pitch: 33 / 64, rot: 0.8, sfov: 'Head', ma: man(180) })], recons: [{ ...soft, dfov: 18 }, { ...bone, slot: 2 }] }]),
   P('3.1', 'Soft Tissue Neck', 'headneck', 'SN', [-260, 60], [{ desc: 'Soft Tissue Neck', groups: [H(-200, 20, 2.5, { sfov: 'Large Body', ma: auto(100, 400, 11.5) })], recons: [{ ...soft, dfov: 22 }] }]),
-  P('3.4', 'Neck & Head CTA', 'headneck', 'SN', [-300, 60], [{ desc: 'Neck & Head CTA Phase 1 SS50', groups: [H(20, -280, 0.625, { sfov: 'Small Body', ma: auto(120, 620, 13.8) }), H(-130, -280, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 14), prep: 5 }), H(-280, -130, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 15.8), prep: 5 }), H(-130, -280, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 15.8), prep: 5 })], recons: [{ ...CTA, dfov: 25 }, { ...soft, dfov: 25, thk: 2.5, interval: 2.5, slot: 2 }], prep: { on: true, loc: 40, threshold: 100 }, iv: 'Iodinated 350', flags: { autoScan: true } }]),
-  P('3.5', 'Trauma C-Spine', 'headneck', 'SN', [-260, 60], [{ desc: 'Trauma C-Spine', groups: [H(-200, 30, 1.25, { cov: 20, rot: 0.6, sfov: 'Large Body', ma: auto(100, 500, 14) })], recons: [{ ...bone, dfov: 18 }, { ...soft, dfov: 18, slot: 2 }] }], { emergency: true }),
-  P('4.1', 'Wrist and Hand', 'hand', 'AJ', [-190, 60], [{ desc: 'Wrist and Hand', groups: [H(-175, 40, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Head', ma: man(80) })], recons: [{ ...bone, dfov: 14 }, { ...soft, dfov: 14, slot: 2 }] }]),
+  P('3.4', 'Neck & Head CTA', 'headneck', 'SN', [-300, 60], [{ desc: 'Neck & Head CTA Phase 1 SS50', groups: [H(20, -280, 0.625, { sfov: 'Small Body', ma: auto(120, 620, 13.8) }), H(-130, -280, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 14), prep: 5 }), H(-280, -130, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 15.8), prep: 5 }), H(-130, -280, 0.625, { sfov: 'Small Body', ma: auto(100, 300, 15.8), prep: 5 })], recons: [{ ...CTA, dfov: 25 }, { ...soft, thk: 2.5, interval: 2.5, slot: 2 }], prep: { on: true, loc: 40, threshold: 100 }, iv: 'Iodinated 350', flags: { autoScan: true } }]),
+  P('3.5', 'Trauma C-Spine', 'headneck', 'SN', [-260, 60], [{ desc: 'Trauma C-Spine', groups: [H(-200, 30, 1.25, { cov: 20, rot: 0.6, sfov: 'Large Body', ma: auto(100, 500, 14) })], recons: [{ ...bone, dfov: 18 }, { ...soft, slot: 2 }] }], { emergency: true }),
+  P('4.1', 'Wrist and Hand', 'hand', 'AJ', [-190, 60], [{ desc: 'Wrist and Hand', groups: [H(-175, 40, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Head', ma: man(80) })], recons: [{ ...bone, dfov: 14 }, { ...soft, slot: 2 }] }]),
   P('4.2', 'Elbow', 'upperextremity', 'AJ', [-150, 150], [{ desc: 'Elbow', groups: [H(-60, 60, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Body', ma: man(120) })], recons: [{ ...bone, dfov: 16 }] }]),
-  P('5.1', 'Routine Chest', 'chest', 'SN', [-60, 280], [{ desc: 'Routine Chest', groups: [H(-30, 260, 5, { pitch: 88 / 64, rot: 0.5, ma: auto(80, 400, 14) })], recons: [{ ...soft, dfov: 38 }, { ...lung, dfov: 38, thk: 2.5, interval: 2.5, slot: 2 }] }]),
+  P('5.1', 'Routine Chest', 'chest', 'SN', [-60, 280], [{ desc: 'Routine Chest', groups: [H(-30, 260, 5, { pitch: 88 / 64, rot: 0.5, ma: auto(80, 400, 14) })], recons: [{ ...soft, dfov: 38 }, { ...lung, thk: 2.5, interval: 2.5, slot: 2 }] }]),
   P('5.2', 'Chest, High Resolution', 'chest', 'SN', [-60, 280], [{ desc: 'High Resolution Chest', groups: [H(-30, 260, 1.25, { rot: 0.5, hiRes: true, ma: auto(80, 400, 20) })], recons: [{ ...lung, kernel: 'HD Lung', dfov: 38 }] }]),
-  P('5.3', 'Pulmonary Embolism CTA', 'chest', 'SN', [-60, 280], [{ desc: 'PE CTA', groups: [H(220, -10, 1.25, { rot: 0.5, ma: auto(120, 600, 14) })], recons: [{ ...CTA, thk: 1.25, interval: 1.25, dfov: 36 }, { ...lung, dfov: 36, slot: 2 }], prep: { on: true, loc: 70, delay: 5, isd: 1.5, threshold: 120 }, iv: 'Iodinated 350', flags: { autoScan: true, injector: true } }]),
+  P('5.3', 'Pulmonary Embolism CTA', 'chest', 'SN', [-60, 280], [{ desc: 'PE CTA', groups: [H(220, -10, 1.25, { rot: 0.5, ma: auto(120, 600, 14) })], recons: [{ ...CTA, thk: 1.25, interval: 1.25, dfov: 36 }, { ...lung, slot: 2 }], prep: { on: true, loc: 70, delay: 5, isd: 1.5, threshold: 120 }, iv: 'Iodinated 350', flags: { autoScan: true, injector: true } }]),
   P('5.12', 'Cardiac CTA', 'chest', 'SN', [-60, 280], [{ desc: 'Cardiac CTA', groups: [{ type: 'Cardiac', cardiac: 'segment', start: 90, end: 230, thk: 0.625, interval: 0.625, rot: 0.35, cov: 40, sfov: 'Medium Body', ma: man(550) }], recons: [{ ...CTA, dfov: 25 }], prep: { on: true, loc: 80, delay: 10, isd: 2, threshold: 110 }, iv: 'Iodinated 350', flags: { autoScan: true, injector: true } }]),
   P('6.1', 'Routine Abdomen', 'chestabdopelvis', 'XY', [-50, 300], [{ desc: 'Routine Abdomen', groups: [H(-30, 210, 5, { pitch: 88 / 64, ma: auto(100, 500, 12.5) })], recons: [{ ...soft, dfov: 40 }] }]),
   P('6.2', 'Abdomen, 3 Phase', 'chestabdopelvis', 'XY', [-50, 400], [{ desc: 'Abdomen 3 Phase', groups: [H(-30, 210, 2.5, { ma: auto(100, 500, 12.5) }), H(-30, 210, 2.5, { ma: auto(100, 500, 12.5), prep: 20 }), H(-30, 210, 2.5, { ma: auto(100, 500, 12.5), prep: 60 })], recons: [{ ...soft, dfov: 40 }], prep: { on: true, loc: 30, delay: 12, threshold: 120 }, iv: 'Iodinated 350', flags: { autoScan: true, injector: true } }]),
-  P('6.3', 'Trauma Chest/Abd/Pelvis', 'chestabdopelvis', 'SN', [-80, 600], [{ desc: 'Trauma Chest/Abd/Pelvis', groups: [H(-40, 560, 2.5, { pitch: 88 / 64, rot: 0.5, ma: auto(120, 600, 13), prep: 60 })], recons: [{ ...soft, dfov: 42 }, { ...lung, dfov: 42, slot: 2 }, { ...bone, dfov: 42, slot: 3 }], iv: 'Iodinated 350', flags: { injector: true } }], { emergency: true }),
-  P('7.1', 'Routine Pelvis', 'chestabdopelvis', 'IC', [-40, 240], [{ desc: 'Routine Pelvis', groups: [H(-10, 210, 5, { pitch: 88 / 64, ma: auto(100, 500, 13) })], recons: [{ ...soft, dfov: 40 }, { ...bone, dfov: 40, slot: 2 }] }]),
-  P('8.1', 'Lumbar Spine', 'chestabdopelvis', 'IC', [-180, 120], [{ desc: 'Lumbar Spine', groups: [H(-150, 90, 1.25, { cov: 20, rot: 0.8, ma: auto(120, 600, 15) })], recons: [{ ...bone, dfov: 18, ap: -40 }, { ...soft, dfov: 18, ap: -40, slot: 2 }] }]),
-  P('9.1', 'Knee', 'lowerextremity', 'KN', [-150, 150], [{ desc: 'Knee', groups: [H(-60, 60, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Body', ma: man(120) })], recons: [{ ...bone, dfov: 18 }, { ...soft, dfov: 18, slot: 2 }] }]),
+  P('6.3', 'Trauma Chest/Abd/Pelvis', 'chestabdopelvis', 'SN', [-80, 600], [{ desc: 'Trauma Chest/Abd/Pelvis', groups: [H(-40, 560, 2.5, { pitch: 88 / 64, rot: 0.5, ma: auto(120, 600, 13), prep: 60 })], recons: [{ ...soft, dfov: 42 }, { ...lung, slot: 2 }, { ...bone, slot: 3 }], iv: 'Iodinated 350', flags: { injector: true } }], { emergency: true }),
+  P('7.1', 'Routine Pelvis', 'chestabdopelvis', 'IC', [-40, 240], [{ desc: 'Routine Pelvis', groups: [H(-10, 210, 5, { pitch: 88 / 64, ma: auto(100, 500, 13) })], recons: [{ ...soft, dfov: 40 }, { ...bone, slot: 2 }] }]),
+  P('8.1', 'Lumbar Spine', 'chestabdopelvis', 'IC', [-180, 120], [{ desc: 'Lumbar Spine', groups: [H(-150, 90, 1.25, { cov: 20, rot: 0.8, ma: auto(120, 600, 15) })], recons: [{ ...bone, dfov: 18, ap: -40 }, { ...soft, slot: 2 }] }]),
+  P('9.1', 'Knee', 'lowerextremity', 'KN', [-150, 150], [{ desc: 'Knee', groups: [H(-60, 60, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Body', ma: man(120) })], recons: [{ ...bone, dfov: 18 }, { ...soft, slot: 2 }] }]),
   P('9.2', 'Ankle and Foot', 'foot', 'AJ', [-120, 100], [{ desc: 'Ankle and Foot', groups: [H(-60, 90, 0.625, { cov: 20, pitch: 33 / 64, sfov: 'Small Body', ma: man(100) })], recons: [{ ...bone, dfov: 22 }] }]),
-  P('8.2', 'Trauma Whole Spine', 'wholebody', 'SN', [-80, 540], [{ desc: 'Trauma Whole Spine', groups: [H(-70, 500, 2.5, { pitch: 63 / 64, rot: 0.5, ma: auto(120, 600, 13) })], recons: [{ ...bone, dfov: 22, ap: -40 }, { ...soft, dfov: 48, slot: 2 }] }], { emergency: true }),
-  P('5.1', 'Child Chest', 'pediatric', 'SN', [-60, 200], [{ desc: 'Child Chest', groups: [H(-25, 155, 2.5, { rot: 0.4, pitch: 88 / 64, kv: 80, sfov: 'Ped Body', ma: auto(90, 250, 10) })], recons: [{ ...soft, dfov: 28 }, { ...lung, dfov: 28, slot: 2 }] }], { pop: 'Pediatric' }),
+  P('8.2', 'Trauma Whole Spine', 'wholebody', 'SN', [-80, 540], [{ desc: 'Trauma Whole Spine', groups: [H(-70, 500, 2.5, { pitch: 63 / 64, rot: 0.5, ma: auto(120, 600, 13) })], recons: [{ ...bone, dfov: 22, ap: -40 }, { ...soft, slot: 2 }] }], { emergency: true }),
+  P('5.1', 'Child Chest', 'pediatric', 'SN', [-60, 200], [{ desc: 'Child Chest', groups: [H(-25, 155, 2.5, { rot: 0.4, pitch: 88 / 64, kv: 80, sfov: 'Ped Body', ma: auto(90, 250, 10) })], recons: [{ ...soft, dfov: 28 }, { ...lung, slot: 2 }] }], { pop: 'Pediatric' }),
   P('6.1', 'Child Abdomen/Pelvis', 'pediatric', 'XY', [-50, 370], [{ desc: 'Child Abdomen/Pelvis', groups: [H(-30, 335, 2.5, { rot: 0.4, pitch: 88 / 64, kv: 100, sfov: 'Ped Body', ma: auto(90, 250, 10) })], recons: [{ ...soft, dfov: 28 }] }], { pop: 'Pediatric' }),
   P('1.1', 'Child Head', 'pediatric', 'OM', [-120, 90], [{ desc: 'Child Head', groups: [A(20, -95, 5, { rot: 0.5, sfov: 'Ped Head', kv: 100, ma: man(200) })], recons: [brain] }], { pop: 'Pediatric' }),
 ];
+/* The protocol list: fifteen numbered places to a page, a protocol in the place its number says. A list
+   that can be added to (`spare`) always has an empty place left. */
+export const PER_PAGE = 15;
+export const placeOf = (p) => +p.id.split('.')[1];
+export function protocolPage(list, region, page = 0, spare = false) {
+  const n = REGIONS.indexOf(region) + 1, top = Math.max(0, ...list.map(placeOf)), pages = Math.max(1, Math.ceil((top + (spare ? 1 : 0)) / PER_PAGE)), at = clamp(page, 0, pages - 1);
+  return { page: at, pages, rows: Array.from({ length: PER_PAGE }, (_, i) => { const id = `${n}.${at * PER_PAGE + i + 1}`; return { id, p: list.find((q) => q.id === id) || null }; }) };
+}
+export function freePlace(list, region) { const n = REGIONS.indexOf(region) + 1; let i = 1; while (list.some((p) => p.id === `${n}.${i}`)) i++; return `${n}.${i}`; }
 export const libKey = (p) => (p.pop === 'Pediatric' ? 'P' : '') + p.id + (p.user ? 'u' : '');
 
-/* ---------------------------------------------------------------- the day's list (every person invented) */
+/* ---------------------------------------------------------------- the day's list: one patient, invented */
 export const SCHEDULE = [
-  ['7001', 'WREN, ALDER (GENERATED NAME)', 'A-20411', 'CT Head without contrast', 'RP-311', '08:30', '1961-04-09', 'O', 71, 170, '1.1'],
   ['7002', 'QUILL, MARLOW (GENERATED NAME)', 'A-20412', 'CT Chest without contrast', 'RP-312', '09:00', '1974-11-23', 'O', 82, 176, '5.1'],
-  ['7003', 'HAVEN, SORREL (GENERATED NAME)', 'A-20413', 'CT Pulmonary angiogram', 'RP-313', '09:30', '1983-02-17', 'O', 77, 172, '5.3'],
-  ['7004', 'LARK, EMBER (GENERATED NAME)', 'A-20414', 'CT Abdomen, three phase', 'RP-314', '10:15', '1958-08-30', 'O', 90, 181, '6.2'],
-  ['7005', 'FINCH, ROWAN (GENERATED NAME)', 'A-20415', 'CT Neck and head angiogram', 'RP-315', '11:00', '1969-06-05', 'O', 68, 165, '3.4'],
-  ['7006', 'BROOK, TANSY (GENERATED NAME)', 'A-20416', 'CT Chest, child', 'RP-316', '11:30', '2015-09-12', 'O', 36, 143, 'P5.1'],
 ].map(([id, name, acc, proc, rp, time, birth, sex, kg, cm, protocol]) => ({ id, name, accession: acc, procedure: proc, rp, time, birth, sex, kg, cm, protocol, status: 'N', his: true, referring: '', radiologist: '', history: '' }));
 export const NEW_PATIENT = { id: '5', name: 'SIM, PATIENT', accession: '', description: '', birth: '', sex: 'O', kg: '', cm: '', referring: '', radiologist: '', operator: '', history: '' };
 export const FIRST_EXAM = 44634;
@@ -233,6 +257,11 @@ export function acquisition(v) {
     couch.push(helical ? positions.at(-1) : v.start + dir * ((p % 2 ? sched.length - 1 - k : k) * v.cov + (v.cov - v.thk) / 2));
   }
   return { positions, times, couch, perPass: n, total: passesOf(v) * one + (passesOf(v) - 1) * turn };
+}
+// the group as its scan data is kept: images as close and as thin as the finest recon asks for
+export function finest(v, recons) {
+  if (isCine(v) || passesOf(v) > 1) return v;
+  const thk = Math.min(v.thk, ...recons.map((r) => r.thk)); return isHelical(v) ? { ...v, interval: Math.min(v.interval, ...recons.map((r) => r.interval)) } : { ...v, thk, interval: v.cov };
 }
 /* ---------------------------------------------------------------- the image: kernel and iterative blend
    A kernel sharpens (or softens) against the local mean; the iterative blend takes out noise where a

@@ -975,12 +975,12 @@
             <div class="valchip" id="ctScanStartV">0.0 mm</div></div>
           <div class="row" style="margin-top:8px"><div class="rl">Scan end</div>
             <div class="valchip" id="ctScanEndV">I300.0 mm</div></div>
-          <div class="ctpos">
+          <div class="ctpos" id="ctPosRow">
             <div class="ctposcol">
               <div class="ctposctl"><button id="ctIsocentre" class="ctisobtn" title="Set isocentre (zero table)"></button></div>
               <div class="ctposlab">Zero Table</div>
             </div>
-            <div class="ctposcol">
+            <div class="ctposcol ctonly4">
               <div class="ctposctl"><div class="dpad" id="ctDpad">
                 <button class="dp up" data-dir="up" title="Table in">▲</button>
                 <button class="dp left" data-dir="left" title="Move left">◀</button>
@@ -989,12 +989,20 @@
               </div></div>
               <div class="ctposlab">Move</div>
             </div>
+            <div class="ctposcol ctonly2">
+              <div class="ctposctl"><button class="ctinout" id="ctTableIn" data-dir="up" title="Table in"></button></div>
+              <div class="ctposlab">Table in</div>
+            </div>
             <div class="ctposcol">
               <div class="ctposctl"><div class="thpad" id="ctTablePad">
                 <button id="ctTableUp" class="thbtn" data-th="up" title="Table up (raise)"></button>
                 <button id="ctTableDown" class="thbtn" data-th="down" title="Table down (lower)"></button>
               </div></div>
               <div class="ctposlab">Height</div>
+            </div>
+            <div class="ctposcol ctonly2">
+              <div class="ctposctl"><button class="ctinout" id="ctTableOut" data-dir="down" title="Table out"></button></div>
+              <div class="ctposlab">Table out</div>
             </div>
           </div>
         </div>

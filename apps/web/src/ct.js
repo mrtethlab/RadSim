@@ -79,6 +79,15 @@ const ctProtocol = (id) => CT_PROTOCOLS.find((p) => p.id === (id || ctx.S.ct.pro
 // scout coordinates (0..scanLen), so this is purely a readout re-labelling.
 const scanStartMM = () => ctx.S.ct.scanStart || 0;
 
+// one of the two curved keys that drive the couch: the same outline turned over, the picture the right way round
+function inOut(out) {
+  const id = out ? 'ctkO' : 'ctkI', x = out ? 17 : 20, key = 'M46 4 C56 2 61 8 58.5 16 C52.5 34 52.5 46 59 64 C63 76 58 84 48 82.5 C32 78 14 62 5 48 C2 43 3 38 7 33 C18 20 32 8 46 4 Z';
+  return '<svg viewBox="0 0 66 87" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7fa9d2"/><stop offset=".35" stop-color="#46749f"/><stop offset="1" stop-color="#2a5580"/></linearGradient></defs>' +
+    '<g' + (out ? ' transform="translate(66 0) scale(-1 1)"' : '') + '><path d="' + key + '" fill="url(#' + id + ')" stroke="#0a0d18" stroke-width="2.6"/>' +
+    '<path d="M11 36 C22 23 34 13 47 9 M14 39 C25 26 36 17 50 14" fill="none" stroke="#d7e6f5" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/></g>' +
+    '<g transform="translate(' + x + ' 0)" fill="#fff"><path d="M0 20 H8 V31 L5.5 35.5 H0 Z M0 51.5 H5.5 L8 56 V67 H0 Z"/><path d="M-3 40.5 C-2 38.6 2 38.6 3.2 40.4 C9 39 15 39.4 21 40.6 L27.5 38.6 V47.5 H-3 Z"/>' +
+    (out ? '<path d="M12 25.6 H18.5 V21 L27 28 L18.5 35 V30.4 H12 Z"/>' : '<path d="M27 25.6 H20.5 V21 L12 28 L20.5 35 V30.4 H27 Z"/>') + '</g></svg>';
+}
 // Button glyphs, drawn exactly to spec.
 const SYM = {
   // START: an equilateral diamond with a centre vertical line touching top & bottom vertices
@@ -94,20 +103,17 @@ const SYM = {
          'M12 2.5 L12 21.5 M2.5 12 L21.5 12 ' +
          'M12 2.5 L9.2 5.3 M12 2.5 L14.8 5.3 M12 21.5 L9.2 18.7 M12 21.5 L14.8 18.7 ' +
          'M2.5 12 L5.3 9.2 M2.5 12 L5.3 14.8 M21.5 12 L18.7 9.2 M21.5 12 L18.7 14.8"/></svg>',
-  // ISOCENTRE: the gantry as a donut cross-section (top + bottom sections) with a
-  // side-view patient head facing up between them and the alignment lightbulb on
-  // the top section (dark glyph on the ivory console button).
-  iso: '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-       // top + bottom donut sections (concave edges form the bore opening)
-       '<path d="M3 2.5 H21 V5.6 Q12 7.7 3 5.6 Z" fill="currentColor"/>' +
-       '<path d="M3 21.5 H21 V18.4 Q12 16.3 3 18.4 Z" fill="currentColor"/>' +
-       // alignment lightbulb on the top section, shining down
-       '<rect x="11.35" y="6" width="1.3" height="1.3" fill="currentColor"/>' +
-       '<circle cx="12" cy="8.4" r="1.4" fill="currentColor"/>' +
-       // patient head, side view facing up: skull + nose pointing up
-       '<circle cx="12" cy="13.7" r="2.7" fill="currentColor"/>' +
-       '<path d="M11.2 11.1 L12 9.7 L12.8 11.1 Z" fill="currentColor"/>' +
-       '</svg>',
+  // ISOCENTRE, as on the gantry's own lit key: the bore cut through the middle, the alignment lamp in
+  // its top half, and the patient's head, face up, with the light line across it.
+  iso: '<svg viewBox="0 0 88 88" aria-hidden="true"><g fill="currentColor">' +
+       '<path d="M29 11 H55 V28 L47.5 36 H36.5 L29 28 Z"/>' +
+       '<path d="M43.5 38.6 C45 37.9 46 37.6 47 36.9 L48 36.4 L49 38.2 L51.6 40.6 L59.5 37.8 L60.4 50 L53.3 48.8 C50 52.2 44.5 52.2 42 49.1 C39.4 45.6 40 40.6 43.5 38.6 Z"/>' +
+       '<path d="M36.5 53.5 H47.5 L55 61.5 V78 H29 V61.5 Z"/></g>' +
+       '<g fill="none" stroke="#04123c" stroke-width="1.5" stroke-linecap="round"><circle cx="42" cy="23" r="4.8" fill="#04123c"/>' +
+       '<path d="M42 28 V36 M42.6 38 V51 M35.4 23 H32.6 M48.6 23 H51.4 M37.4 18.4 L35.6 16.6 M46.6 18.4 L48.4 16.6 M37.4 27.6 L35.6 29.4 M46.6 27.6 L48.4 29.4"/>' +
+       '<path d="M40 14.4 H44" stroke-width="2.6" stroke-linecap="butt"/></g><circle cx="46.6" cy="42" r=".9" fill="#04123c"/></svg>',
+  // TABLE IN / OUT: the pair of curved keys either side of the height keys, the couch going through the bore
+  tableIn: inOut(false), tableOut: inOut(true),
   // TABLE UP / DOWN: an up/down arrow over a reclining patient on the couch.
   tableUp: '<svg viewBox="0 0 24 24" aria-hidden="true">' +
            '<path class="stroke" d="M7 8 L12 3.5 L17 8"/><path class="stroke" d="M12 3.7 L12 10"/>' +
@@ -445,6 +451,8 @@ function injectSymbols() {
   set('ctAbort', SYM.abort);
   set('ctTable', SYM.table);
   set('ctIsocentre', SYM.iso);
+  set('ctTableIn', SYM.tableIn);
+  set('ctTableOut', SYM.tableOut);
   set('ctTableUp', SYM.tableUp);
   set('ctTableDown', SYM.tableDown);
   const msi = ctx.$('ctMoveScanIcon'); if (msi) msi.innerHTML = SYM.moveScan;
@@ -774,9 +782,9 @@ function wireCTSettings() {
         : 'Table moving…');
     });
   });
-  // direction pad — nudge the patient/couch (10 mm/press); hold to auto-repeat
+  // direction pad (Cannon), or the in and out keys (General Electrons) — nudge the couch (10 mm/press); hold to auto-repeat
   const STEP = 1;                       // world unit per press (= 10 mm)
-  wireHoldRepeat($('ctDpad'), 'button[data-dir]', (b) => {
+  wireHoldRepeat($('ctPosRow'), 'button[data-dir]', (b) => {
     // lateral limit = the tighter of bore clearance and the vendor spec (General Electrons: no lateral
     // movement at all; Cannon/Toshibuzz Lateral Slide: ±85 mm)
     const p = S.ct.patient, dmm = STEP * MM_PER_UNIT, xLim = Math.min(maxPatientX(), tableSpec().latMM / MM_PER_UNIT);
@@ -2594,6 +2602,7 @@ export function ctApplyVendor() {
   // Console layout. Cannon: TABLE (couch reposition) on the top button row, Move-to-Scan on the
   // row below. General Electrons: no couch reposition, so Move-to-Scan (pill-shaped) takes the TABLE slot on the
   // top row and the second row is dropped.
+  ctx.$('ctPosRow')?.classList.toggle('electrons', elec);       // its couch only goes in and out, up and down
   const con = ctx.$('ctConsole');
   if (con) {
     con.classList.toggle('electrons', elec);
@@ -3870,7 +3879,7 @@ function scanSetup(g) {
   const cx = doff.ml / MM_PER_UNIT;
   const cy = ISO_Y - doff.ap / MM_PER_UNIT;
   if (vol) {
-    const a = Con.acquisition(g.v), dws = g.autoMA?.auto ? groupDw(g) : null, ph = phantomFor(g.sfovMM), lo = Math.min(...a.positions), hi = Math.max(...a.positions);
+    const a = Con.acquisition(Con.finest(g.v, g.recons)), dws = g.autoMA?.auto ? groupDw(g) : null, ph = phantomFor(g.sfovMM), lo = Math.min(...a.positions), hi = Math.max(...a.positions);
     const dwAt = (p) => { const x = clampV((p - lo) / Math.max(hi - lo, 1e-6) * dws.length - 0.5, 0, dws.length - 1), i = Math.floor(x), j = Math.min(dws.length - 1, i + 1); return dws[i] + (dws[j] - dws[i]) * (x - i); };
     const mas = dws && dws.length ? a.positions.map((p) => Con.autoMA(g.autoMA, dwAt(p), ph)) : null, mean = mas ? mas.reduce((q, m) => q + m, 0) / mas.length : 1;
     return { effE, phantom, voxel, mu, muW, fovMM, cx, cy, sfovMM: g.sfovMM, positions: a.positions, count: a.positions.length, times: a.times, couch: a.couch, total: a.total, perPass: a.perPass, tilt: (g.v.tilt || 0) * Math.PI / 180, maF: mas && mas.map((m) => m / mean) };
@@ -4025,7 +4034,7 @@ function tstamp() { try { return new Date().toLocaleTimeString([], { hour: '2-di
 // where a console recon sits in the reconstructed volume, and how it is filtered (nothing, without the console)
 function reconTarget(g, r, fovMM) {
   if (!g.v) return { dfov: fovMM, offRL: 0, offAP: 0 };
-  const a = g.recons[0]; return { dfov: Math.min(fovMM, r.dfov * 10), offRL: r.rl - a.rl, offAP: r.ap - a.ap, kernel: r.kernel, asir: r.asir, mode: r.mode, slot: r.slot, rl: r.rl, ap: r.ap, matrix: r.matrix, iq: r.iq, apps: r.apps, film: r.film };
+  const a = g.recons[0]; return { dfov: Math.min(fovMM, r.dfov * 10), offRL: r.rl - a.rl, offAP: r.ap - a.ap, kernel: r.kernel, asir: r.asir, mode: r.mode, slot: r.slot, rl: r.rl, ap: r.ap, matrix: r.matrix, iq: r.iq, apps: r.apps, film: r.film, ...(g.v.type === 'Cardiac' ? { phase: r.phase ?? 75 } : {}), ...(r.slot > 1 ? Con.reconRange(g.v, r.slot) : {}) };
 }
 // what a stored recon asks of the reformatter; the Plus modes read a slightly thicker helical slice
 const reconPrm = (recon) => ({ thk: Math.max(recon.minThk || 0.625, recon.thk || 5) * (recon.mode === 'Plus' ? 1.2 : 1), interval: recon.interval, algo: recon.algo || 'standard', mar: !!recon.mar, kernel: recon.kernel, asir: recon.asir, fov: recon.dfov, offRL: recon.offRL || 0, offAP: recon.offAP || 0 });
@@ -5122,6 +5131,7 @@ let console_ = null;                                   // the console, once buil
 const consoleKey = (k) => { if (console_) console_.key(k); };
 // a console group's acquisition fields, box and mA, from its prescription (g.v, g.autoMA, the recons)
 function readPrescription(g) {
+  Con.followR1(g.recons.map((q) => Object.getPrototypeOf(q)));
   const v = g.v, c = ctx.S.ct, len = Math.max(1, c.scanLen), sf = scoutFov(), r = g.recons[0], det = Con.detector(v);
   g.kv = v.kv; g.rotSpeed = v.rot; g.sliceThk = v.thk; g.interval = Con.isHelical(v) ? v.interval : v.thk; g.pitch = Con.isHelical(v) ? Con.pitchOf(v) : 1;
   g.detRows = det.rows; g.beamColl = v.cov; g.tilt = v.tilt; g.delay = v.prep || 0; g.scanType = 'helical'; g.delayMode = 'time';
@@ -5133,7 +5143,7 @@ function readPrescription(g) {
 }
 function setConsoleMA(g) {
   const m = g.autoMA; if (!m) return;
-  g.ma = Math.max(1, Math.round(Con.meanMA(m, m.auto ? groupDw(g) : null, phantomFor(g.sfovMM)) * (g.v.odm ? 0.9 : 1)));
+  g.ma = Math.max(1, Math.round(Con.meanMA(m, m.auto ? groupDw(g) : null, phantomFor(g.sfovMM))));
 }
 // a drag on the localizer writes back into the prescription, on whole images
 function consoleFromBox(g, edge) {
@@ -5143,11 +5153,13 @@ function consoleFromBox(g, edge) {
   const L = keepHi ? +(anchorHi - n * step).toFixed(3) : lo, H = keepHi ? anchorHi : hi;
   if (Con.isCine(v)) { v.start = lo; v.end = lo + v.cov - v.thk; } else { v.start = up ? H : L; v.end = up ? L : H; }
   const r = Object.getPrototypeOf(g.recons[0]); r.rl = +(((b.apL + b.apR) / 2 - 0.5) * sf).toFixed(1); r.ap = +((0.5 - (b.latL + b.latR) / 2) * sf).toFixed(1); r.dfov = +Math.min((b.apR - b.apL) * sf / 10, g.sfovMM / 10).toFixed(1);
+  Con.followR1(g.recons.map((q) => Object.getPrototypeOf(q)));
   emit('drag', { g, edge });
 }
 const offGroup = () => { const g = defaultGroups()[1]; g.on = false; return g; };
 const bridge = {
   get S() { return ctx.S; }, get ct() { return ctx.S.ct; }, get contrast() { return ctx.S.contrast; }, $: (id) => ctx.$(id), ctx: () => ctx, Sound,
+  sym: SYM, get electrons() { return isElectrons(); },
   attach(hook, voice) { conHook = hook; conVoice = voice; },
   setSubject: async (s) => { if (ctx.S.subject === s) return; const sel = ctx.$('subjectSel'); if (sel) sel.value = s; await ctx.setSubject(s); },
   // the series on the console becomes the scanner's groups: groups = [{ v, ma }], recons shared by all

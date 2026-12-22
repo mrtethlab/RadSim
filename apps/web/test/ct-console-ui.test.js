@@ -15,7 +15,7 @@ const named = (s) => [...s.matchAll(/data-(?:a|dbl)="([a-zA-Z]+)[:"$]/g), ...s.m
 
 test('every button on the console has something to do', () => {
   const names = new Set([...named(screens), ...named(shell)]);
-  assert.ok(names.size > 60, `${names.size} names found`);
+  assert.ok(names.size > 50, `${names.size} names found`);
   for (const n of names) assert.ok(has(n), `no action "${n}"`);
 });
 

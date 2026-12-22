@@ -21,14 +21,14 @@ const hhmm = (t) => new Date(t).toTimeString().slice(0, 5);
 export function initConsole(b) {
   const st = {
     screen: 'new', over: [], dialogs: [], exam: null, exams: [], nextExam: C.FIRST_EXAM, tab: 'timing', slot: 1, sel: 0, ssel: 0,
-    draft: null, schedule: C.copy(C.SCHEDULE), schedSel: [], prefs: { auto: true, params: true, uid: false, sort: 'Time', keep: 3 },
-    lib: { tab: 'ref', pop: 'Adult', region: 'Chest', sel: null, zone: null, clip: null, slot: null }, user: load('user', []), recent: [], edit: null,
+    draft: null, schedule: C.copy(C.SCHEDULE), schedSel: [], prefs: { auto: true, sort: 'Time', keep: 3 },
+    lib: { tab: 'ref', pop: 'Adult', region: 'Chest', sel: null, zone: null, slot: null }, clip: null, defaults: load('defaults', {}), user: load('user', []), recent: [], edit: null,
     queue: [], paused: false, qsel: null, qpanel: null, retro: null, rsel: { exam: null, series: null }, autoView: true,
     sys: { warm: at(7, 42), cal: at(7, 50), boot: at(7, 30), qa: false, run: null, calRuns: 0 }, messages: [], notifyLog: load('doselog', []), alert: load('alert', 1000), notify: load('notify', {}),
     voice: { lang: 'en', custom: [], delay: {}, rec: null }, ecg: { hr: 70, based: 'Live', tab: 'Live', rec: null, variation: 5, phases: '75', trace: true }, gantryInfo: true,
     doseCols: { ctdi: true, dlp: true, eff: true, ph: true }, armed: null, scanning: false, xray: false, hint: '', prog: { scan: null, recon: null, t0: null, t: 0 }, sp: null, open: false, busy: '',
   };
-  const root = document.createElement('div'); root.className = 'cc'; root.id = 'ctConsole';
+  const root = document.createElement('div'); root.className = 'cc'; root.id = 'ccRoot';
   root.innerHTML = '<div class="cc-fit"><div class="cc-scr"></div></div><div class="cc-desk"></div>'; document.body.append(root);
   const fit = root.querySelector('.cc-fit'), scr = root.querySelector('.cc-scr'), desk = root.querySelector('.cc-desk');
   const A = { st, b, C, root, scr, fit, save, hhmm };
@@ -75,10 +75,12 @@ export function initConsole(b) {
     else { const here = b.near(armedTarget()); k.move = !here; k.start = here; }
     return k;
   }
+  // the scan room's own keys, flashing when it is their turn
+  const ck = (c, k, t, svg, lit) => `<button class="ctbtn ${c} ${lit ? 'flash' : ''}" data-a="key:${k}" title="${t}">${svg}</button>`;
   function drawDesk() {
     const k = keys(), c = b.ct, t = c.tablePos || 0, C2 = b.contrast, clock = b.ctx().contrastClock?.();
     desk.innerHTML = `<div class="rw"><button class="db ${A.mon.shown && !A.mon.popped ? 'on' : ''}" data-a="mon">${A.mon.shown && !A.mon.popped ? 'Console' : 'Image monitor'}</button><button class="db ${A.mon.popped ? 'on' : ''}" data-a="monpop">${A.mon.popped ? 'Dock' : 'Pop out'}</button></div>
-<div class="ky"><button class="k mv2 ${k.move ? 'lit' : ''}" data-a="key:move">Move to Scan <small>M</small></button><button class="k go ${k.start ? 'lit' : ''}" data-a="key:start">Start Scan <small>Space</small></button><button class="k sp ${k.stop ? 'lit' : ''}" data-a="key:stop">Stop Scan <small>Esc</small></button></div>
+<div class="ky"><div class="ctbtns">${ck('abort', 'stop', 'Stop scan (Esc)', b.sym.abort)}${ck('start', 'start', 'Start scan (Space)', b.sym.start, k.start)}${ck('table mv2' + (b.electrons ? ' pill' : ''), 'move', 'Move to scan (M)', b.sym.moveScan, k.move)}</div><div class="ctbtns-lab"><span>Abort</span><span>Start</span><span>Move to Scan</span></div></div>
 <div class="rd"><span>Table</span><b>${c.isocentred ? C.fmtLoc(t, 1) : '—'}</b><span>Tilt</span><b>${(c.gantryTilt || 0).toFixed(1)}°</b><span>Landmark</span><b class="${c.isocentred ? '' : 'wr2'}">${c.isocentred ? A.screens.refCode() : 'not set'}</b>${C2.on ? `<span>Injector</span><b>${clock == null ? 'ready' : clock.toFixed(1) + ' s'}</b>` : ''}</div>
 <canvas id="ccLive" width="256" height="256"></canvas>
 <div class="msg ${st.xray ? 'wr2' : ''}">${st.busy || (st.xray ? 'X-RAY ON' : '') || st.hint || (examOpen() && !c.isocentred ? 'Set the landmark in the scan room' : st.armed ? (k.move ? 'Press Move to Scan' : k.start ? 'Press Start Scan' : '') : '') || ({ baseline: 'Baseline', rois: 'Place an ROI on the vessel, then Monitor Phase', ready: 'Press Start Scan', monitor: 'Monitoring', full: 'Press Scan Phase' }[st.sp?.stage]) || (examOpen() && A.cur()?.stage !== 'done' ? 'Prescribing' : 'Ready')}</div>
@@ -104,11 +106,11 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   }
 
   /* ---------------------------------------------------------------- the exam */
-  const findProtocol = (k) => [...C.LIBRARY, ...st.user].find((p) => C.libKey(p) === k);
+  const findProtocol = (k) => [...C.LIBRARY, ...st.user].find((p) => C.libKey(p) === k), findAny = (k) => findProtocol(k) || st.recent.find((p) => C.libKey(p) === k);
   const FITS = { chest: ['chest', 'chestabdopelvis', 'wholebody'], chestabdopelvis: ['chestabdopelvis', 'wholebody'], skull: ['skull', 'headneck', 'wholebody'], headneck: ['headneck', 'wholebody'], hand: ['hand', 'upperextremity'], upperextremity: ['upperextremity'], lowerextremity: ['lowerextremity'] };
   // a protocol written out as series: the scouts, then each prescription
   const seriesOf = (p) => [{ kind: 'scout', number: 1, desc: 'Scout', scouts: p.scouts ? C.copy(p.scouts) : [C.mkScout({ start: p.scout[0], end: p.scout[1], plane: 0 }), C.mkScout({ start: p.scout[0], end: p.scout[1], plane: 90 })], ref: p.ref, flags: { autoScan: false, seriesTransfer: false }, stage: 'rx', scanned: false },
-    ...p.series.map((s, i) => ({ kind: 'rx', number: i + 2, ...(s.recons?.[0]?.film ? C.copy(s) : C.mkSeries({ ref: p.ref, ...s })), stage: 'rx', scanned: false }))].map((s) => { delete s.saved; return s; });
+    ...p.series.map((s, i) => ({ kind: 'rx', number: i + 2, ...(s.recons?.[0]?.film ? C.copy(s) : C.mkSeries({ ref: p.ref, ...s })), stage: 'rx', scanned: false }))];
   async function startExam(p, patient, from = null) {
     st.busy = 'Loading patient…'; dirty(); mute = true;
     try { if (!(FITS[p.subject] || [p.subject]).includes(b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
@@ -121,7 +123,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   // put a series on the console and on the scanner
   function show(i) {
     const e = st.edit || st.exam; e.cur = Math.max(0, Math.min(e.series.length - 1, i)); st.sel = 0; const s = cur();
-    if (s.kind === 'rx') { s.saved ||= JSON.stringify([s.groups, s.recons, s.prep]); st.slot = s.recons[0].slot; push2(); }
+    if (s.kind === 'rx') { st.slot = s.recons[0].slot; push2(); }
     if (!st.edit) st.armed = null; dirty();
   }
   const push2 = () => { const s = cur(); if (!s || s.kind !== 'rx') return; if (st.scanning) return; mute = true; const order = [...s.recons].sort((x, y) => x.slot - y.slot); b.load(s.groups, order, Math.min(st.sel, s.groups.length - 1)); mute = false; };
@@ -145,14 +147,10 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   }
   const noteFor = (ph) => { const p = (st.edit || st.exam)?.protocol, own = p && (st.notify[C.libKey(p)] || p.notify); return { ctdi: own?.ctdi || (ph === 'head' ? 80 : 50), dlp: own?.dlp || null }; };
 
-  /* ---------------------------------------------------------------- Accept, Confirm */
-  function accept() {
-    const s = cur(); s.groups.forEach((v) => { v.setS = v.setE = true; });
-    const out = s.groups.findIndex((v) => C.isStepped(v) && C.imagesOf(v) > 1024 || C.imagesPerPass(v) > 1024);
-    if (out >= 0) { ask('Accept', `Group ${out + 1} has more than 1024 images. Increase the interval or shorten the range.`, ['Close']); return; }
-    s.saved = JSON.stringify([s.groups, s.recons, s.prep]); s.stage = 'accepted'; dirty();
-  }
+  /* ---------------------------------------------------------------- Confirm */
   async function confirm() {
+    if (cur().kind === 'rx') { const g = cur().groups, out = g.findIndex((v) => C.isStepped(v) && C.imagesOf(v) > 1024 || C.imagesPerPass(v) > 1024); g.forEach((v) => { v.setS = v.setE = true; });
+      if (out >= 0) { ask('Confirm', `Group ${out + 1} has more than 1024 images. Increase the interval or shorten the range.`, ['Close']); return; } }
     const s = cur(), cap = A.dlg.maxMA(), over = (s.groups || []).filter((v) => !v.gsi && (v.ma.auto ? v.ma.max : v.ma.manual) > cap);
     if (over.length && s.kind === 'rx') { if (await ask('Tube Warm-Up', `The tube has not been warmed up. Until it is, the mA is limited to ${cap}.`) === 'Cancel') return; over.forEach((v) => { v.ma.max = Math.min(cap, v.ma.max); v.ma.min = Math.min(cap, v.ma.min); v.ma.manual = Math.min(cap, v.ma.manual); }); b.sync(); }
     if (s.kind === 'scout') { s.stage = 'confirmed'; st.armed = { kind: 'scout', s }; dirty(); return; }
@@ -233,7 +231,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     if (type === 'xray') { st.xray = d; dirty(); } else if (type === 'hint') { st.hint = st.scanning || st.exam ? String(d).replace(/^G(\d)/, 'Group $1') : ''; if (!st.scanning) st.hint = ''; }
     else if (type === 'scan') { st.prog.scan = 0; st.prog.s = d.s; st.prog.from = Date.now(); dirty(); }
     else if (type === 'recon') { st.prog.scan = null; st.prog.recon = d.f; }
-    else if (type === 'stored') { const s = st.armed?.s; if (s) { Object.assign(d.entry, { exam: st.exam.number, series: s.number, group: d.i + 1, desc: s.desc, v: C.copy(d.g.v), ref: s.ref }); (s.scans ||= []).push(d.entry.id); d.entry.label = `${st.exam.number}/${s.number} · ${s.desc}` + (s.groups.length > 1 ? ' · G' + (d.i + 1) : ''); enqueue(d.entry, s, st.exam); b.renderStorage(); A.mon.show('img', s.flags.imageCheck); } }
+    else if (type === 'stored') { const s = st.armed?.s; if (s) { Object.assign(d.entry, { exam: st.exam.number, series: s.number, group: d.i + 1, desc: s.desc, v: C.copy(d.g.v), ref: s.ref }); (s.scans ||= []).push(d.entry.id); d.entry.label = `${st.exam.number}/${s.number} · ${s.desc}` + (s.groups.length > 1 ? ' · G' + (d.i + 1) : ''); enqueue(d.entry, s, st.exam); b.renderStorage(); A.mon.show('img', true); } }
     else if (type === 'drag') { const s = cur(); if (s?.kind === 'rx') { d.g.v.setS = d.g.v.setE = true; if (s.stage !== 'rx') { s.stage = 'rx'; st.armed = null; } dirty(); } }
     else if (type === 'table') { if (st.open && !st.scanning) dirty(); if (b.ct.isocentred && examOpen()) document.getElementById('ctConsoleOpen')?.classList.add('flash'); }
     else if (type === 'reset' && !mute && st.exam) {   // the patient on the couch was changed in the room: the localizers go with them
@@ -244,7 +242,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
 
   /* ---------------------------------------------------------------- opening, closing, sizing */
   function size() {
-    if (!st.open) return; const narrow = innerWidth <= 900, W = narrow ? innerWidth - 16 : innerWidth - 16 - 12 - 226 - 16, H = innerHeight - 32, k = narrow ? Math.max(0.6, W / 1280) : Math.min(W / 1280, H / 1024);
+    if (!st.open) return; const narrow = innerWidth <= 900, W = narrow ? innerWidth - 16 : innerWidth - 16 - 12 - 262 - 16, H = innerHeight - 32, k = narrow ? Math.max(0.6, W / 1280) : Math.min(W / 1280, H / 1024);
     scr.style.transform = `scale(${k})`; fit.style.width = 1280 * k + 'px'; fit.style.height = 1024 * k + 'px'; A.k = k; A.mon.layout();
   }
   function open() { st.open = true; root.classList.add('show'); document.body.classList.add('cc-open'); document.getElementById('ctConsoleOpen')?.classList.remove('flash'); size(); draw(); }
@@ -266,7 +264,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') dirty(); };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, accept, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, seriesOf, open, reload: push2,
+  Object.assign(A, { close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
     actions: { close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
   A.dlg = makeDialogs(A); A.mon = makeMonitor(A); A.screens = makeScreens(A);
   return { key, open, state: st, app: A, start() {}, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };

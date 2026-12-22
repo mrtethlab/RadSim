@@ -643,14 +643,14 @@ const CC = () => window.radsimCT?.console();
 const ccx = () => CC()?.state.exam;
 const ccScouts = () => ccx()?.series[0], ccScan = () => ccx()?.series.find((s) => s.kind === 'rx');
 const ccOpen = async (at) => { if (!CC()) return; CC().open(); if (at != null && ccx()) { CC().state.over = []; CC().app.mon.toggle(false); if (ccx().cur !== at) CC().app.show(at); } CC().app.dirty(); };
-const ccExam = (at) => async () => { if (CC() && !ccx()) { const A = CC().app, r = CC().state.schedule.find((q) => q.id === '7002'); await A.startExam(A.findProtocol(r.protocol), { ...A.C.NEW_PATIENT, ...r }, r.id); } await ccOpen(at); };
+const ccExam = (at) => async () => { if (CC() && !ccx()) { const A = CC().app, r = CC().state.schedule.find((q) => q.id === '7002') || A.C.SCHEDULE[0]; await A.startExam(A.findProtocol(r.protocol), { ...A.C.NEW_PATIENT, ...r }, r.id); } await ccOpen(at); };
 export const CONSOLE_STEPS = [
   {
     sel: '.cc-fit',
     title: 'The scanner\'s own console',
     text: 'This is how a CT scanner is run in a department. The large screen is where you enter the '
-      + 'patient and prescribe the scan. The strip on the right is the desk: the three keys that move '
-      + 'the table and make x-rays, the table position, and a small live picture. Nothing on the '
+      + 'patient and prescribe the scan. The strip on the right is the desk: the three keys that stop, '
+      + 'start and move the table, the table position, and a small live picture. Nothing on the '
       + 'large screen can expose the patient. Only the keys can.',
     before: () => ccOpen(),
   },
@@ -667,18 +667,19 @@ export const CONSOLE_STEPS = [
   {
     sel: ['.cc .pg', '.cc [data-a="sact:select"]'],
     title: 'Choose the patient',
-    text: 'Find <b>QUILL, MARLOW</b>, booked for a CT chest without contrast. Click the row, then '
+    text: '<b>QUILL, MARLOW</b> is booked for a CT chest without contrast. Click the row, then '
       + '<b>Select Patient</b>. In a real department this is the moment to check the wristband.',
     needs: 'Open the Patient Schedule first.',
     goal: { label: 'Select QUILL, MARLOW', done: () => CC()?.state.draft?.from === '7002' || !!ccx() },
   },
   {
-    sel: ['.cc .pg', '.cc [data-a="viewEdit"]'],
+    sel: ['.cc .pg', '.cc [data-a="ptdone"]'],
     title: 'Choose the protocol',
     text: 'The patient\'s details came with them, and so did a protocol to match the request. To pick '
-      + 'another, click a part of the body on the figure: its protocols are listed beside it. '
-      + 'Children have their own list, by colour zone. <b>View/Edit</b> opens the exam.',
-    goal: { label: 'Press View/Edit', done: () => !!ccx(), leaves: true },
+      + 'another, click a part of the body on the figure: its protocols are listed beside it, '
+      + 'fifteen to a page. Children have their own list, by colour zone. <b>Edit</b> changes a protocol, and '
+      + '<b>Done</b> starts the exam with it.',
+    goal: { label: 'Press Done', done: () => !!ccx(), leaves: true },
   },
   {
     sel: '.cc .scrn table.t',
@@ -686,13 +687,14 @@ export const CONSOLE_STEPS = [
     text: 'Each row is one scout. Click any cell to change it. <b>S</b> and <b>I</b> are millimetres '
       + 'superior and inferior to the landmark, so S60 to I280 starts 6 cm above the sternal notch '
       + 'and ends 28 cm below it. Plane 0 is the frontal view and 90 the lateral. The locations are '
-      + 'red until the scout is confirmed.',
+      + 'red until the table has been zeroed. On the picture, click the feet or the space in front of the '
+      + 'face to change how the patient lies.',
     before: ccExam(0),
   },
   {
     sel: '.cc-desk [data-a="close"]',
     title: 'The landmark is set in the room',
-    text: 'The desk says the landmark is not set, and Start Scan stays dark until it is. '
+    text: 'The desk says the landmark is not set, and Start does nothing until it is. '
       + 'That is done at the gantry, with the patient. Go to the scan room.',
     before: ccExam(0),
     goal: { label: 'Press Scan room', done: () => !!CC() && !CC().state.open },
@@ -723,9 +725,9 @@ export const CONSOLE_STEPS = [
   },
   {
     sel: ['.cc-desk .ky', '.cc-desk .msg'],
-    title: 'Start Scan',
-    text: 'Start Scan is flashing. Press it: the table drives to the start by itself, the patient is '
-      + 'told to hold their breath, and both scouts are taken. <b>Stop Scan</b> ends everything at '
+    title: 'Start',
+    text: 'The green Start key is flashing. Press it: the table drives to the start by itself, the patient is '
+      + 'told to hold their breath, and both scouts are taken. The red <b>Abort</b> key ends everything at '
       + 'once. The keys also work as <b>Space</b> and <b>Esc</b>.',
     needs: 'Go back and confirm the scouts first.',
     goal: { label: 'Take the scouts', done: () => !!ccScouts()?.scanned },
@@ -763,26 +765,27 @@ export const CONSOLE_STEPS = [
     sel: ['.cc [data-tabs]', '.cc [data-slots]'],
     title: 'Timing, recons and film',
     text: 'The three tabs change the right half of the table: breathing and delays, reconstruction, '
-      + 'filming. One scan can be reconstructed up to ten ways, <b>R1</b> to <b>R10</b>, for no extra dose. '
-      + 'R2 is already set: the same chest in thinner slices with a sharp lung kernel.',
+      + 'filming. On the recon tab one scan can be reconstructed up to ten ways, <b>R1</b> to <b>R10</b>, for no extra '
+      + 'dose. R2 is already set: the same chest in thinner slices with a sharp lung kernel. Its <b>D</b> '
+      + 'means the same field and centre as R1.',
     before: ccExam(1),
     goal: { label: 'Open the recon tab', done: () => CC()?.state.tab === 'recon' },
   },
   {
-    sel: '.cc [data-a="accept"], .cc [data-a="confirm"], .cc [data-a="unconfirm"]',
-    title: 'Accept, then Confirm',
-    text: 'One button, two presses. Accept checks the prescription and saves it. Confirm arms the '
+    sel: '.cc [data-a="confirm"], .cc [data-a="unconfirm"]',
+    title: 'Confirm the scan',
+    text: 'The same key as for the scouts. It checks the prescription, gives any dose warning and arms the '
       + 'scanner.',
     needs: 'The scouts have not been taken yet.',
     before: ccExam(1),
-    goal: { label: 'Accept and confirm', done: () => ccScan()?.stage === 'confirmed' || !!ccScan()?.scanned },
+    goal: { label: 'Confirm the scan', done: () => ccScan()?.stage === 'confirmed' || !!ccScan()?.scanned },
   },
   {
     sel: ['.cc-desk .ky', '.cc-desk .msg'],
     title: 'Move to Scan, then Start',
     text: 'For the scan itself the table waits for you. Watch the patient, the lines and the gantry '
-      + 'while it moves. When it is in place Start Scan lights up.',
-    needs: 'Go back, accept and confirm the scan first.',
+      + 'while it moves. When it is in place Start flashes.',
+    needs: 'Go back and confirm the scan first.',
     goal: { label: 'Run the scan', done: () => !!ccScan()?.scanned },
   },
   {

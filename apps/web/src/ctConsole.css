@@ -15,6 +15,8 @@ body:not(.ct-viface) #ctConsoleGrp{display:none!important}
 .cc .bv:disabled,.cc .bv.ro{color:#5f6796;cursor:default}
 .cc .bv.y{background:#f4e7a8}.cc .bv.w{background:#eef0f8}.cc .bv.g{background:#dfe2f3}.cc .bv.r{background:#e0383a;color:#1a0000}.cc .bv.o2{background:#f2a25c}
 .cc .bv.set{box-shadow:inset 0 0 0 2px #3fae5f}
+.cc .bv.off{background:#f3f4fa;color:#9ba1bf}
+.cc .bv.nodef{color:#6d75a6}.cc .bv.def{font-weight:700}
 .cc .bv.mono{font-family:"Liberation Mono",Consolas,monospace}
 .cc .bv.tri{background:transparent;border-color:transparent;flex-direction:column}
 .cc .in{border:2px solid;border-color:#5a6396 #eef0fb #eef0fb #5a6396;border-radius:0;background:#eef0f8;height:30px;padding:0 8px;font-size:13px;outline:none;box-shadow:none}
@@ -57,14 +59,31 @@ body:not(.ct-viface) #ctConsoleGrp{display:none!important}
 .cc .bk{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.cc .bk .bv{height:42px;min-width:96px;padding:0 10px;font-size:13px}
 .cc .big{width:220px;height:110px;font-size:17px}.cc .late{color:#b3191b;font-weight:700}
 .cc .reg{cursor:pointer}.cc .reg *{fill:#d9dae0;stroke:#8d8f99;stroke-width:1.5}.cc .reg:hover *{fill:#c3c8e6}.cc .reg.on *{fill:#f4e7a8;stroke:#8a7a30}
+/* the protocol list: fifteen numbered places */
+.cc .plt{text-align:center;font-size:18px;color:#1b2152}
+.cc .pls{display:grid;grid-template-columns:42px 1fr;align-items:center;font-size:15px;row-gap:0;border-right:16px solid #b4bad9;outline:0}
+.cc .pls>span{text-align:right;padding-right:8px;font-size:14px}
+.cc .pls>div{height:30px;background:#fbfbf3;border:2px solid;border-color:#555d86 #cfd4ea #8d95bd #555d86;font:15px "Courier New",Courier,monospace;padding:0 6px;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+.cc .pls>div[data-a]{cursor:pointer}.cc .pls>div.on{background:#f6dc9a}.cc .pls small{margin-left:auto;font:11px Arial;color:#5f6796}
+/* the day's schedule */
+.cc .sch{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px 26px 18px;background:linear-gradient(#5f7096,#7d91ba);color:#0f1631}
+.cc .sch h2{margin:0 auto;font-size:27px;font-weight:400;padding:0 100px 8px;border-bottom:1px solid #b9c5de}
+.cc .sr{display:grid;grid-template-columns:78px 160px 150px 1fr 110px 80px 250px;align-items:center}
+.cc .sr.hh{font-size:16px;font-weight:700;padding:26px 12px 8px}
+.cc .sl{flex:1;min-height:0;overflow:hidden;background:#f4f3ea;border:2px solid;border-color:#2e3a5c #c6d0e6 #c6d0e6 #2e3a5c;padding:8px 10px}
+.cc .sl .sr{height:41px;font:700 16px "Courier New",Courier,monospace;cursor:pointer}.cc .sl .sr.on{background:#f6dc9a}
+/* the parts of the couch picture that can be pressed */
+.cc .fz{cursor:pointer}.cc .fz rect{fill:#4a548f;fill-opacity:0;stroke:#4a548f;stroke-opacity:0;stroke-width:1.5;stroke-dasharray:4 3}.cc .fz:hover rect{fill-opacity:.12;stroke-opacity:.8}
 /* the desk beside the monitor */
-.cc-desk{width:226px;flex:none;align-self:stretch;display:flex;flex-direction:column;gap:9px;background:linear-gradient(#3a3e4b,#2a2d37);border-radius:8px;padding:10px;color:#dfe3ee;font-size:12px;overflow:auto}
+.cc-desk{width:262px;flex:none;align-self:stretch;display:flex;flex-direction:column;gap:9px;background:linear-gradient(#3a3e4b,#2a2d37);border-radius:8px;padding:10px;color:#dfe3ee;font-size:12px;overflow:auto}
 .cc-desk button{font-family:inherit}.cc-desk .db{background:#4a4f5f;color:#eef1f8;border:1px solid #6b7082;border-radius:5px;padding:8px 6px;font-size:12px;cursor:pointer;line-height:1.2}
 .cc-desk .db.on{background:#f4e7a8;color:#1b2152}.cc-desk .db:disabled{opacity:.4;cursor:default}
 .cc-desk .rw{display:flex;gap:6px}.cc-desk .rw>*{flex:1}
-.cc-desk .ky{display:grid;gap:7px;background:#1c1e26;border-radius:7px;padding:9px}
-.cc-desk .k{height:50px;border-radius:7px;border:2px solid #0d0e13;background:#3b3f4c;color:#8b91a3;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 12px;cursor:default}
-.cc-desk .k small{font-weight:400;opacity:.7}.cc-desk .k.lit{cursor:pointer;color:#fff}.cc-desk .k.mv2.lit{background:#2f74c9}.cc-desk .k.go.lit{background:#2b9b46;animation:ccflash 1.2s steps(2) infinite}.cc-desk .k.sp.lit{background:#c93333}
+.cc-desk .ky{background:#1c1e26;border-radius:7px;padding:4px 10px 10px}
+.cc-desk .ctbtns,.cc-desk .ctbtns-lab{grid-template-columns:58px 1fr 84px;gap:8px}
+.cc-desk .ctbtn{padding:0}.cc-desk .ctbtn.abort{width:56px;height:56px}.cc-desk .ctbtn.start{width:74px;height:74px}
+.cc-desk .ctbtn.mv2{width:58px;height:58px}.cc-desk .ctbtn.pill{width:84px;height:44px;border-radius:999px}
+.cc-desk .ctbtns-lab{font-size:9px;letter-spacing:.8px;color:#9aa3ba;text-align:center}
 .cc-desk .rd{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;background:#1c1e26;border-radius:7px;padding:8px}.cc-desk .rd b{text-align:right;font-variant-numeric:tabular-nums}
 .cc-desk canvas{width:100%;background:#000;border-radius:4px;display:block;aspect-ratio:1;object-fit:contain}
 .cc-desk .msg{background:#1c1e26;border-radius:7px;padding:8px;min-height:44px;line-height:1.35}

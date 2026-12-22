@@ -58,3 +58,26 @@ test('every reference protocol can be scanned as written, inside its scout', () 
   }
   assert.equal(C.LIBRARY.filter((p) => p.emergency).length, 4); for (const s of C.SCHEDULE) { assert.ok(keys.has(s.protocol), s.protocol); assert.match(s.name, /GENERATED NAME/); }
 });
+test('recon 2 on says D: it has recon 1\'s field and centre until it is given its own', () => {
+  const s = C.mkSeries({ groups: [{ start: 0, end: 100, thk: 5, interval: 5 }], recons: [{ dfov: 38, ap: -10 }, { kernel: 'Lung', thk: 2.5, interval: 2.5 }, { dfov: 20 }] }), [a, b, c] = s.recons;
+  assert.deepEqual([a.dup, b.dup, c.dup], [undefined, { dfov: true, rl: true, ap: true }, { dfov: false, rl: true, ap: true }]);
+  assert.deepEqual([b.dfov, b.ap, c.dfov, c.ap], [38, -10, 20, -10]);
+  a.dfov = 30; a.rl = 5; C.followR1(s.recons); assert.deepEqual([b.dfov, b.rl, c.dfov, c.rl], [30, 5, 20, 5]);
+  for (const p of C.LIBRARY) for (const q of p.series) for (const r of C.mkSeries({ ref: p.ref, ...q }).recons.slice(1)) assert.ok(r.dup.dfov && r.dup.rl && r.dup.ap, `${p.id} R${r.slot}`);
+});
+test('a later recon: enabled from recon 1, put away and brought back, over its own part of the scan', () => {
+  const s = C.mkSeries({ groups: [{ start: -30, end: 260, thk: 5, interval: 5 }], recons: [{ dfov: 38, kernel: 'Bone' }] }), v = s.groups[0];
+  assert.equal(C.reconAt(s, 3).on, false); C.enableRecon(s, 3, true); const r = C.reconAt(s, 3).r; assert.deepEqual([C.reconAt(s, 3).on, r.kernel, r.dfov, r.dup.dfov], [true, 'Bone', 38, true]);
+  assert.deepEqual(C.reconRange(v, 3), { from: -30, to: 260 }); C.setReconRange(v, 3, { from: -10 }); C.setReconRange(v, 3, { to: 90 }); assert.equal(C.reconImages(v, r), 21);
+  v.end = 50; assert.deepEqual(C.reconRange(v, 3), { from: -10, to: 50 }); v.end = -20; assert.deepEqual(C.reconRange(v, 3), { from: -30, to: -20 });
+  r.kernel = 'Lung'; C.enableRecon(s, 3, false); assert.deepEqual([s.recons.length, C.reconAt(s, 3).r.kernel], [1, 'Lung']); C.enableRecon(s, 1, false); assert.equal(s.recons.length, 1);
+});
+test('the scan data is as fine as the finest recon, whichever that is', () => {
+  const v = C.mkGroup({ start: -30, end: 260, thk: 5, interval: 5 }), n = (g, r) => C.acquisition(C.finest(g, r)).positions.length;
+  assert.equal(n(v, [{ thk: 5, interval: 5 }]), 59); assert.equal(n(v, [{ thk: 5, interval: 5 }, { thk: 2.5, interval: 2.5 }]), 117);
+  const a = C.mkGroup({ type: 'Axial', cov: 20, thk: 5, rot: 1, start: 20, end: -115 }), f = C.finest(a, [{ thk: 5, interval: 5 }, { thk: 2.5, interval: 2.5 }]); assert.equal(C.acquisition(f).positions.length, 55); assert.equal(C.rotationsPerPass(f), C.rotationsPerPass(a));
+});
+test('the protocol list: fifteen numbered places to a page', () => {
+  const chest = C.LIBRARY.filter((p) => p.region === 'Chest' && p.pop === 'Adult'), g = C.protocolPage(chest, 'Chest'); assert.equal(g.rows.length, 15); assert.equal(g.pages, 1); assert.equal(g.rows[11].p.name, 'Cardiac CTA'); assert.equal(g.rows[4].p, null);
+  const many = Array.from({ length: 15 }, (_, i) => ({ id: `1.${i + 1}` })); assert.equal(C.protocolPage(many, 'Head', 0, true).pages, 2); assert.equal(C.protocolPage(many, 'Head', 9, true).rows[0].id, '1.16'); assert.equal(C.freePlace(many, 'Head'), '1.16'); assert.equal(C.freePlace(chest, 'Chest'), '5.4');
+});
