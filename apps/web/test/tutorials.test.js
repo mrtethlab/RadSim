@@ -121,3 +121,29 @@ test('one button for the vendor tutorials, which asks for the scanner', async ()
   assert.ok(js.includes("b.dataset.tut === 'vendor') askVendor(b)"));
   for (const v of ['electrons', 'cannon']) assert.ok(html.includes(`data-vendor="${v}"`) && new RegExp(`TUT_VENDOR = .*'${v}'`).test(js), v);
 });
+
+// Read beside a control that is being used: short sentences, few of them.
+test('every step is short and in short sentences', () => {
+  let n = 0;
+  for (const [k, v] of Object.entries(T)) {
+    for (const s of [].concat(v)) {
+      const lines = s.text.replace(/<\/?(ul|li)>/g, '\n').replace(/<[^>]+>/g, '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const words = (x) => x.split(/\s+/).length;
+      n++;
+      assert.ok(lines.reduce((a, x) => a + words(x), 0) <= 55, `${k} · ${s.title}: too long`);
+      for (const x of lines.flatMap((l) => l.split(/(?<=[.!?:])\s+/))) assert.ok(words(x) <= 20, `${k} · ${s.title}: "${x}"`);
+    }
+  }
+  assert.ok(n > 200, `${n} steps read`);
+});
+
+// The page is shut except for what a step lights, so the button its goal needs has to be lit too.
+test('a step that asks for an exposure or a scan lights the button for it', () => {
+  const need = { XRAY_STEPS: [/expose again|hold EXPOSE/i, /rotor|fire/], MAMMO_STEPS: [/exposure|Expose/, /mmExposeRow/], DXA_STEPS: [/scan it|scan again|scan the hip|SCAN/, /dxScanRow/],
+    FLUORO_STEPS: [/pedal/i, /flPedalRow/] };
+  for (const [k, [ask, sel]] of Object.entries(need)) {
+    const steps = T[k].filter((s) => s.goal && ask.test(s.goal.label));
+    assert.ok(steps.length, k);
+    for (const s of steps) assert.match([].concat(s.sel).join(' '), sel, `${k} · ${s.title}`);
+  }
+});
