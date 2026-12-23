@@ -8,6 +8,10 @@ handoff document and is not committed.)
 
 ## 2026-12-22
 
+### The General Electrons console opens on the published site
+- Open console did nothing on the site, with any model. The console opened without its style sheet, below the bottom of the page. The build folded `a ? import(x) : import(y)` into one import with the Cannon's style sheet only; the dev server does not, so it never showed there.
+- Each console has its own loader now (`ct.js`), and a test rejects an import chosen inside a conditional. Checked in the production build: both consoles, and the scouts of a whole-body patient.
+
 ### CT: a scan room, new scanner models, and a full vendor console — [#104](https://github.com/mrtethlab/RadSim/pull/104)
 - **CT has a room** (`ctRoom.js`): walls, floor, ceiling, a control window and door. The power injector on its stand is the only equipment in it besides the scanner. The injector is new, modelled from photographs of a syringeless twin-line unit.
 - **Both scanners are modelled again from photographs** (`ctModel.js`): gantry, bore, control panels, couch and cradle. The gantry tilts.

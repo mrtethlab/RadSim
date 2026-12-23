@@ -74,3 +74,10 @@ test('Smart Prep\'s two keys take the places of Repeat Series and One More until
   assert.match(row, /'next'[^\n]*\$\{phases \|\| key\('Repeat<br>Series', 'repeat', end\) \+ key\('One<br>More', 'onemore'[^\n]*'flag:priority'/);
   assert.equal(screens.match(/'monphase'/g).length, 1, 'and stand nowhere else');
 });
+
+// `a ? import(x) : import(y)` works on the dev server and breaks on the site: the build folds the two into one
+// import with the second one's style sheet, and the console opened with none (it lay below the page, unseen).
+test('no import is chosen inside a conditional', async () => {
+  const { readdirSync } = await import('node:fs'), dir = new URL('../src/', import.meta.url);
+  for (const f of readdirSync(dir, { recursive: true })) if (f.endsWith('.js')) assert.doesNotMatch(src(f.replaceAll('\\', '/')).replace(/\/\/.*$/gm, ''), /\?\s*\(?import\([^)]*\)\s*\)?\s*:/, f);
+});
