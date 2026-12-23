@@ -17,13 +17,15 @@
 //    goal   { label, done(arm), arm? }  — omit for explanation-only steps
 //    before optional async setup (open a drawer, switch a view)
 //    block  false to leave the whole page clickable for this step
-//    view   '3d' | 'image': what the room's pane shows while the step is open (x-ray)
+//    view   '3d' | 'image' | 'slices': what the room's pane shows while the step is open
 //    phone  '3d': on a phone, a live mode's step shows the room and not the monitor
 //    then   the same, once the goal is met: an exposure ends with its image in front of the learner
 //    leaves true when meeting the goal moves on and takes the step's own controls away (MRI)
 // ============================================================================
 
 const S = () => window.__radsimState;
+// (scoutsReady comes on as the first scout starts to draw; the plan opens after the last one)
+const scoutsDone = () => S().ct.scoutsReady === true && !['idle', 'scout'].includes(S().ct.phase);
 const $ = (id) => document.getElementById(id);
 /* The contrast and barium panels slide over the bay's left side (scan-group table included). A panel
    is locked until the subject has the anatomy for it, so a step that comes after "load the subject"
@@ -424,7 +426,7 @@ export const CT_STEPS = [
       + 'scouts are done, the scan plan opens below them.',
     goal: {
       label: 'Acquire the scouts',
-      done: () => S().ct.scoutsReady === true,
+      done: scoutsDone,
     },
   },
   {
@@ -1019,11 +1021,12 @@ export const CONTRAST_STEPS = [
     text: 'Zero the table and take the scouts. They are needed before you can plan when to scan.',
     goal: {
       label: 'Zero the table, then take the scouts',
-      done: () => S().ct.scoutsReady === true,
+      done: scoutsDone,
     },
   },
   {
     sel: '#ctrstTab',
+    view: '3d',
     title: 'The contrast injector',
     before: injectorOpen(false),
     text: 'This tab opens the injector. It pushes the contrast in at a steady speed.',
@@ -1036,6 +1039,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '#ctrstOn',
+    view: '3d',
     title: 'Power',
     before: injectorOpen(true),
     text: 'Turn the injector on. Nothing is injected yet.',
@@ -1046,6 +1050,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '#ctrstBar',
+    view: '3d',
     title: 'Programming the injection',
     before: injectorOpen(true),
     text: 'The bar shows the injection over time: contrast in green, then saline in blue. A faster flow gives '
@@ -1060,6 +1065,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '.grp:has(#ctrstConc)',
+    view: '3d',
     title: 'The agent',
     before: injectorOpen(true),
     text: 'This is how much iodine is in each millilitre. More iodine per second makes the vessels brighter. '
@@ -1067,6 +1073,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '.grp:has(#ctrstSite)',
+    view: '3d',
     title: 'Injection site',
     before: injectorOpen(true),
     text: 'The site changes when the contrast arrives. A <b>central line</b> is the fastest. The <b>basilic '
@@ -1082,6 +1089,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '.grp:has(#ctrstHr)',
+    view: '3d',
     title: 'The patient',
     before: injectorOpen(true),
     text: 'A weak heart pumps the contrast round more slowly. It arrives later, and it is brighter when it '
@@ -1096,6 +1104,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '#ctrstCurve',
+    view: '3d',
     title: 'Predicted enhancement',
     before: injectorOpen(true),
     text: 'This graph shows how bright each vessel gets over time. The lung arteries fill first, then the '
@@ -1103,6 +1112,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: '#ctScanGroups tr.sg-row:first-child td:last-child',
+    view: 'image',
     title: 'Timing the scan',
     before: injectorOpen(false),
     needs: 'Go back and take the scouts first.',
@@ -1117,6 +1127,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: ['#ctrstGo', '#ctrstReset'],
+    view: '3d',
     title: 'Start the injection',
     before: injectorOpen(true),
     text: '▶ starts the injection and its clock. With bolus tracking you do not need it, because the tracking '
@@ -1125,6 +1136,7 @@ export const CONTRAST_STEPS = [
   {
     // MOVE TO SCAN has to be lit beside START: the console will not start away from the scan start
     sel: ['#ctStart', '#ctMoveScan'],
+    view: 'image',
     title: 'Run the study',
     before: injectorOpen(false),
     text: 'Press <b>MOVE TO SCAN</b>, then <b>START</b>. When the tracking window opens, put the circle on '
@@ -1137,6 +1149,7 @@ export const CONTRAST_STEPS = [
   },
   {
     sel: ['#ctSliceSlider', '#ctSliceCanvas'],
+    view: 'slices',
     title: 'Was it the right phase?',
     before: injectorOpen(false),
     needs: 'Go back and run the scan first.',
@@ -1238,6 +1251,7 @@ export const BARIUM_STEPS = [
   },
   {
     sel: '#giTab',
+    view: '3d',
     title: 'The barium panel',
     before: bariumOpen(false),
     text: 'The BARIUM tab is on the left edge of the room. Click it to open the panel.',
@@ -1250,6 +1264,7 @@ export const BARIUM_STEPS = [
   },
   {
     sel: '#giOn',
+    view: '3d',
     title: 'Power',
     before: bariumOpen(true),
     text: 'Turn the study on. No barium is given yet.',
@@ -1261,6 +1276,7 @@ export const BARIUM_STEPS = [
   {
     // the whole block is lit; the goal's own control is named first, so a phone scrolls to that
     sel: ['#giGasSeg', '.grp:has(#giRouteSeg)'],
+    view: '3d',
     title: 'Route and technique',
     before: bariumOpen(true),
     text: '<ul><li><b>Swallow</b>: barium goes in from the top.</li><li><b>Enema</b>: barium goes in from the '
@@ -1274,6 +1290,7 @@ export const BARIUM_STEPS = [
   },
   {
     sel: ['.grp:has(#giStandSeg)', '#roomSel', '.row:has(#objRotYv)', '#objRotY', '#objRotX', '#objRotZ'],
+    view: '3d',
     title: 'Turn the patient to move the barium',
     before: bariumOpen(true),
     text: 'Barium runs downhill, and gas rises. You move them by turning the patient. Stand the patient up at '
@@ -1286,6 +1303,7 @@ export const BARIUM_STEPS = [
   },
   {
     sel: ['.gi-clock', '#giGo', '#giSpeedSeg'],
+    view: '3d',
     title: 'The study clock',
     before: bariumOpen(true),
     text: 'Press ▶ to give the barium and start the clock. The stomach takes half an hour to empty, so use '
@@ -1297,6 +1315,7 @@ export const BARIUM_STEPS = [
   },
   {
     sel: '.grp:has(#giBars)',
+    view: '3d',
     title: 'Where the barium is',
     before: bariumOpen(true),
     text: 'There is one bar for each part of the gut, in order. Amber is barium inside. The pale band is '

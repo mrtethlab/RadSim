@@ -147,3 +147,29 @@ test('a step that asks for an exposure or a scan lights the button for it', () =
     for (const s of steps) assert.match([].concat(s.sel).join(' '), sel, `${k} · ${s.title}`);
   }
 });
+
+// scoutsReady is on from the start of the first scout, so on its own it ticked the step one scout early.
+test('the scout steps are done after the last scout, not the first', () => {
+  const was = globalThis.window;
+  try {
+    for (const [k, title] of [['CT_STEPS', 'Take the scouts'], ['CONTRAST_STEPS', 'Scouts first']]) {
+      const { done } = T[k].find((s) => s.title === title).goal;
+      const at = (phase, scoutsReady) => { globalThis.window = { __radsimState: { ct: { phase, scoutsReady } } }; return done(); };
+      assert.equal(at('idle', false), false, `${k}: before`);
+      assert.equal(at('scout', true), false, `${k}: while they are taken`);
+      assert.equal(at('planning', true), true, `${k}: the plan is open`);
+      assert.equal(at('done', true), true, `${k}: after a scan`);
+    }
+  } finally { globalThis.window = was; }
+});
+
+// The pull-outs are hidden on the image view (styles.css .bay-flat .ctrst), and scouts or an exposure opens it.
+test('a step inside a pull-out panel brings the room back first', () => {
+  for (const [k, panel] of [['CONTRAST_STEPS', 'ctrstPanel'], ['BARIUM_STEPS', 'giPanel']]) {
+    const markup = block(panel);
+    const inside = T[k].filter((s) => [].concat(s.sel).some((q) => [...q.matchAll(/#([\w-]+)/g)].some((m) => markup.includes(`id="${m[1]}"`))));
+    assert.ok(inside.length >= 6, `${k}: ${inside.length}`);
+    for (const s of inside) assert.equal(s.view, '3d', `${k} · ${s.title}`);
+  }
+  assert.equal(T.CONTRAST_STEPS.find((s) => [].concat(s.sel).includes('#ctSliceSlider')).view, 'slices');
+});

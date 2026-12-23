@@ -6,9 +6,15 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-23
+
+### CT tutorials: the scout step waits for both scouts
+- The step ticked as the first scout started to draw, so pressing Next early met "Go back and take the scouts first". It now ticks when the scan plan opens. The contrast tutorial had the same fault.
+- The contrast tutorial's next step could not be done: the scouts open the image view, where the contrast tab is hidden. Steps inside the contrast and barium panels now bring the room back, and the scan-table and slice steps bring the image.
+
 ## 2026-12-22
 
-### Tutorials: the picture stays in sight, and the text is short
+### Tutorials: the picture stays in sight, and the text is short — [#106](https://github.com/mrtethlab/RadSim/pull/106)
 - **Nothing is blurred, and the room and the image are never dimmed.** The dim layer is one sheet cut open over the lit control and over every picture (`core/cardPlace.js`), at half the old darkness. Controls that sit apart get a ring each.
 - **The card covers neither.** Every spot round the control is priced by what it would hide. It can also be dragged by its top line.
 - **On a phone** the room or the image is pinned over the page the lit control is on.
