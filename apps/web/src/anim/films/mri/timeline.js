@@ -168,20 +168,20 @@ export function encodeSteps(api, S) {
     if (cut > 0) { const y = B[0][1] + z * (0.5 - (20 - 4) / 256); px.rect(B[0][0], y - 1, z, 2, 'yellow', cut); }
     const dial = (cx, cy, a, c) => { px.circle(cx, cy, 3.4, 'ink', 0.8, true); px.circle(cx, cy, 3.4, 'dkgrey'); arrow(px, cx, cy, cx + 3.4 * Math.cos(a), cy - 3.4 * Math.sin(a), c, 1, 1.5); };
     if (cut > 0.5) for (let i = 0; i < 5; i++) { const u = (i - 2) / 2; dial(B[1][0] + z + 5, B[1][1] + z * (i + 0.5) / 5, Math.PI / 2 - blipPhase(u, x, g) * 42, 'cyan'); dial(B[2][0] + z * (i + 0.5) / 5, B[2][1] + z + 5, Math.PI / 2 + readPhase(u, x) * 62, 'red'); }
-    for (const [i, lab, c, on] of [[0, 'SLICE  Z', 'yellow', now.z], [1, 'PHASE  Y', 'cyan', now.y], [2, 'READ  X', 'red', now.x]]) px.text(lab, B[i][0] + z / 2, y0 - 8, Math.abs(on) > 0.05 ? c : 'mid', 1, 1, 'center');
+    for (const [i, lab, c, on] of [[0, 'SLICE  Z', 'yellow', now.z], [1, 'PHASE  Y', 'cyan', now.y], [2, 'FREQUENCY  X', 'red', now.x]]) px.text(lab, B[i][0] + z / 2, y0 - 8, Math.abs(on) > 0.05 ? c : 'mid', 1, 1, 'center');
     api.keepOut([x0 - 2, y0 - 10, 3 * z + 2 * gap + 12, z + 22]);
     // the timeline: the phase gradient's other strengths behind this one's
-    const box = [wide ? W * 0.17 : 34, y0 + z + 16, wide ? W * 0.7 : W - 44, wide ? 62 : 92], rh = box[3] / 5, X = (v) => box[0] + v * box[2];
+    const box = [wide ? 80 : 44, y0 + z + 16, wide ? W - 110 : W - 54, wide ? 62 : 96], rh = box[3] / 5, X = (v) => box[0] + v * box[2];
     for (let j = 0; j < k; j++) { let last = null; for (let i = 0; i <= 40; i++) { const v = SEQ.phase[0] - 0.01 + i / 40 * 0.12, q = [X(v), box[1] + 2.5 * rh - trapAt([...SEQ.phase, G[j]], v) * 1.45 * (rh / 2 - 1.5)]; if (last) px.line(last[0], last[1], q[0], q[1], 'cyan', 0.35); last = q; } }
     sequence(px, box, [
       { label: 'RF', f: (v) => 0.55 * sinc(v, SEQ.rf90, 0.018) + 0.95 * sinc(v, SEQ.rf180, 0.018), c: 'orange' },
       { label: 'SLICE', f: (v) => SEQ.slice.reduce((s, q) => s + trapAt(q, v), 0) * 1.2, c: 'yellow' },
-      { label: 'PHASE', f: (v) => trapAt([...SEQ.phase, g], v) * 1.45, c: 'cyan' },
-      { label: 'READ', f: (v) => SEQ.read.reduce((s, q) => s + trapAt(q, v), 0) * 1.4, c: 'red' },
+      { label: 'PHASE ENCODING', f: (v) => trapAt([...SEQ.phase, g], v) * 1.45, c: 'cyan' },
+      { label: 'FREQUENCY ENCODING', f: (v) => SEQ.read.reduce((s, q) => s + trapAt(q, v), 0) * 1.4, c: 'red' },
       { label: 'ECHO', f: (v) => Math.exp(-(((v - SEQ.echo) / 0.045) ** 2)) * Math.cos((v - SEQ.echo) * 190), c: 'lime' },
-    ], { T: 1, upto: x, cursor: x });
+    ], { T: 1, upto: x, cursor: x, ghost: first ? 0 : 0.3 });
     px.text(`TR ${k + 1}`, box[0] + box[2], box[1] - 6, 'white', 1, 1, 'right');
-    api.keepOut([box[0] - 26, box[1] - 7, box[2] + 28, box[3] + 8]);
+    api.keepOut([box[0] - (wide ? 74 : 38), box[1] - 7, box[2] + (wide ? 76 : 40), box[3] + 8]);
     const mk = first ? (x < 0.17 ? [B[0], 'yellow'] : x < 0.33 ? [B[1], 'cyan'] : x < 0.5 ? [B[0], 'yellow'] : [B[2], 'red']) : [[X(SEQ.phase[0]) - 4, box[1] + 2 * rh, 0.1 * box[2] + 8, rh], 'cyan'];
     api.mark(mk[0], mk[1], t);
   }
@@ -205,13 +205,16 @@ export function encodeSteps(api, S) {
     api.keepOut([kb[0], kb[1] - 9, z, z + 19]);
     const box = wide ? [26, 34, kb[0] - 62, 54] : [16, 28, W - 32, 44], X = (i) => box[0] + i / n * box[2], Y = (v) => box[1] + box[3] / 2 - v * (box[3] / 2 - 2);
     px.text('HEAD COIL', box[0], box[1] - 14, 'lime'); px.text('ECHO', box[0] + box[2], box[1] - 14, 'lime', 1, 1, 'right');
-    px.rect(X(0), box[1] - 6, box[2] * u / n, 3, 'red', 0.8); if (wide) px.text('READ GRADIENT ON', box[0] + box[2] / 2, box[1] - 14, 'red', u > 0 && u < n ? 1 : 0.4, 1, 'center');
+    px.rect(X(0), box[1] - 6, box[2] * u / n, 3, 'red', 0.8); if (wide) px.text('FREQUENCY ENCODING ON', box[0] + box[2] / 2, box[1] - 14, 'red', u > 0 && u < n ? 1 : 0.4, 1, 'center');
     px.line(box[0], Y(0), box[0] + box[2], Y(0), 'dkgrey', 1, 2);
+    // the line before stays, faint, ahead of the one being written over it
+    if (line > FIRST) { let was = null; for (let i = Math.floor(box[2] * u / n); i <= box[2]; i++) { const q = [box[0] + i, Y(rowOf(line - 1, i / box[2] * n))]; if (was) px.line(was[0], was[1], q[0], q[1], 'lime', 0.3); was = q; } }
     let last = null; for (let i = 0; i <= box[2] * u / n; i++) { const q = [box[0] + i, Y(rowOf(line, i / box[2] * n))]; if (last) px.line(last[0], last[1], q[0], q[1], 'lime'); last = q; }
     const m = Math.min(n, Math.floor(u)), cw = box[2] / n, sy = box[1] + box[3] + 14;
     for (let i = 0; i < m; i++) px.circle(X(i), Y(rowOf(line, i)), 0.9, 'white', 0.9, true);
     // each sample a number, each number a cell of the line
     px.frame(box[0] - 1, sy - 1, box[2] + 2, 9, 'mid');
+    if (line > FIRST) for (let i = m; i < n; i++) { const v = Math.round(255 * lg[(line - 1) * n + i]); px.rect(X(i), sy, cw + 0.2, 7, `rgb(${v},${v},${v})`, 0.45); }
     for (let i = 0; i < m; i++) { const v = Math.round(255 * lg[line * n + i]); px.rect(X(i), sy, cw + 0.2, 7, `rgb(${v},${v},${v})`); }
     if (m > 0 && m < n && t < 14.5) { px.line(X(m - 1), Y(rowOf(line, m - 1)), X(m - 1), sy, 'yellow', 0.7, 1.5); px.text(String(Math.round(rowOf(line, m - 1) * 2047)), Math.min(X(m - 1), box[0] + box[2] - 12), sy + 11, 'yellow', 1, 1, 'center'); }
     api.keepOut([box[0] - 3, box[1] - 15, box[2] + 6, box[3] + 50]);

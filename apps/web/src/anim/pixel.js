@@ -82,6 +82,8 @@ export class PixelLayer {
     this.W = rows; this.k = 1;
     this.alpha = 1;
     this.ink = new Uint8Array(1); this.inkW = 1;                // which cells (INK units a side) this frame has drawn small things in
+    this.unseen = false; this.after = new Set();             // this pass is only for planning a caption; what to do once a frame is drawn (panels no one drew, hidden)
+    this.unseen = false; this.after = new Set();             // this pass is only for planning a caption; what to do once a frame is drawn (panels no one drew, hidden)
     this.said = []; this.shown = [];                         // the boxes of this frame's words, and of its pictures: a caption keeps off them
   }
   // `rows` tall, or taller where that would leave it narrower than minW (finer detail, all of the picture)

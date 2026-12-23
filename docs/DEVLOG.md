@@ -8,6 +8,15 @@ handoff document and is not committed.)
 
 ## 2026-12-23
 
+### MRI animation: why phase needs its own gradient, and faster k-space
+- **Nothing flickers.** When a caption came in, the player ran later moments of the step to find it a place, and the pictures from those moments showed for a frame or two. That pass no longer touches them, and a picture not drawn is hidden in the same frame. Hard cuts between pictures are blended, and the turning arteries have 108 views instead of 36.
+- **Labels**: the diagrams say *frequency encoding* and *phase encoding*.
+- **Why not X and Y together** (`films/mri/why.js`): two gradients at once add up to one slanted gradient, so two places still share a note.
+- **Two rows, two pushes** and **Why X needs only one**: one echo gives one sum, so each row needs a push of its own; across, one echo goes through every twist while its gradient is on.
+- **From k-space to the picture**: the inverse Fourier transform, worked along the lines and then down the columns.
+- **Turbo spin echo** (`fast.js`): the phase gradient pushes after every 180, by a different amount, and is undone before the next. Each echo writes its own line.
+- **Echo-planar**: the diagram beside k-space, the frequency gradient back and forth, a phase blip at each turn, and the path they trace. Path and timings are worked from the gradients' areas (`seq.js`).
+
 ### Fluoroscopy: the control panel in its own window, and equipment that moves smoothly
 - **The control panel floats over the room**, bottom left, like the monitors; its button puts it back in the console column. A phone keeps it in the column. `floatWin.js` is the shared window.
 - **Dragging always moves the equipment**; anywhere else turns the view. The Orbit / Move equipment buttons are gone.

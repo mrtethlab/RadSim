@@ -1,12 +1,13 @@
 /* MRI FILM, chapter 5: k-space. The brain's T2 picture (worked from its tissue codes) and its Fourier
    transform, computed in the film (signal.js): the sequence writing k-space a line each TR while the
-   picture forms from what is there; one point of k-space and the stripe pattern it stands for; the
+   picture forms from what is there; the inverse transform itself, rows then columns; one point of k-space and the stripe pattern it stands for; the
    waves added from the centre out; centre against edges; lines spaced wider (a smaller field of view,
-   and wrap); lines and averages against time and noise; the turbo spin echo's train; echo-planar's
-   zig-zag; parallel imaging (lines skipped, the picture folded, unfolded by the coils' differing
+   and wrap); lines and averages against time and noise; the turbo spin echo and echo-planar
+   (fast.js); parallel imaging (lines skipped, the picture folded, unfolded by the coils' differing
    views of it, solved pixel by pixel). */
 import { backdrop, arrow, sequence, sinc, trap } from './draw.js';
-import { toK, fromK, kLog, wave } from './signal.js';
+import { toK, fromK, kLog, wave, rowsBack } from './signal.js';
+import { fastSteps } from './fast.js';
 import { greyCanvas, layout, title } from './hires.js';
 import { gaussian } from '../../../core/mrRecon.js';
 
@@ -33,28 +34,28 @@ export function kspace(api, S) {
 
   // ---------------------------------------------------------------- filling k-space
   const fill = { n: -1, k: null, i: null, kcv: null, icv: null };
-  function filling(t, { train = 1, T = 14 } = {}) {
+  function filling(t, T = 14) {
     const W = px.W, Hh = px.H, wide = W > Hh * 1.1;
-    const lines = Math.min(N, Math.floor(Math.max(0, t - 2) / T * N)), step = train > 1 ? 4 : 8;
+    const lines = Math.min(N, Math.floor(Math.max(0, t - 2) / T * N)), step = 2;
     const shown = Math.min(N, Math.ceil(lines / step) * step);
     if (shown !== fill.n) {
       fill.n = shown;
       fill.kcv = kRows((y) => y < shown, fill.kcv);
       fill.icv = win(shown ? fromK(K, { keep: (y) => y < shown }) : new Float32Array(N * N), fill.icv);
     }
-    const sb = wide ? [W * 0.1, 10, W * 0.8, 46] : [30, 8, W - 40, 46];
+    const sb = wide ? [80, 10, W - 110, 46] : [44, 8, W - 54, 58];
     const bx = layout(px, 2, { top: sb[1] + sb[3] + 12, below: 56 });
     backdrop(px, bx);
-    // the sequence, one TR at a time (the phase blip's height steps with the line)
-    const tr = (t * 2.2) % 1, ky = (lines / N) * 2 - 1;
+    // the sequence (the phase blip's height goes with the line), a cursor running through it
+    const tr = (t * 0.7) % 1, ky = (lines / N) * 2 - 1;
     const rows = [
-      { label: 'RF', f: (x) => sinc(x, 0.08, 0.02) + (train > 1 ? [0.3, 0.45, 0.6, 0.75].reduce((s, c) => s + 0.7 * sinc(x, c, 0.015), 0) : 0.7 * sinc(x, 0.3, 0.015)), c: 'yellow' },
-      { label: 'PHASE', f: (x) => trap(x, 0.14, 0.22, -ky), c: 'blue' },
-      { label: 'READ', f: (x) => (train > 1 ? [0.375, 0.525, 0.675, 0.825].reduce((s, c) => s + trap(x, c - 0.05, c + 0.05, 0.6), 0) : trap(x, 0.46, 0.66, 0.6)), c: 'red' },
-      { label: 'ECHO', f: (x) => (train > 1 ? [0.375, 0.525, 0.675, 0.825].reduce((s, c) => s + Math.exp(-(((x - c) / 0.02) ** 2)) * Math.cos((x - c) * 300), 0) : Math.exp(-(((x - 0.56) / 0.03) ** 2)) * Math.cos((x - 0.56) * 220)), c: 'lime' },
+      { label: 'RF', f: (x) => 0.6 * sinc(x, 0.08, 0.02) + 0.95 * sinc(x, 0.3, 0.015), c: 'yellow' },
+      { label: 'PHASE ENCODING', f: (x) => trap(x, 0.14, 0.22, -ky), c: 'cyan' },
+      { label: 'FREQUENCY ENCODING', f: (x) => trap(x, 0.46, 0.66, 0.6), c: 'red' },
+      { label: 'ECHO', f: (x) => Math.exp(-(((x - 0.56) / 0.03) ** 2)) * Math.cos((x - 0.56) * 220), c: 'lime' },
     ];
-    sequence(px, sb, rows, { T: 1, upto: tr });
-    api.keepOut([sb[0] - 26, sb[1], sb[2] + 26, sb[3]]);
+    sequence(px, sb, rows, { T: 1, upto: 1, cursor: tr });
+    api.keepOut([2, sb[1], sb[0] + sb[2], sb[3]]);
     H.image('kfill', fill.kcv, bx[0]); H.image('ifill', fill.icv, bx[1]);
     title(px, bx[0], 'K-SPACE', 'yellow'); title(px, bx[1], 'IMAGE', 'white');
     px.text(`LINE ${lines} / ${N}`, bx[0][0], bx[0][1] + bx[0][3] + 3, 'grey');
@@ -63,6 +64,32 @@ export function kspace(api, S) {
     if (lines < N) { const y = bx[0][1] + (lines / N) * bx[0][3]; px.line(bx[0][0], y, bx[0][0] + bx[0][2], y, 'yellow', 0.9); }
     if (lines > N * 0.4 && lines < N * 0.6) api.mark(bx[1], 'white', t);
   }
+  // ---------------------------------------------------------------- the inverse transform: lines, then columns
+  /* Along each line first: left to right that is already a picture, up and down still k-space. Then down
+     each column. Both stages are the arithmetic's own. */
+  const rb = rowsBack(K), rbCv = greyCanvas(kLog(rb), N, N);
+  function inverse(t) {
+    const W = px.W, Hh = px.H, wide = W > Hh * 1.1, mid = wide ? 84 : 38, z = Math.floor(wide ? Math.min(Hh - 78, (W - mid - 40) / 2) : Math.min(W - 40, (Hh - 100 - mid) / 2));
+    const L = wide ? [(W - 2 * z - mid) / 2, 16, z, z] : [(W - z) / 2, 14, z, z], R = wide ? [L[0] + z + mid, 16, z, z] : [L[0], 14 + z + mid, z, z];
+    const a = span(t, 2.5, 7), b = span(t, 8, 12.5), back = span(t, 16.5, 17.5);
+    backdrop(px, [L, R]);
+    H.image('kinv', KLcv, L);
+    H.image('iinv', KLcv, R, { over: (g, w, h) => {
+      const put = (cv, x, y, ww, hh) => { if (ww > 0 && hh > 0) g.drawImage(cv, x / w * N, y / h * N, ww / w * N, hh / h * N, x, y, ww, hh); };
+      if (t < 2.5) { g.fillStyle = `rgba(4,6,10,${0.85 * (1 - span(t, 1.8, 2.5))})`; g.fillRect(0, 0, w, h); }
+      put(rbCv, 0, 0, w, h * a); put(imgCv, 0, 0, w * b, h);
+      g.fillStyle = 'rgba(255,236,39,.95)'; const e = Math.max(2, w / 160);
+      if (a > 0 && a < 1) g.fillRect(0, h * a - e / 2, w, e); if (b > 0 && b < 1) g.fillRect(w * b - e / 2, 0, e, h);
+    } });
+    title(px, L, 'K-SPACE', 'yellow'); title(px, R, b >= 1 ? 'IMAGE' : a >= 1 ? 'COLUMNS NEXT' : a > 0 ? 'LINES FIRST' : '', b >= 1 ? 'white' : 'grey');
+    const mx = wide ? L[0] + z + mid / 2 : W / 2, my = wide ? L[1] + z / 2 : L[1] + z + mid / 2, k = 1 - back, sayY = wide ? my - 24 : my - 11;
+    if (wide) { arrow(px, mx - 30, my, mx + 30, my, 'yellow', 1, 6); if (back > 0) arrow(px, mx + 30, my + 14, mx - 30, my + 14, 'cyan', back, 6); }
+    else { arrow(px, mx - 54, my - 11, mx - 54, my + 5, 'yellow', 1, 6); if (back > 0) arrow(px, mx + 54, my + 5, mx + 54, my - 11, 'cyan', back, 6); }
+    if (wide) { px.text('INVERSE', mx, sayY, 'yellow', 1, 1, 'center'); px.text('FOURIER', mx, sayY + 7, 'yellow', 1, 1, 'center'); px.text('TRANSFORM', mx, sayY + 14, 'yellow', 1, 1, 'center'); if (back > 0) { px.text('FOURIER', mx, my + 19, 'cyan', back, 1, 'center'); px.text('TRANSFORM', mx, my + 26, 'cyan', back, 1, 'center'); } }
+    else { px.text('INVERSE FOURIER', mx, sayY, 'yellow', k, 1, 'center'); px.text('TRANSFORM', mx, sayY + 7, 'yellow', k, 1, 'center'); if (back > 0) px.text('AND BACK AGAIN', mx, sayY + 3, 'cyan', back, 1, 'center'); }
+    api.keepOut([mx - mid / 2, my - 26, mid, 60]);
+    if (t < 2.5) api.mark(L, 'yellow', t); else if (b >= 1 && t < 16.5) api.mark(R, 'white', t);
+  }
   // ---------------------------------------------------------------- one point, one pattern
   const PTS = [[0, 0], [0, 3], [5, 0], [8, 6], [-14, 20], [40, -28], [90, 70]];
   const wcv = new Map();
@@ -70,8 +97,8 @@ export function kspace(api, S) {
     const bx = pair(), i = Math.min(PTS.length - 1, Math.floor(Math.max(0, t - 0.8) / 2.1)), [kx, ky] = PTS[i];
     backdrop(px, bx);
     H.image('kpt', KLcv, bx[0]);
-    if (!wcv.has(i)) wcv.set(i, greyCanvas(wave(N, kx, ky), N, N));
-    H.image('wpt', wcv.get(i), bx[1]);
+    const pat = (j) => { if (!wcv.has(j)) wcv.set(j, greyCanvas(wave(N, ...PTS[j]), N, N)); return wcv.get(j); }, k = Math.min(1, (Math.max(0, t - 0.8) - i * 2.1) / 0.45);
+    H.image('wpt', pat(Math.max(0, i - 1)), bx[1], { mix: [pat(i), i ? k : 1] });
     const [x, y, w] = bx[0], cx = x + (0.5 + kx / N) * w, cy = y + (0.5 + ky / N) * w;
     px.line(cx - 5, cy, cx + 5, cy, 'red'); px.line(cx, cy - 5, cx, cy + 5, 'red');
     api.mark([cx - 4, cy - 4, 8, 8], 'red', t);
@@ -119,7 +146,7 @@ export function kspace(api, S) {
       const kk = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) kk[y * N + x] = (y - N / 2) & 1 ? 0 : KL[y * N + x];
       return { i: greyCanvas(o, N, N / 2, { lo: 0, hi: 1 }), k: greyCanvas(kk, N, N) };
     });
-    H.image('kw', a > 0.5 ? half.k : KLcv, bx[0]);
+    H.image('kw', KLcv, bx[0], { mix: [half.k, a] });
     H.image('iw', imgCv, bx[1], { a: 1 - a, keep: true });
     if (a > 0) { const [x, y, w, h] = bx[1]; H.image('iw2', half.i, [x, y + h / 4, w, h / 2], { a, frame: null }); }
     // the field of view drawn on the full picture: half its height
@@ -145,25 +172,6 @@ export function kspace(api, S) {
       px.text(time, bx[i][0] + bx[i][2] / 2, bx[i][1] + bx[i][3] + 4, 'yellow', a, 1, 'center');
     });
     api.keepOut([0, bx[0][1] + bx[0][3], px.W, 12]);
-  }
-  // ---------------------------------------------------------------- echo-planar
-  const epi = { n: -1, kcv: null };
-  function echoPlanar(t) {
-    const bx = pair(), k = Math.min(1, Math.max(0, t - 1.5) / 7), rows = 32;
-    backdrop(px, bx);
-    const n = Math.floor(k * rows);
-    if (n !== epi.n) { epi.n = n; epi.kcv = kRows((y) => Math.floor(y / (N / rows)) < n, epi.kcv); }
-    H.image('kepi', epi.kcv, bx[0]);
-    H.image('iepi', imgCv, bx[1], { a: span(t, 8.5, 9.5) });
-    // the path: across, up a step, back across
-    const [x, y, w] = bx[0], seg = k * rows;
-    for (let i = 0; i < Math.min(rows, Math.ceil(seg)); i++) {
-      const yy = y + (i + 0.5) / rows * w, f = Math.min(1, seg - i), l2r = i % 2 === 0;
-      const xa = l2r ? x + 2 : x + w - 2, xb = l2r ? x + 2 + (w - 4) * f : x + w - 2 - (w - 4) * f;
-      px.line(xa, yy, xb, yy, 'yellow', 0.95);
-      if (f >= 1 && i < rows - 1) px.line(xb, yy, xb, yy + w / rows, 'cyan', 0.95);
-    }
-    title(px, bx[0], 'ONE SHOT', 'yellow'); title(px, bx[1], '0.1 S', 'white', span(t, 8.5, 9.5));
   }
   // ---------------------------------------------------------------- parallel imaging
   const coils = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -199,13 +207,25 @@ export function kspace(api, S) {
     }
   }
 
+  const fast = fastSteps(api, S, KLcv, imgCv);
   const steps = [
     {
       title: 'Filling k-space', dur: 17, ...PIX, scale: '10 cm', frame: (t) => filling(t),
       caption: [
         { corner: true, from: 0.5, to: 7, text: 'Each echo, recorded, fills one line of <b>k-space</b>: the raw data, one TR at a time.' },
         { corner: true, from: 7, to: 12, text: 'It is not yet a picture. The picture is what k-space adds up to, and it only appears as the middle lines go in.' },
-        { corner: true, from: 12, to: 17, text: 'When every line is in, a 2D <b>Fourier transform</b> turns k-space into the image.' },
+        { corner: true, from: 12, to: 17, text: 'When every line is in, an <b>inverse Fourier transform</b> turns k-space into the image.' },
+      ],
+    },
+    {
+      title: 'From k-space to the picture', dur: 21, ...PIX, scale: null, minW: 170, frame: inverse,
+      cues: [[2.5, () => sfx.tone(300, 700, 4, 'sine', 0.05)], [12.5, () => sfx.ping(1320)]],
+      caption: [
+        { from: 0.5, to: 2.5, text: 'K-space holds the whole slice, but as frequencies: no eye can read it.' },
+        { from: 2.5, to: 7.6, text: 'The <b>inverse Fourier transform</b> turns frequencies back into places. First along every line: left to right is sorted out, up and down is not.' },
+        { from: 7.6, to: 12.8, text: 'Then down every column, and there is the slice.' },
+        { from: 12.8, to: 16.4, text: 'Nothing was added. It is the <b>same data</b>, seen another way.' },
+        { from: 16.4, to: 21, text: 'A Fourier transform goes the other way, from the picture back to k-space.' },
       ],
     },
     {
@@ -220,7 +240,7 @@ export function kspace(api, S) {
       title: 'Adding the waves', dur: 14, ...PIX, scale: '10 cm', frame: adding,
       caption: [
         { from: 0.5, to: 6, text: 'Add the patterns up, each in its own amount, from the middle outward…' },
-        { from: 6, to: 14, text: '…and the picture sharpens, line by fine line.' },
+        { from: 6, to: 14, text: '…and the picture sharpens. This adding up is what the inverse Fourier transform does.' },
       ],
     },
     {
@@ -245,21 +265,7 @@ export function kspace(api, S) {
         { from: 9, to: 14, text: 'Averaging two: less noise, twice the time again. Every protocol is a trade between the three.' },
       ],
     },
-    {
-      title: 'Turbo spin echo', dur: 14, ...PIX, scale: '10 cm', frame: (t) => filling(t * 2.6, { train: 4, T: 14 }),
-      caption: [
-        { from: 0.5, to: 7, text: '<b>Turbo spin echo</b>: after each 90°, a train of 180° pulses, each echo a different line.' },
-        { from: 7, to: 14, text: 'A train of 16 echoes fills k-space 16 times sooner. Most T2 scans are made this way.' },
-      ],
-    },
-    {
-      title: 'Echo-planar imaging', dur: 12, ...PIX, scale: '10 cm', frame: echoPlanar,
-      cues: [[1.5, () => sfx.tone(1100, 1100, 2.5, 'square', 0.05)]],
-      caption: [
-        { from: 0.5, to: 7, text: '<b>Echo-planar imaging</b> zig-zags through all of k-space after a single pulse.' },
-        { from: 7, to: 12, text: 'A whole slice in a tenth of a second: fast enough for diffusion and for the brain at work, at the cost of some distortion.' },
-      ],
-    },
+    fast.turbo, fast.planar,
     {
       title: 'Parallel imaging', dur: 15, ...PIX, scale: '10 cm', frame: parallel,
       caption: [
