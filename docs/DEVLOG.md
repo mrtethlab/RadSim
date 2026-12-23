@@ -8,6 +8,16 @@ handoff document and is not committed.)
 
 ## 2026-12-23
 
+### CT: contrast that flows, a new injector, and a Help key on the consoles
+- **The bolus is solved in the browser** (`core/hemo.js`, in `hemo-worker.js`), so any rate, volume, delay, saline or patient works on the web; there used to be a few saved recipes. A change is solved again in about a second, with a live picture and curve beside it.
+- **Contrast moves along and inside each vessel** (`core/contrastFlow.js`): a bright core that leads and mixes to the wall, the right heart before the left, chambers apart from the muscle, the renal cortex before the medulla. Each voxel holds one byte, and each slice is drawn at its own moment. The compute service still draws one value across a vessel.
+- **The injector is a touch-screen terminal** (`injector.js`, `core/injector.js`, `pump.css`): phases for contrast, a contrast and saline mix, and saline; bottles that empty; a pressure limit that slows the flow; a stopwatch; saved protocols. It floats over the room or either console, from an Injector key.
+- **Help** (`askHelp.js`): press it, then press any button or setting to read what it does. Nothing under it is pressed, and greyed-out keys answer too. Both consoles and the injector have it, and a test fails if a control has no entry.
+- **An injection started before the blood flow is ready** begins at the moment it was asked for. Before, a scan that switched the injector on and started it at once got no contrast.
+- **The guidewire and the ultrasound colour box** keep their own vessel map. They wrote it over the injector's, which would have put the iodine in the wrong places.
+- The contrast tutorial is rewritten for the new injector, and both console tutorials have a Help step.
+- Checked against the saved recipes the old solver made, and by putting nine faults in: each was caught.
+
 ### CT animation: contrast in detail, the heart, and two energies from one tube
 - **Contrast** has its own chapter (`films/ct/contrast.js`): saline before (tests the vein) and behind (nothing left in the arm), what a faster and a larger injection do to the aorta, bolus tracking, the test bolus, and the two on one clock. The curves come from a small model of the bolus (`bolus.js`).
 - **The heart** (`cardiac.js`): the beat in per cent, a fast rate and its lost rest, prospective and retrospective gating, an artery caught moving, and slabs from beats that did not match. One curve moves the heart and its arteries (`heart.js`), and the scans are simulated from that moving picture, so the crescents are real reconstructions.

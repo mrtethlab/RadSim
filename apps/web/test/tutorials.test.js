@@ -81,7 +81,7 @@ function fakeRoom(able) {                  // a hand on the table; `able` is wha
 test('a step inside the contrast or barium panel opens it, whatever was skipped', async () => {
   const able = { ctrstPanel: ['chest', 'chestabdopelvis'], giPanel: ['chestabdopelvis'] };
   try {
-    for (const [k, panel, tab, count] of [['CONTRAST_STEPS', 'ctrstPanel', 'ctrstTab', 7], ['BARIUM_STEPS', 'giPanel', 'giTab', 5]]) {
+    for (const [k, panel, tab, count] of [['CONTRAST_STEPS', 'ctrstPanel', 'ctrstTab', 8], ['BARIUM_STEPS', 'giPanel', 'giTab', 5]]) {
       const markup = block(panel), own = (id) => id !== tab && markup.includes(`id="${id}"`);
       let inside = 0;
       for (const s of T[k].slice(1)) {

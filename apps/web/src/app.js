@@ -27,7 +27,8 @@ import { initPalpation, palpationSync, setPalpated, palpationList, clearPalpatio
 import { patientPrimary, MISSED } from './core/scatter.js';
 import { computeRescale as computeRescaleCore } from './core/displayWindow.js';
 import { ownsSpace } from './core/keys.js';
-import { decodeTimeline, buildSVolume, buildConcLUT, NS as CONTRAST_NS } from './core/contrast.js';
+import { NS as CONTRAST_NS } from './core/contrast.js';
+import { initInjector } from './injector.js';
 import { decodeGITimeline, buildGIVolume, buildBariumLUT, buildGasLUT, NS as GI_NS } from './core/gi.js';
 import { GIStudy, SEGMENTS as GI_SEGMENTS } from './core/giSolve.js';
 import lutData from './data/luts.json';
@@ -544,11 +545,9 @@ async function setSubject(sub){
    particular, whose two-material solve would otherwise read a leftover aortic bolus as
    mineral and quietly inflate the BMD. */
 function resetStudyState(){
-  S.contrast.timeline=null; S.contrast.sVol=null; S.contrast.sVolFor=null;
-  S.contrast.lut=null; S.contrast.lutT=null; S.contrast.on=false; S.contrast.static=false;
+  injector?.clear();
   S.barium.timeline=null; S.barium.giVol=null; S.barium.giVolFor=null;
   S.barium.lut=null; S.barium.lutT=null; S.barium.on=false;
-  if($('ctrstPanel')) ctrstApply();
   // The GI geometry is solved against the model too, so drop it and re-evaluate whether
   // the subject can carry barium at all.
   S.barium.gi=null; S.barium.study=null; S.barium.running=false;
@@ -1203,18 +1202,18 @@ const S = {
   // Contrast (docs/contrast-simulation.md). `timeline` is the solved haemodynamics for the
   // current injector settings; `scanTime` is when the acquisition happens relative to the
   // start of the injection, which is the single most consequential number in a CTA.
-  contrast:{ on:false, timeline:null, sVol:null, scanTime:25,
+  contrast:{ on:false, timeline:null, scanTime:25, error:null, program:'',
              params:{ volume_ml:100, rate_ml_s:4.0, conc_mgi_ml:350, delay_s:0, saline_ml:40,
                       volume2_ml:0, rate2_ml_s:2.0,
                       saline_rate_ml_s:4.0, cardiac_output_l_min:5.0, blood_volume_ml:5000,
                       vessel_scale:1.0, perfusion_scale:1.0, site:'basilic' },
-             lut:null, lutT:null, busy:false, error:null,
-             // injector transport: t0 = when START was pressed, latched = the elapsed time
-             // frozen at the moment an image was actually acquired
-             run:{ t0:null, latched:null, timer:null },
-             // true when the timeline came from the model's shipped preset rather than a
-             // live solve — the protocol is then fixed and the controls are locked
-             static:false,
+             // the injector itself: its pressure limit (bar), the cannula, and what is left in the bottles (mL)
+             pump:{ limit:17, gauge:20 }, bottles:{ cm:500, cm2:500, nacl:1000 },
+             // where the iodine lies in this patient (core/contrastFlow.js): a byte for every voxel, and
+             // the table that turns material and byte into mgI/mL at one time
+             flow:null, sVol:null, lut:null, lutT:null,
+             // t0 = when START was pressed, latched = the time an image was taken at, cut = when it was stopped
+             run:{ t0:null, latched:null, cut:null, timer:null },
              },
   // Barium studies. `studyTime` is seconds since the agent was given, and is the analogue of
   // the injector clock: for a swallow it is seconds, for a follow-through it is minutes.
@@ -2048,23 +2047,12 @@ function giSetGas(ml){
 }
 
 /* ---- contrast ------------------------------------------------------------------------
-   The solver's output lives on the vascular graph, so turning it into something the
-   ray-caster can use is two lookups: which arclength bin each voxel sits at (per model,
-   built once) and the concentration at each bin for THIS acquisition time (per image). */
-function contrastLUT(){
-  const C=S.contrast;
-  if(!C.on || !C.timeline) return null;
-  // Nothing is enhanced until the injector has actually run. Before START the patient has
-  // no contrast in them, and the images should say so.
-  if(C.run.t0==null && C.run.latched==null) return null;
-  if(C.lut && C.lutT===C.scanTime) return C.lut;      // one table per acquisition time
-  C.lut=buildConcLUT(C.timeline, C.scanTime); C.lutT=C.scanTime;
-  return C.lut;
-}
+   Where the iodine is at a time is the injector's (injector.js): a table for the ray-caster, by
+   material and by each voxel's place in it. Nothing is enhanced until an injection has been started. */
+const contrastLUT=()=>injector?.lut() ?? null;
 function applyContrast(ph){
-  const C=S.contrast, lut=contrastLUT();
-  if(lut && C.sVol) ph.setContrast(lut, C.sVol, CONTRAST_NS);
-  else ph.setContrast(null, null, CONTRAST_NS);
+  const lut=contrastLUT();
+  ph.setContrast(lut, lut && S.contrast.sVol, CONTRAST_NS);
 }
 function bariumLUT(){
   const B=S.barium;
@@ -2110,91 +2098,6 @@ async function bariumLoad(){
     B.timeline=null; return false;
   }finally{ B.busy=false; }
 }
-/* Solve for the current injector settings. The solve is ~1.2 s on the backend and the
-   result is ~0.45 MB, so it is re-run on any injector change rather than cached as presets. */
-async function contrastSolve(){
-  const C=S.contrast, vm=S.voxelModel;
-  C.error=null;
-  if(!vm || !vm.hasVessels){
-    C.error=`${S.subject} has no vessel data — run build_vessels for this model`;
-    C.timeline=null; return false;
-  }
-  // No service: fall back to the timeline shipped with the model. The solver is Python-only,
-  // but a SOLVED timeline is just data — the whole timing exercise (start the injector, judge
-  // the moment, scan) is client-side and works exactly the same. Only reprogramming the
-  // injector needs the service, so those controls get locked rather than the feature removed.
-  if(!contrastLive()){
-    if(!vm.hasPresetContrast){
-      C.error='Python compute service unreachable, and this model ships no preset timeline.';
-      C.timeline=null; return false;
-    }
-    C.busy=true;
-    try{
-      const [json, arclen]=await Promise.all([
-        vm.loadPresetContrast(C.params.site), vm.loadArclen()]);
-      C.timeline=decodeTimeline(json);
-      C.static=true;
-      if(json.preset) Object.assign(C.params, json.preset);   // show what it was solved for
-      if(!C.sVol || C.sVolFor!==S.subject){ C.sVol=buildSVolume(vm.data, arclen); C.sVolFor=S.subject; }
-      C.lut=null; C.lutT=null;
-      return true;
-    }catch(err){
-      C.error='Could not load the preset timeline: '+err.message;
-      C.timeline=null; return false;
-    }finally{ C.busy=false; }
-  }
-  C.static=false;
-  C.busy=true;
-  try{
-    const [json, arclen]=await Promise.all([
-      compute.contrastTimeline({ model:S.subject, ...C.params }),
-      vm.loadArclen(),
-    ]);
-    C.timeline=decodeTimeline(json);
-    if(!C.sVol || C.sVolFor!==S.subject){ C.sVol=buildSVolume(vm.data, arclen); C.sVolFor=S.subject; }
-    C.lut=null; C.lutT=null;
-    return true;
-  }catch(err){
-    // A dropped connection surfaces as the browser's bare "Failed to fetch", which tells the
-    // user nothing and does not name the thing to restart. It also means the health poll's
-    // view is stale — up to 5 s out of date — so mark the service down immediately rather
-    // than leaving the panel enabled and inviting a second identical failure.
-    const gone = (err instanceof TypeError) || /failed to fetch|networkerror|load failed/i.test(err.message||'');
-    if(gone){
-      S.computeInfo=null;
-      C.error='Lost the Python compute service mid-solve. Restart it, then press ON again.';
-    } else {
-      C.error=err.message;
-    }
-    C.timeline=null;
-    if($('ctrstPanel')) ctrstApply(true);      // re-grey the tab now, not at the next poll
-    return false;
-  }finally{ C.busy=false; }
-}
-// Drive contrast before the panel exists (Phase 3). Also the hook the tests use.
-window.radsimContrast={
-  state:()=>S.contrast,
-  async enable(params){
-    Object.assign(S.contrast.params, params||{});
-    S.contrast.on=true;
-    const ok=await contrastSolve();
-    if(!ok) S.contrast.on=false;
-    return ok ? S.contrast.timeline : S.contrast.error;
-  },
-  disable(){ S.contrast.on=false; S.contrast.lut=null; },
-  setScanTime(t){ S.contrast.scanTime=t; },
-  // Acquisition timing for the currently selected scan group — a helical scan images each
-  // slice at its own moment, which is the whole point of per-slice timing.
-  ctTiming(){
-    const g=(S.ct.groups||[])[S.ct.sel||0]; if(!g) return null;
-    const lo=S.ct.scanStart, hi=lo+S.ct.scanLen, n=12;
-    const pos=Array.from({length:n},(_,i)=>lo+(hi-lo)*i/(n-1));
-    return { mmPerSec:+couchSpeedMMps(g).toFixed(1), lenMM:+(hi-lo).toFixed(0),
-             pitch:g.pitch, beamCollMM:g.beamColl, rotS:g.rotSpeed,
-             t:pos.map((_,i)=>+sliceTime(g,pos,i,S.contrast.scanTime).toFixed(2)) };
-  },
-};
-
 /* Update 3D transforms to match state (tube position, hand pose, collimator light). */
 function syncScene(){
   if(!three.tube) return;
@@ -3028,11 +2931,11 @@ function startExposure(){
     showExposureError(pasteWhy, 'ACCEPT BOTH LIMITS, CONFIRM, THEN PREP AGAIN', 'EXPOSURE', 'INHIBITED');
     return;
   }
-  if(pastingArmed()){ ctrstLatch(); pastingStart(); return; }
+  if(pastingArmed()){ injector.latch(); pastingStart(); return; }
   // Freeze the contrast clock at the instant the tube fires: the image belongs to the delay
   // the operator actually achieved, not to wherever the clock has drifted by the time the
   // projection finishes computing.
-  ctrstLatch();
+  injector.latch();
   S.exposing=true; EXP.done=false; EXP.holding=true;
   // AEC terminates the exposure itself — the operator just holds through it (ms-scale);
   // manual technique requires holding the switch for the full set exposure time.
@@ -3171,8 +3074,8 @@ async function computeRadiograph(opts={}){
         binsW:spectrum.bins.map(b=>b.w),
         muMat:muOverBins(spectrum.bins).map(r=>Array.from(r)),
         // contrast: 48 KB of table, not a 40 MB field — the backend builds the per-voxel
-        // arclength itself from the same arclen.bin the browser reads
-        concLUT: phantom.concLUT ? Array.from(phantom.concLUT) : null,
+        // arclength itself from the same arclen.bin the browser reads (so its table is by that alone)
+        concLUT: phantom.concLUT ? Array.from(injector.lut(S.contrast.scanTime, true)) : null,
         iodineCol: phantom.concLUT ? BodyMaterials.IODINE_COL : null,
         I0, refDist:100,
         coneD:fd, coneW:wAxis, coneL:lAxis, coneTw:tw, coneTl:tl,
@@ -4203,9 +4106,7 @@ const compute=new ComputeClient();
 /* Ping the backend; update the status chips + enable/disable the Python buttons in
    both modes. Called at boot and whenever a toggle is pressed. */
 async function refreshComputeStatus(){
-  const was=!!S.computeInfo;
   S.computeInfo=await compute.health();
-  if(was!==!!S.computeInfo) ctrstBackendChanged();
   const on=!!S.computeInfo, dev=on?(S.computeInfo.compute||{}):null;
   const label=on ? ((dev.device==='cuda'?(dev.name||'GPU'):'CPU')) : 'offline';
   for(const id of ['backendStatusX','backendStatusCT']){
@@ -4307,14 +4208,13 @@ function setRealistic(mode){
   } else if(S.realistic==='ct'){
     $('ctDetModeSeg')?.querySelector('[data-dm="realistic"]')?.click();
     setBackend('ct','python'); lockLocal(true);
-    refreshComputeStatus().then(()=>ctrstBackendChanged());
+    refreshComputeStatus();
     const cur=$('modeCur'); if(cur) cur.textContent='REALISTIC CT';
   } else if(was){
     lockLocal(false);
     $('resSeg')?.querySelector('[data-res="quick"]')?.click();
     $('ctDetModeSeg')?.querySelector('[data-dm="quick"]')?.click();
     setBackend('xray','local'); setBackend('ct','local');
-    ctrstBackendChanged();
   }
 }
 function setBackend(mode,val){
@@ -4416,529 +4316,38 @@ function updateDetWarn(){
 }
 
 
-/* ---- power injector (docs/contrast-simulation.md Phase 3) ----------------------------
-   Modelled on a dual-syringe CT injector: one barrel of contrast medium, one of saline, a
-   programmed sequence drawn to scale in time, and a transport bar.
-
-   The scan delay is NOT a number you dial. You start the injector, the clock runs, and the
-   enhancement you get is whatever the anatomy had reached at the moment you took the
-   exposure — which is the actual skill the machine demands. Dialling "scan at 25 s" let you
-   pick the answer; this makes you commit to it. */
-const CTRST_EL = { conc:'ctrstConc', hr:'ctrstHr', sv:'ctrstSv',
-                   cal:'ctrstCal', perf:'ctrstPerf' };
-// What each access route means for the bolus. The arterial sites are estimates and the note
-// says so in the same breath — the limb is not in any model's anatomy, so its transit is a
-// mixing bed plus a delay, entering the segmented circulation at the named trunk vein.
-const CTRST_SITE_NOTE = {
-  basilic: 'The reference route: arm vein → SVC → right heart. Every timing chart '
-    + 'assumes this access.',
-  central: 'Catheter tip at the cavoatrial junction — no peripheral veins to cross, so '
-    + 'arrival is the earliest and sharpest the circulation can produce.',
-  radial: 'Arterial access: the bolus must cross the forearm capillary bed before it can '
-    + 'return. The forearm is not in this anatomy — estimated as an 80 mL bed + 5 s '
-    + 'vessel run, rejoining at the SVC. Expect a later, blunter peak.',
-  femoral: 'Arterial access: the bolus crosses the leg and returns via the IVC. The leg is '
-    + 'not in this anatomy — estimated as a 150 mL bed + 8 s run. The latest, most '
-    + 'dispersed arrival of the four.',
-};
-let ctrstTimer = null;
-
-/* Injection line pressure, Poiseuille through the 2.5 m coiled line and a 20 G cannula.
-   Real physics rather than decoration: it is why 8 mL/s of 400 mgI/mL through a small
-   cannula is a genuine constraint, and the fourth-power radius term is what makes cannula
-   choice matter more than anything else on the panel. Viscosity is for 37 degC. */
-const CONTRAST_ETA = [[240, 0.0030], [300, 0.0049], [350, 0.0080], [400, 0.0120]];  // Pa.s
-function injViscosity(conc){
-  const t = CONTRAST_ETA;
-  if(conc <= t[0][0]) return t[0][1];
-  for(let i=1;i<t.length;i++){
-    if(conc <= t[i][0]){
-      const f=(conc-t[i-1][0])/(t[i][0]-t[i-1][0]);
-      return t[i-1][1]+(t[i][1]-t[i-1][1])*f;
-    }
-  }
-  return t[t.length-1][1];
-}
-function injPressureBar(rate_ml_s, conc){
-  const eta=injViscosity(conc), Q=rate_ml_s*1e-6;             // m^3/s
-  const seg=(L,r)=> 8*eta*L*Q/(Math.PI*Math.pow(r,4));        // Pa
-  return (seg(2.5, 0.75e-3) + seg(0.032, 0.40e-3)) / 1e5;     // line + cannula, Pa -> bar
-}
-
-/* The programmed sequence: an optional start delay, the contrast bolus, the saline chaser. */
-function ctrstPhases(){
-  const P=S.contrast.params;
-  // Every phase is always present, even at zero, because the bar is the only place a phase
-  // can be programmed — a segment that vanishes when you set it to 0 cannot be set back.
-  return [
-    {kind:'delay', t:P.delay_s, ml:0, rate:0},
-    {kind:'cm',    t:P.volume_ml/Math.max(P.rate_ml_s,.1),        ml:P.volume_ml, rate:P.rate_ml_s},
-    {kind:'cm2',   t:P.volume2_ml/Math.max(P.rate2_ml_s,.1),      ml:P.volume2_ml, rate:P.rate2_ml_s},
-    {kind:'nacl',  t:P.saline_ml/Math.max(P.saline_rate_ml_s,.1), ml:P.saline_ml, rate:P.saline_rate_ml_s},
-  ];
-}
-const ctrstTotalTime = () => ctrstPhases().reduce((a,p)=>a+p.t, 0);
-const fmtClock = (sec)=>{
-  const s=Math.max(0,Math.floor(sec));
-  return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
-};
-
-/* What the injector is doing now: 'iodine' while a contrast phase runs, 'saline' during the chaser,
-   'idle' when it is on and nothing flows (before the start, in the start delay, after the chaser),
-   null when it is off. For the tab's chevrons (tabActivity). */
-function ctrstFlow(){
-  if(!S.contrast?.on) return null;
-  const t=ctrstClock(); if(t==null) return 'idle';
-  let a=0;
-  for(const p of ctrstPhases()){ if(t<a+p.t) return p.kind==='nacl' ? 'saline' : p.kind==='delay' ? 'idle' : 'iodine'; a+=p.t; }
-  return 'idle';
-}
+/* ---- the contrast injector (injector.js): its terminal, its clock and the bolus ---- */
+let injector=null;
+export const contrastVesselHU=(id,t)=>injector?.vesselHU(id,t) ?? 0;
 /* The pull-out tabs say which of their features is at work (styles.css .ctrst-tab[data-live]). */
 function tabActivity(){
   const set=(id,v)=>{ const t=$(id); if(!t) return; if(v){ if(t.dataset.live!==v) t.dataset.live=v; } else if(t.dataset.live) delete t.dataset.live; };
-  set('ctrstTab', ctrstFlow());
+  set('ctrstTab', injector.live());
   set('giTab', S.barium?.on ? 'barium' : null);
   set('palpTab', palpatedKeys().length ? 'palp' : null);
-}
-/* ---- the running clock -------------------------------------------------------------- */
-function ctrstClock(){
-  const R=S.contrast.run;
-  return R.t0==null ? null : (performance.now()-R.t0)/1000;
-}
-function ctrstStart(){
-  const R=S.contrast.run;
-  R.t0=performance.now(); R.latched=null;
-  S.contrast.scanTime=0; S.contrast.lut=null; S.contrast.lutT=null;
-  if(!R.timer) R.timer=setInterval(ctrstTick, 100);
-  ctrstRenderRun(); ctrstDrawCurve();
-}
-function ctrstReset(){
-  const R=S.contrast.run;
-  if(R.timer){ clearInterval(R.timer); R.timer=null; }
-  R.t0=null; R.latched=null;
-  S.contrast.scanTime=0; S.contrast.lut=null; S.contrast.lutT=null;
-  ctrstRenderRun(); ctrstDrawCurve();
-}
-function ctrstTick(){
-  const t=ctrstClock();
-  if(t==null) return;
-  if(S.contrast.run.latched==null){
-    S.contrast.scanTime=Math.min(t, 90);
-    S.contrast.lut=null; S.contrast.lutT=null;
-  }
-  ctrstRenderRun(); ctrstDrawCurve();
-  if(t>150){ const R=S.contrast.run; clearInterval(R.timer); R.timer=null; }   // stop ticking, keep the time
-}
-/* Freeze the acquisition time at the instant the tube fires. Everything downstream — the
-   x-ray projection, every CT slice — reads S.contrast.scanTime, so latching here is what
-   ties the image to the delay the operator actually achieved. */
-function ctrstLatch(){
-  const t=ctrstClock();
-  if(t==null) return null;
-  return ctrstSetAcq(t);
-}
-/* Put the acquisition at an explicit injector time. A multiphase CT needs this: each group
-   fires at its own moment in the bolus, and that moment is a SIMULATED time — the couch move,
-   the programmed delay, the breath-hold and the previous groups' scan time — not the wall
-   clock, which also counts however long the browser spent reconstructing. */
-function ctrstSetAcq(t){
-  if(t==null || S.contrast.run.t0==null) return null;
-  S.contrast.run.latched=Math.min(t, 90);
-  S.contrast.scanTime=S.contrast.run.latched;
-  S.contrast.lut=null; S.contrast.lutT=null;
-  ctrstRenderRun();
-  return S.contrast.run.latched;
-}
-
-function ctrstReadUI(){
-  const v=(k)=> +$(CTRST_EL[k]).value;
-  const P=S.contrast.params;
-  P.conc_mgi_ml=v('conc');
-  // Cardiac output is what the haemodynamics depend on; heart rate is what a student
-  // changes. CO = HR x stroke volume, so expose both and derive the one the solver wants.
-  P.cardiac_output_l_min=v('hr')*v('sv')/1000;
-  P.vessel_scale=v('cal'); P.perfusion_scale=v('perf');
-  $('ctrstConcV').textContent=P.conc_mgi_ml+' mgI/mL';
-  $('ctrstHrV').textContent=v('hr')+' bpm';
-  $('ctrstSvV').textContent=v('sv')+' mL';
-  $('ctrstCalV').textContent=P.vessel_scale.toFixed(2)+'×';
-  $('ctrstPerfV').textContent=P.perfusion_scale.toFixed(2)+'×';
-  $('ctrstTotal').textContent=(P.volume_ml+P.volume2_ml+P.saline_ml)+' ml total';
-  $('ctrstDur').textContent=fmtClock(ctrstTotalTime());
-  // both contrast phases carry iodine; peak pressure is whichever phase runs fastest
-  $('ctrstInjNote').textContent=((P.volume_ml+P.volume2_ml)*P.conc_mgi_ml/1000).toFixed(1)
-    +' g iodine · peak line pressure '
-    +injPressureBar(Math.max(P.rate_ml_s, P.volume2_ml>0?P.rate2_ml_s:0),P.conc_mgi_ml).toFixed(1)+' bar';
-  $('ctrstCoNote').textContent='cardiac output '+P.cardiac_output_l_min.toFixed(1)+' L/min'
-    +' · calibre scales transit time, perfusion scales organ uptake';
-  ctrstRenderBar();
-}
-
-/* Phase bar, drawn to scale in time. */
-function ctrstRenderBar(){
-  const el=$('ctrstBar'); if(!el) return;
-  const ph=ctrstPhases(), tot=Math.max(ctrstTotalTime(),.1);
-  el.innerHTML=ph.map(p=>{
-    const lab=p.kind==='delay' ? 'Delay' : p.ml+' ml';
-    const sub=p.kind==='delay' ? fmtClock(p.t) : p.rate.toFixed(1)+' mL/s · '+p.t.toFixed(1)+'s';
-    // grow in proportion to duration, but never below a tappable width
-    return `<button class="inj-seg ${p.kind}" data-phase="${p.kind}" `
-         + `style="flex:${Math.max(p.t,0.01)} 1 0"><div>${lab}</div><small>${sub}</small></button>`;
-  }).join('');
-  const editable = S.contrast.on && !ctrstBlocker() && !S.contrast.static;
-  el.querySelectorAll('.inj-seg').forEach(b=>{
-    b.disabled=!editable;
-    b.addEventListener('click',()=>kpadOpen(b.dataset.phase));
-  });
-}
-
-/* Live readouts while the injector runs. */
-function ctrstRenderRun(){
-  if(!$('ctrstElapsed')) return;
-  const P=S.contrast.params, t=ctrstClock(), R=S.contrast.run;
-  const tot=ctrstTotalTime();
-  $('ctrstElapsed').textContent = t==null ? '00:00' : fmtClock(t);
-  $('ctrstProg').style.width = t==null ? '0%' : Math.min(100, t/Math.max(tot,.1)*100)+'%';
-  // delivered volume: walk the programmed phases up to the elapsed time
-  let cm=0, na=0, left=t==null?0:t;
-  for(const p of ctrstPhases()){
-    const d=Math.min(Math.max(left,0), p.t);
-    if(p.kind==='cm') cm+=d*p.rate;
-    if(p.kind==='nacl') na+=d*p.rate;
-    left-=p.t;
-  }
-  const inj = t!=null && t<tot; Sound.ct.injector(inj && S.mode==='ct');
-  $('ctrstPress').textContent = (inj ? injPressureBar(P.rate_ml_s,P.conc_mgi_ml) : 0).toFixed(1)+' bar';
-  $('ctrstDeliv').innerHTML = Math.round(cm)+' ml CM &nbsp;·&nbsp; '+Math.round(na)+' ml NaCl delivered';
-  const go=$('ctrstGo');
-  go.classList.toggle('running', t!=null);
-  go.textContent = t==null ? '▶' : (inj ? '● INJECTING' : '● RUNNING');
-  $('ctrstReset').disabled = t==null;
-}
-
-function ctrstStatus(msg, cls){
-  const el=$('ctrstStatus'); if(!el) return;
-  el.textContent=msg; el.className='ctrst-status'+(cls?' '+cls:'');
-}
-
-/* Re-solve, debounced. */
-function ctrstQueueSolve(){
-  if(!S.contrast.on) return;
-  clearTimeout(ctrstTimer);
-  ctrstStatus('Solving haemodynamics…','busy');
-  ctrstTimer = setTimeout(async ()=>{
-    const ok = await contrastSolve();
-    if(!ok){
-      S.contrast.on=false; ctrstApply(true);
-      ctrstStatus(S.contrast.error || 'Solve failed.','err');
-    } else {
-      ctrstApply(true);          // the timeline now exists, so START can arm
-      ctrstStatus(S.contrast.static
-        ? 'Preset timeline loaded. Press START, then take the exposure when the timing is right.'
-        : 'Ready. Press START, then take the exposure when the timing is right.');
-    }
-    S.contrast.lut=null; S.contrast.lutT=null;
-    ctrstDrawCurve(); refreshReadouts();
-  }, 350);
-}
-
-
-/* Enhancement of one vessel at a given time on the injector clock, as an ROI would read it.
-   The CT console's bolus-tracking series calls this; it is a pure read of the timeline, so it
-   needs no solve and works on the shipped preset too. */
-export function contrastVesselHU(vesselId, t){
-  const tl=S.contrast.timeline; if(!tl) return 0;
-  const f=tl.vessels.get(vesselId); if(!f) return 0;
-  const i=Math.max(0, Math.min(tl.nT-1, Math.round(t)));
-  let m=0; const a=i*tl.nS;
-  for(let k=0;k<tl.nS;k++) if(f[a+k]>m) m=f[a+k];
-  return m * BodyMaterials.huPerMgIml(70);
-}
-
-/* Predicted enhancement + where the clock currently is. */
-function ctrstDrawCurve(){
-  const cv=$('ctrstCurve'); if(!cv) return;
-  const g=cv.getContext('2d'), W=cv.width, H=cv.height;
-  g.clearRect(0,0,W,H); g.fillStyle='#070a0d'; g.fillRect(0,0,W,H);
-  const tl=S.contrast.timeline, TMAX=90;
-  const K=BodyMaterials.huPerMgIml(70);        // dHU per mgI/mL at a 120 kVp effective energy
-  const pad={l:26,r:6,t:8,b:14}, pw=W-pad.l-pad.r, ph=H-pad.t-pad.b, HMAX=520;
-  g.lineWidth=1; g.font='8px monospace';
-  for(let hu=0; hu<=HMAX; hu+=130){
-    const y=pad.t+ph-hu/HMAX*ph;
-    g.strokeStyle='#1b232b'; g.beginPath(); g.moveTo(pad.l,y); g.lineTo(W-pad.r,y); g.stroke();
-    g.fillStyle='#5a6570'; g.fillText(String(hu), 3, y+3);
-  }
-  for(let t=0;t<=TMAX;t+=15){
-    const x=pad.l+t/TMAX*pw;
-    g.strokeStyle='#1b232b'; g.beginPath(); g.moveTo(x,pad.t); g.lineTo(x,pad.t+ph); g.stroke();
-    if(t){ g.fillStyle='#5a6570'; g.fillText(t+'s', x-7, H-3); }
-  }
-  if(tl){
-    const line=(series,col)=>{
-      g.strokeStyle=col; g.lineWidth=1.6; g.beginPath();
-      for(let t=0;t<tl.nT && t<=TMAX;t++){
-        const x=pad.l+t/TMAX*pw, y=pad.t+ph-Math.min(series(t)*K,HMAX)/HMAX*ph;
-        if(t) g.lineTo(x,y); else g.moveTo(x,y);
-      }
-      g.stroke();
-    };
-    // a vessel enhances unevenly along its length, so plot its peak — the number a
-    // bolus-tracking ROI would read
-    const vmax=(id)=>{ const f=tl.vessels.get(id); if(!f) return ()=>0;
-      return (t)=>{ let m=0; const a=t*tl.nS; for(let k=0;k<tl.nS;k++) if(f[a+k]>m) m=f[a+k]; return m; }; };
-    const org=(id)=>{ const f=tl.organs.get(id); return f?((t)=>f[t]):()=>0; };
-    line(vmax(29),'#ff7d7d'); line(vmax(30),'#7dc4ff');
-    line(org(11),'#c79bff');  line(org(13),'#8fe08f');
-  } else {
-    g.fillStyle='#4a5560'; g.font='9px monospace';
-    g.fillText('turn contrast on to solve', pad.l+38, pad.t+ph/2);
-  }
-  const mark=(t,col,solid)=>{
-    const x=pad.l+Math.min(t,TMAX)/TMAX*pw;
-    g.strokeStyle=col; g.lineWidth=1.5;
-    if(!solid) g.setLineDash([3,3]);
-    g.beginPath(); g.moveTo(x,pad.t-3); g.lineTo(x,pad.t+ph+3); g.stroke();
-    g.setLineDash([]);
-    if(solid){ g.fillStyle=col; g.beginPath();
-      g.moveTo(x,pad.t-3); g.lineTo(x-4,pad.t-8); g.lineTo(x+4,pad.t-8); g.closePath(); g.fill(); }
-  };
-  // The running clock is the ONLY cue for when to fire — no target is drawn, because
-  // judging the moment against the curve is the exercise. The amber mark appears only
-  // after an exposure, as feedback on where you actually landed.
-  const live=ctrstClock(), R=S.contrast.run;
-  if(live!=null) mark(live, R.latched==null ? '#4fd06a' : '#3a4a55', R.latched==null);
-  if(R.latched!=null) mark(R.latched,'#ffb23e',true);
-}
-
-/* Why contrast cannot run right now, or null if it can.
-
-   Note what is NOT a blocker: the compute-engine choice. The browser ray-caster renders the
-   iodine column perfectly well — what needs the Python service is the haemodynamic SOLVE,
-   which has no JS implementation. Gating on the engine toggle would take away a combination
-   that works. The gate is service reachability. */
-// the haemodynamic solver (a reprogrammable injector) is Realistic CT's, on the Python backend
-const contrastLive=()=>!!S.computeInfo && S.realistic==='ct' && !S.voxelModel?.vesselsFrom;
-function ctrstBlocker(){
-  const vm=S.voxelModel;
-  if(!vm || !vm.hasVessels)
-    return ['Contrast unavailable — '+S.subject+' has no vessel map (build_vessels not run)'];
-  if(!contrastLive() && !(vm.hasPresetContrast))
-    return ['Contrast unavailable: this model ships no preset timeline'];
-  return null;
-}
-
-function ctrstApply(keepStatus){
-  const panel=$('ctrstPanel'); if(!panel) return;
-  const blocked=ctrstBlocker();
-  // Grey the tab itself, not just the controls inside: the honest signal belongs on the
-  // closed panel. When blocked the tab is inert and the reason lives in its tooltip only.
-  panel.classList.toggle('blocked', !!blocked);
-  $('ctrstTab').title = blocked ? blocked[0] : 'Contrast injector';
-  if(blocked){ panel.classList.remove('open'); syncFlyouts(); }
-  panel.classList.toggle('armed', S.contrast.on);
-  $('ctrstOn').classList.toggle('on', S.contrast.on);
-  $('ctrstOn').textContent = S.contrast.on ? 'ON' : 'OFF';
-  // Editable only when a live solver is behind it. On the shipped preset the protocol is
-  // fixed, so every control that would change it is locked — a slider that silently does
-  // nothing is worse than one that is visibly unavailable.
-  const live = S.contrast.on && !blocked;
-  const editable = live && !S.contrast.static;
-  Object.values(CTRST_EL).forEach(id=>{ const el=$(id); if(el) el.disabled=!editable; });
-  // The site select follows `live`, not `editable`: presets ship one timeline per site, so
-  // switching access still works without the service. Individual options grey out when the
-  // model's manifest lacks that site's file (an old single-preset model).
-  const siteEl=$('ctrstSite');
-  if(siteEl){
-    siteEl.disabled = !live;
-    const sites=(S.voxelModel && S.voxelModel.presetSites) || [];
-    [...siteEl.options].forEach(o=>{
-      o.disabled = S.contrast.static && !sites.includes(o.value); });
-  }
-  const lock=$('ctrstLock');
-  if(lock){
-    lock.style.display = (live && S.contrast.static) ? '' : 'none';
-    lock.textContent = 'Preset timeline: the injection protocol is fixed. The injection site '
-      + 'still switches, as each site has its own solved timeline, and timing, scanning and bolus '
-      + 'tracking all work. Reprogramming the injector is part of Realistic CT.';
-  }
-  ctrstRenderBar();          // the phase buttons take their enabled state from `editable` too
-  $('ctrstGo').disabled = !live || !S.contrast.timeline;
-  $('ctrstOn').disabled = !!blocked;
-  if(!live) ctrstReset();
-  if(!blocked && !keepStatus && !S.contrast.on) ctrstStatus('Contrast off. Unenhanced scans are unaffected.');
-  ctrstRenderRun(); ctrstDrawCurve();
-}
-
-/* The service can come and go while the panel is open, so re-evaluate on every health poll.
-   Contrast that is already solved keeps working — the timeline is client-side by then. */
-function ctrstBackendChanged(){
-  if(!$('ctrstPanel')) return;
-  if(S.contrast.on && !contrastLive() && !S.contrast.timeline){ S.contrast.on=false; }
-  // Service back: unlock. The preset timeline stays in place until something is actually
-  // changed, so the image on screen does not silently move under the user.
-  if(contrastLive() && S.contrast.static) S.contrast.static=false;
-  ctrstApply(true);
-}
-
-
-/* ---- injector phase keypad -----------------------------------------------------------
-   Tap a phase on the bar, type the value. A number is entered rather than nudged because
-   97 mL is twenty-four presses away from 100 on a +/- key — which is exactly why the real
-   console puts a keypad here and not a pair of arrows. */
-const KPAD = {
-  cm:    { title:'CM', fields:[
-            {k:'volume_ml',       lab:'Volume',    unit:'mL',   min:1,   max:200, dp:0},
-            {k:'rate_ml_s',       lab:'Flow rate', unit:'mL/s', min:0.1, max:10,  dp:1}] },
-  cm2:   { title:'CM · phase 2', fields:[
-            {k:'volume2_ml',      lab:'Volume',    unit:'mL',   min:0,   max:200, dp:0},
-            {k:'rate2_ml_s',      lab:'Flow rate', unit:'mL/s', min:0.1, max:10,  dp:1}] },
-  nacl:  { title:'NaCl', fields:[
-            {k:'saline_ml',       lab:'Volume',    unit:'mL',   min:0,   max:100, dp:0},
-            {k:'saline_rate_ml_s',lab:'Flow rate', unit:'mL/s', min:0.1, max:10,  dp:1}] },
-  delay: { title:'Delay', fields:[
-            {k:'delay_s',         lab:'Start delay', unit:'s',  min:0,   max:60,  dp:0}] },
-};
-let kpadState=null;      // { phase, fields:[{spec, text}], sel }
-
-function kpadRender(){
-  const box=$('kpadFields');
-  box.innerHTML=kpadState.fields.map((f,i)=>{
-    const sp=f.spec;
-    return `<div class="kpad-f${i===kpadState.sel?' sel':''}" data-i="${i}">`
-         + `<div class="fmeta"><b>${sp.lab}</b>Min ${sp.min} ${sp.unit}<br>Max ${sp.max} ${sp.unit}</div>`
-         + `<div class="fv">${f.text===''?'—':f.text} <small>${sp.unit}</small></div></div>`;
-  }).join('');
-  box.querySelectorAll('.kpad-f').forEach(el=>{
-    el.addEventListener('click',()=>{
-      kpadState.sel=+el.dataset.i;
-      kpadState.fields[kpadState.sel].fresh=true;   // its first key replaces too
-      kpadRender();
-    });
-  });
-}
-function kpadOpen(phase){
-  const spec=KPAD[phase]; if(!spec) return;
-  const P=S.contrast.params;
-  kpadState={ phase, sel:0,
-    // `fresh` marks a field still showing its stored value: the first digit typed replaces
-    // it outright. Appending to the existing number is almost never what is wanted — you are
-    // entering 65, not 10065 — so the console overwrites and offers a clear key instead.
-    fields: spec.fields.map(sp=>({ spec:sp, text:String(+P[sp.k].toFixed(sp.dp)), fresh:true })) };
-  $('kpadTitle').textContent=spec.title;
-  kpadRender();
-  $('kpad').className='kpad open '+phase;      // header rule takes the phase colour
-}
-function kpadClose(){ $('kpad').className='kpad'; kpadState=null; }
-function kpadKey(k){
-  if(!kpadState) return;
-  const f=kpadState.fields[kpadState.sel];
-  if(k==='bs'){ f.text=''; f.fresh=false; }                    // clear, not backspace
-  else if(k==='.'){
-    if(f.fresh){ f.text='0'; f.fresh=false; }
-    if(f.spec.dp>0 && !f.text.includes('.')) f.text=(f.text||'0')+'.';
-  } else {
-    if(f.fresh){ f.text=''; f.fresh=false; }                   // first key replaces
-    f.text=(f.text==='0'?'':f.text)+k;
-  }
-  kpadRender();
-}
-function kpadCommit(){
-  if(!kpadState) return;
-  const P=S.contrast.params;
-  for(const f of kpadState.fields){
-    const sp=f.spec, v=parseFloat(f.text);
-    // An out-of-range or empty entry is clamped rather than rejected: the min/max are beside
-    // the field, so the corrected number is visible feedback, not a silent swap.
-    P[sp.k]=isFinite(v) ? Math.max(sp.min, Math.min(sp.max, v)) : sp.min;
-  }
-  kpadClose();
-  if(S.contrast.run.t0!=null) ctrstReset();     // cannot reprogram a running injection
-  ctrstReadUI(); ctrstQueueSolve();
-}
-function initKeypad(){
-  $('kpadKeys').querySelectorAll('button').forEach(b=>
-    b.addEventListener('click',()=>kpadKey(b.dataset.k)));
-  $('kpadDel').addEventListener('click',()=>{
-    if(kpadState){ kpadState.fields[kpadState.sel].text=''; kpadRender(); }
-  });
-  $('kpadOk').addEventListener('click', kpadCommit);
-  $('kpadCancel').addEventListener('click', kpadClose);
-  $('kpad').addEventListener('click',e=>{ if(e.target.id==='kpad') kpadClose(); });
-  document.addEventListener('keydown',e=>{
-    if(!$('kpad').classList.contains('open')) return;
-    if(e.key==='Escape') kpadClose();
-    else if(e.key==='Enter') kpadCommit();
-    else if(/^[0-9]$/.test(e.key)) kpadKey(e.key);
-    else if(e.key==='.') kpadKey('.');
-    else if(e.key==='Backspace') kpadKey('bs');
-    else if(e.key==='Tab' && kpadState){ e.preventDefault();
-      kpadState.sel=(kpadState.sel+1)%kpadState.fields.length;
-      kpadState.fields[kpadState.sel].fresh=true; kpadRender(); }
-  });
 }
 
 /* The left flyouts share an edge: whenever one is open, every tab on that rail slides out
    with it so no tab is left sitting over the open panel. */
 function syncFlyouts(){
-  document.body.classList.toggle('lflyout', !!document.querySelector('.ctrst.open'));
+  document.body.classList.toggle('lflyout', !!document.querySelector('.ctrst.open:not(#ctrstPanel)'));
 }
-function initContrastPanel(){
-  const panel=$('ctrstPanel');
-  $('ctrstTab').addEventListener('click',()=>{
-    if(panel.classList.contains('blocked')) return;      // inert while unavailable
-    panel.classList.toggle('open');
-    syncFlyouts();
-    if(panel.classList.contains('open')) ctrstDrawCurve();
-  });
-  $('ctrstOn').addEventListener('click', async ()=>{
-    S.contrast.on = !S.contrast.on;
-    ctrstApply();
-    if(S.contrast.on) ctrstQueueSolve();
-    else { S.contrast.lut=null; S.contrast.lutT=null; refreshReadouts(); }
-  });
-  ['conc','hr','sv','cal','perf'].forEach(k=>{
-    $(CTRST_EL[k]).addEventListener('input',()=>{
-      if(S.contrast.run.t0!=null) ctrstReset();   // cannot reprogram a running injection
-      ctrstReadUI(); ctrstQueueSolve();
-    });
-  });
-  // The access site is deliberately NOT in CTRST_EL: on a preset it must stay switchable,
-  // because each site ships its own solved timeline — the route changes the topology of the
-  // solve, which no amount of parameter-locking captures.
-  $('ctrstSite')?.addEventListener('change', e=>{
-    const C=S.contrast;
-    C.params.site = e.target.value;
-    $('ctrstSiteNote').textContent = CTRST_SITE_NOTE[C.params.site] || '';
-    if(C.run.t0!=null) ctrstReset();              // a new access is a new injection
-    if(!C.on) return;
-    C.timeline=null; C.lut=null; C.lutT=null;
-    ctrstQueueSolve();
-  });
-  if($('ctrstSiteNote')) $('ctrstSiteNote').textContent = CTRST_SITE_NOTE.basilic;
-  $('ctrstGo').addEventListener('click', ctrstStart);
-  $('ctrstReset').addEventListener('click', ctrstReset);
-  initKeypad();
-  ctrstReadUI(); ctrstApply();
-}
-
 // Drive the injector from a script or a test.
 window.radsimContrast={
   state:()=>S.contrast,
   async enable(params){
     Object.assign(S.contrast.params, params||{});
-    S.contrast.on=true;
-    const ok=await contrastSolve();
-    ctrstApply(true);
-    if(!ok) S.contrast.on=false;
-    return ok ? S.contrast.timeline : S.contrast.error;
+    return await injector.power(true) ? S.contrast.timeline : S.contrast.error;
   },
-  disable(){ S.contrast.on=false; ctrstApply(); },
-  start:()=>ctrstStart(),
-  reset:()=>ctrstReset(),
-  latch:()=>ctrstLatch(),
-  vesselHU:(id,t)=>contrastVesselHU(id,t),
-  clock:()=>ctrstClock(),
+  disable:()=>injector.power(false),
+  start:()=>injector.start(),
+  stop:()=>injector.halt(),
+  reset:()=>injector.reset(),
+  latch:()=>injector.latch(),
+  vesselHU:(id,t)=>injector.vesselHU(id,t),
+  clock:()=>injector.clock(),
+  now:()=>injector.now(),
+  open:(on)=>injector.open(on),
   // Acquisition timing for the selected CT scan group — a helical scan images each slice at
   // its own moment, which is the whole point of per-slice timing.
   ctTiming(){
@@ -5007,32 +4416,31 @@ let computePolling=false;
 /* ---- boot ---- */
 window.addEventListener('load',()=>{
   initScene(); bind(); refreshReadouts(); updateGeomReadouts(); applyDet(); syncScene();
-  Sound.init(); initExtras(); initContrastPanel(); initGIPanel(); initPalpPanel();
+  Sound.init(); initExtras(); injector=initInjector({ S, $, Sound, changed: refreshReadouts }); initGIPanel(); initPalpPanel();
   setInterval(tabActivity, 250);
   // CT mode lives in its own module; give it the handles it needs from the app glue.
   initCT({ THREE, RoundedBoxGeometry, S, $, three, Sound, onModeChange: (m) => { trainerOnMode(m); protocolTrainerOnMode(m); if(m!=='xray') clearPathology(); if(S.realistic) setRealistic(null); three.resetOrbitTarget?.(); giStandFromRoom(m); }, setRealistic,
            setSubject: (s) => setSubject(s),
            syncScene, refreshReadouts, updateGeomReadouts,
            poseRot, buildPhantom, ctLiveView, setCameraView, setCTPov, setContent, setBay3DEnabled,
-           refreshFilmViewer, compute, drawHistogram, contrastLatch: ctrstLatch,
-           contrastVesselHU, contrastClock: ctrstClock,
+           refreshFilmViewer, compute, drawHistogram, contrastLatch: ()=>injector.latch(),
+           contrastVesselHU, contrastClock: ()=>injector.clock(),
            // The monitoring series needs to start the injection with the same press that
            // starts tracking — on the machine one person does both, and the delay between
            // them is exactly what the exercise is about.
-           contrastStart: ()=>{ if(S.contrast.on && S.contrast.timeline) ctrstStart(); },
-           contrastReset: ()=>ctrstReset(),
-           contrastAt: (t)=>ctrstSetAcq(t),
-           // the injection programmed from the scanner's console; false where the timeline is a preset
-           contrastProgram: (p)=>{ if(S.contrast.static || ctrstBlocker()) return false;
-             if(S.contrast.run.t0!=null) ctrstReset();
-             Object.assign(S.contrast.params, p); ctrstReadUI(); ctrstQueueSolve(); return true; },
+           contrastStart: ()=>injector.start(),
+           contrastReset: ()=>injector.reset(),
+           contrastAt: (t)=>injector.takeAt(t),
+           // the injection programmed from the scanner's console; false where the patient cannot have one
+           contrastProgram: (p)=>injector.program(p), contrastNow: ()=>injector.now(), contrastBottles: ()=>injector.bottles(),
+           injectorOpen: (on)=>injector.open(on),
            resetStudy: ()=>resetStudyState(),
            ensureSubject: ()=>ensureSubject(),
            // opened from the home screen with nothing chosen yet: the PA hand (the seated bucky),
            // as the room is first walked into; a protocol already chosen this session is kept
            onXrayOpen: ()=>{ if(!S.protocol) applyProtocol(findProtocol('Upper extremity','PA hand'), 'Upper extremity'); },
-           contrastRunning: ()=>ctrstClock()!=null,
-           contrastReady: ()=>!!(S.contrast.on && S.contrast.timeline),
+           contrastRunning: ()=>injector.running(), contrastLUT: (t, plain)=>injector.lut(t, plain),
+           contrastReady: ()=>injector.ready(),
            editorMode: (on) => editorApplyMode(on),
            fluoroMode: (on) => fluoroApplyMode(on),
            mammoMode: (on) => mammoApplyMode(on),

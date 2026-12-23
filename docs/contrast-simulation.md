@@ -1165,6 +1165,18 @@ It does not matter for a CAP study but would for a carotid one.
 
 ---
 
+### 6.9 The solver moves to the browser
+
+`core/hemo.js` is the transport solver of §2 in JavaScript, run in `hemo-worker.js`, so the
+site no longer depends on shipped timelines or on the compute service for one. The saved
+`*.contrast*.json` files stay as references for `test/injector.test.js`.
+
+`core/contrastFlow.js` gives each voxel one byte for its place: 32 places along a vessel by
+8 across it, heart chambers from right to left with their walls apart, and kidney from
+cortex to medulla. The ray-casters look the iodine up at `material * 256 + byte`, as before,
+so the cost of a ray has not changed. The compute service's own volume holds only the place
+along the vessel, so it is sent the plain table and shows no detail across a vessel.
+
 ## 7. Teaching notes
 
 Things the architecture gives for free and should be surfaced deliberately:

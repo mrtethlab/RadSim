@@ -89,9 +89,9 @@
 .cc-desk .db.on{background:#f4e7a8;color:#1b2152}.cc-desk .db:disabled{opacity:.4;cursor:default}
 .cc-desk .rw{display:flex;gap:6px}.cc-desk .rw>*{flex:1}
 .cc-desk .ky{background:#1c1e26;border-radius:7px;padding:4px 10px 10px}
-.cc-desk .ctbtns,.cc-desk .ctbtns-lab{grid-template-columns:58px 1fr 84px;gap:8px}
+.cc-desk .ctbtns,.cc-desk .ctbtns-lab{grid-template-columns:56px 74px 1fr;gap:4px}
 .cc-desk .ctbtn{padding:0}.cc-desk .ctbtn.abort{width:56px;height:56px}.cc-desk .ctbtn.start{width:74px;height:74px}
-.cc-desk .ctbtn.mv2{width:58px;height:58px}.cc-desk .ctbtn.pill{width:84px;height:44px;border-radius:999px}
+.cc-desk .ctbtn.mv2{width:58px;height:58px}.cc-desk .ctbtn.pill{width:64px;height:44px;border-radius:999px}
 .cc-desk .ctbtns-lab{font-size:9px;letter-spacing:.8px;color:#9aa3ba;text-align:center}
 .cc-desk .rd{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;background:#1c1e26;border-radius:7px;padding:8px}.cc-desk .rd b{text-align:right;font-variant-numeric:tabular-nums}
 .cc-desk canvas{width:100%;background:#000;border-radius:4px;display:block;aspect-ratio:1;object-fit:contain}
