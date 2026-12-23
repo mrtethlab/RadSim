@@ -334,7 +334,7 @@ function initScene(){
     // Mobile pager: when the bay page is hidden there is nothing to draw INTO — except
     // during a CT scout/table-move, whose monitor mirror reads this very framebuffer.
     if(document.body.classList.contains('mobile')
-       && !document.querySelector('.bay.mpage-on')
+       && !document.querySelector('.bay.mpage-on') && !document.documentElement.classList.contains('tut-pic')   // (pinned over the page by a tutorial)
        && !(S.mode==='ct' && (S.ct.liveView || S.ct.moveBlit))){
       requestAnimationFrame(loop); return;
     }
@@ -2645,15 +2645,16 @@ function beamFootprint(){
   return {source, corners, centre};
 }
 
+const tenth = (v) => Math.round(Math.abs(v)*10)/10;     // (a pasting study drives the tube to a worked-out angle)
 function fmtAng(v,axis){
   if(v===0) return '0°';
   const w = axis==='LM' ? (v<0?'LAT':'MED') : (v<0?'CEPH':'CAUD');
-  return Math.abs(v)+'° '+w;
+  return tenth(v)+'° '+w;
 }
 function angText(){
   const parts=[];
-  if(S.angCC!==0) parts.push(Math.abs(S.angCC)+'° '+(S.angCC<0?'CEPHALIC':'CAUDAD'));
-  if(S.angLM!==0) parts.push(Math.abs(S.angLM)+'° '+(S.angLM<0?'LATERAL':'MEDIAL'));
+  if(S.angCC!==0) parts.push(tenth(S.angCC)+'° '+(S.angCC<0?'CEPHALIC':'CAUDAD'));
+  if(S.angLM!==0) parts.push(tenth(S.angLM)+'° '+(S.angLM<0?'LATERAL':'MEDIAL'));
   return parts.length ? parts.join(' · ') : 'PERPENDICULAR';
 }
 function updateGeomReadouts(){

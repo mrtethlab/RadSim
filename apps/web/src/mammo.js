@@ -23,6 +23,7 @@
    ============================================================================ */
 
 import { VoxelPhantom } from './core/voxelPhantom.js';
+import { dockConsole } from './core/paneDock.js';
 import { agdMGy, relativeOutput } from './core/mammoDose.js';
 import { patientFor, POS_DEFAULT, ROLL_DEG, edgeLossCm, imfGapCm, nippleTiltDeg, mloMuscleDepthCm,
   mloPecLossCm, mloPecDrapeCm, ccMuscleDepthCm, measureView, judgeView, GRADE_NAME, TH } from './core/mammoPosition.js';
@@ -835,6 +836,7 @@ export function mammoSyncScene() {
 
 export function mammoApplyMode(on) {
   if (!ctx) return;
+  dockConsole(on, $('mmExposeRow'));      // the film and EXPOSE beside the settings, not under them
   if (on) {
     const want = M.phantom || 'breast';
     if (ctx.S.subject !== want) ctx.setSubject?.(want);

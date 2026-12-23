@@ -2,10 +2,10 @@
    CONSOLE DOCKING — where the monitor sits while a live mode is running
 
    X-ray and CT are shoot-then-look: the image belongs at the far right, after the
-   setup. Fluoro and ultrasound are look-while-you-work, and the operator watches the
-   monitor beside the room, not at the edge of the screen. So both pull the IMAGE /
-   VIEWER pane one column left, to the top of the POSITION / SETUP column, and bring
-   their exposure control (the pedal, the freeze) directly under it.
+   setup. Fluoro, ultrasound, densitometry and mammography are look-while-you-work, and
+   the operator watches the monitor beside the room, not at the edge of the screen. So
+   these pull the IMAGE / VIEWER pane one column left, to the top of the POSITION / SETUP
+   column, and bring their exposure control (the pedal, the freeze) directly under it.
 
    The DOM home is remembered on first dock and restored on undock, so the panes go
    back exactly where the other modes expect to find them. Mobile is excluded: the

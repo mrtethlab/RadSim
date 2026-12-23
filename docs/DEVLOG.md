@@ -8,6 +8,15 @@ handoff document and is not committed.)
 
 ## 2026-12-22
 
+### Tutorials: the picture stays in sight, and the text is short
+- **Nothing is blurred, and the room and the image are never dimmed.** The dim layer is one sheet cut open over the lit control and over every picture (`core/cardPlace.js`), at half the old darkness. Controls that sit apart get a ring each.
+- **The card covers neither.** Every spot round the control is priced by what it would hide. It can also be dragged by its top line.
+- **On a phone** the room or the image is pinned over the page the lit control is on.
+- **The image opens by itself** after an exposure in the x-ray tutorial, and the room comes back for positioning steps.
+- **Every step rewritten**: 13,300 words to 6,400, in short sentences or a list. Pasting is two steps. A test holds a step to 55 words and a sentence to 20.
+- **Steps that could not be finished**: the mammography EXPOSE, the DXA SCAN and the pasting exposure were shut behind the dim layer. Each step now lights every button it asks for.
+- Mammography shows its film and EXPOSE beside the settings, as ultrasound and densitometry do. The tube angle after a pasting study is shown to a tenth of a degree.
+
 ### The General Electrons console opens on the published site
 - Open console did nothing on the site, with any model. The console opened without its style sheet, below the bottom of the page. The build folded `a ? import(x) : import(y)` into one import with the Cannon's style sheet only; the dev server does not, so it never showed there.
 - Each console has its own loader now (`ct.js`), and a test rejects an import chosen inside a conditional. Checked in the production build: both consoles, and the scouts of a whole-body patient.
