@@ -279,10 +279,15 @@
     <!-- FLUORO MONITORS over the room: live and reference side by side, where the C-arm is, so
          neither scrolls away while you drive the machine. Drag the bar to move, the corner to
          size. The live screen is also a control surface (see fluoro.js wireMonitor). -->
+    <div class="flwin" id="flCtl">
+      <div class="flmon-bar" id="flCtlBar"><span class="flmon-t">CONTROL PANEL</span><span class="flmon-hint"></span>
+        <button class="flmon-x" id="flCtlHide" type="button" title="Put the control panel back in the console" aria-label="Put the control panel back in the console">&#8211;</button></div>
+      <div id="flCtlBody"></div>
+    </div>
     <div class="flmon fl-only" id="flMon">
       <div class="flmon-bar" id="flMonBar">
         <span class="flmon-t">MONITORS</span>
-        <span class="flmon-hint">drag image: float table &middot; wheel: orbit &middot; shift+wheel: tilt &middot; arrows / shift+arrows</span>
+        <span class="flmon-hint"></span>
         <button class="flmon-x" id="flMonHide" type="button" title="Hide the monitors (bring them back from the console)">&#8211;</button>
       </div>
       <div class="flmon-body">
@@ -318,21 +323,7 @@
         </button>
       </div>
     </div>
-    <!-- fluoroscopy: a drag turns the view, or moves the C-arm and its workstation by hand (fluoroHands.js) -->
-    <div class="roomsel flsel" id="flDragSel" role="group" aria-label="Drag in the room">
-      <div class="roomsel-g">
-        <button type="button" data-fldrag="orbit" class="on" title="Orbit: drag to turn the view round the room" aria-label="Orbit">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><path class="ln" d="M37 21a13.5 13.5 0 0 0-24.5-6"/>
-            <path d="M8 8.5l1.8 11 10-5z"/><path class="ln" d="M11 27a13.5 13.5 0 0 0 24.5 6"/>
-            <path d="M40 39.5l-1.8-11-10 5z"/><circle cx="24" cy="24" r="4.5"/></svg>
-        </button>
-        <button type="button" data-fldrag="equip" title="Move equipment: drag the C-arm by its handles, or the workstation" aria-label="Move equipment">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><path class="ln" d="M33 10.5A15 15 0 1 0 33 36" stroke-width="4"/>
-            <rect x="27" y="5" width="13" height="9" rx="2"/><rect x="27" y="32" width="13" height="9" rx="2"/>
-            <path class="ln" d="M4 23.5h7"/><path d="M36 18l4.5 5.5L36 29l-4.5-5.5z"/></svg>
-        </button>
-      </div>
-    </div>
+    <!-- fluoroscopy: what is being moved by hand, beside the pointer (fluoroHands.js) -->
     <div class="flgrab" id="flGrab" hidden></div>
     <div class="roomsel" id="roomSel" role="group" aria-label="Room set-up">
       <div class="roomsel-g">
@@ -451,8 +442,6 @@
               <button data-sp="300">300&times;</button>
             </div>
           </div>
-          <div class="ctrst-note" id="giNote">Give the agent, then run the clock. Turn the
-            patient with the rotate / tilt sliders and the barium follows.</div>
 
           <div class="grp">
             <div class="lab">Administration</div>
@@ -493,11 +482,6 @@
                 <button data-erect="1" disabled>Erect &middot; wall stand</button>
               </div>
               <div class="gi-pose" id="giPose">&mdash;</div>
-              <div class="ctrst-note">Rotation comes from the <b>Object &middot; rotate / tilt</b>
-                sliders, so positioning the patient to move the agent is the same control it is
-                for positioning them to image. Erect or lying is the room set-up's: the wall stand
-                stands the patient up, the table lays them supine (or prone, rolled over). Gravity is
-                applied from the moment you turn.</div>
             </div>
           </div>
 
@@ -524,9 +508,6 @@
           <button class="ctrst-pow" id="palpClear">CLEAR</button>
         </div>
         <div class="ctrst-pad">
-          <div class="ctrst-note" style="margin-top:0">Pick a bony landmark to see where it is felt
-            on this patient's skin. The red mark follows the patient as they are rolled, tilted and
-            moved, so a centring point can be learned by sight, then by hand.</div>
           <div class="palp-list" id="palpList"></div>
           <div class="ctrst-status" id="palpStatus">Nothing marked.</div>
         </div>
@@ -586,7 +567,6 @@
             <button class="inj-go" id="ctrstGo" title="Start the injection">▶</button>
             <button class="inj-rst" id="ctrstReset" title="Reset the injector">■</button>
           </div>
-          <div class="ctrst-note" id="ctrstArmNote">Tap a phase to program it. Start the injector, then expose when the timing is right.</div>
 
           <div class="grp">
             <div class="lab">Access</div>
@@ -669,7 +649,7 @@
         <div class="note" id="edHint"></div>
       </div>
       <div class="edright">
-        <div class="edhint3d">3D PREVIEW <span id="edVoxLab"></span><br><small>drag to orbit · wheel to zoom</small></div>
+        <div class="edhint3d">3D PREVIEW <span id="edVoxLab"></span></div>
       </div>
     </div>
     <div class="ctscouts" id="ctScouts">
@@ -883,7 +863,7 @@
               <div class="valchip" id="objOffYv">0 cm</div></div>
             <input type="range" id="objOffY" min="0" max="20" value="0" step="0.5">
             <div id="legRotRow" hidden>
-              <div class="row" style="margin-top:8px"><div class="rl">Legs <small>rotation at the hip</small></div>
+              <div class="row" style="margin-top:8px"><div class="rl">Legs</div>
                 <div class="valchip" id="legRotV">0°</div></div>
               <input type="range" id="legRot" min="-45" max="30" value="0" step="1">
             </div>
@@ -1071,7 +1051,7 @@
           <div class="row" style="margin-top:8px"><div class="rl">Field length</div>
             <div class="valchip" id="collZv">19 cm</div></div>
           <input type="range" id="collZ" min="4" max="30" value="19" step="0.5">
-          <div class="row" style="margin-top:8px"><div class="rl">Rotation <small>the collimator, about the CR</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Rotation</div>
             <div class="valchip" id="collRotV">0°</div></div>
           <input type="range" id="collRot" min="-90" max="90" value="0" step="1">
           <div class="rotscale"><span>CCW</span><span>0</span><span>CW</span></div>
@@ -1094,7 +1074,7 @@
             <button data-side="R">R</button>
             <button data-side="L">L</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">Position <small>drag it in the room</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Position</div>
             <div class="valchip" id="mkPosV">none</div></div>
           <label class="cttoggle" title="Lay the letter face down. A PA film of the trunk or head is hung as if facing the patient, so its marker must be pronated to read correctly; AP, lateral, hand and wrist films are not."><input type="checkbox" id="mkPron"><span>Pronated</span></label>
           <div class="mini"><button id="mkPlace" disabled>⤓ place at the field edge</button></div>
@@ -1165,7 +1145,7 @@
               <button data-be="python" disabled>Python GPU</button>
             </div>
             <div class="note" id="computeNoteX" style="margin-top:4px"></div>
-            <div class="row" style="margin-top:12px"><div class="rl">Detector resolution <small>ray-cast matrix</small></div>
+            <div class="row" style="margin-top:12px"><div class="rl">Detector resolution</div>
               <div class="valchip" id="resV">320×400</div></div>
             <div class="seg" id="resSeg">
               <button data-res="quick" class="on">Quick</button>
@@ -1192,15 +1172,15 @@
             </div>
             <div class="detfeat" id="ctDetFeat">
               <div class="detfeat-lab">Physics simulation <span class="detfeat-hint">— turn off to speed up processing</span></div>
-              <label class="ftog"><input type="checkbox" data-feat="beamHardening"><span>Beam hardening<small>polyenergetic — metal / bone artifacts</small></span></label>
-              <div class="ftog ftog-seg"><span>Acquisition<small>single- vs multi-slice (z-divergent cone rays)</small></span>
+              <label class="ftog"><input type="checkbox" data-feat="beamHardening"><span>Beam hardening</span></label>
+              <div class="ftog ftog-seg"><span>Acquisition</span>
                 <div class="seg mini" id="ctConeSeg">
                   <button data-cone="0" class="on">SSCT</button>
                   <button data-cone="1">MSCT</button>
                 </div></div>
-              <label class="ftog"><input type="checkbox" data-feat="focalBlur"><span>Focal-spot blur<small>feathery streaks, no crosshatch</small></span></label>
-              <label class="ftog"><input type="checkbox" data-feat="quantumNoise" checked><span>Quantum noise<small>photon statistics + saturation</small></span></label>
-              <label class="ftog"><input type="checkbox" data-feat="fullRecon"><span>Full-quality reconstruction<small>off = real-time (quick preview-grade recon)</small></span></label>
+              <label class="ftog"><input type="checkbox" data-feat="focalBlur"><span>Focal-spot blur</span></label>
+              <label class="ftog"><input type="checkbox" data-feat="quantumNoise" checked><span>Quantum noise</span></label>
+              <label class="ftog"><input type="checkbox" data-feat="fullRecon"><span>Full-quality reconstruction</span></label>
             </div>
             <div class="note warn" id="ctDetWarn" style="margin-top:4px; display:none"></div>
           </div>
@@ -1301,11 +1281,11 @@
             <button class="protobtn" id="protocolBtn" type="button">◉ Select protocol</button>
             <div class="protocur"><span class="pl">Protocol</span><span class="protochip" id="protocolV">— none —</span></div>
           </div>
-          <div class="row"><div class="rl">kVp <small>kilovoltage</small></div>
+          <div class="row"><div class="rl">kVp</div>
             <div class="stepper"><button data-step="kv" data-d="-1">−</button>
               <div class="sv" id="kvSv">55</div><button data-step="kv" data-d="1">+</button></div></div>
           <input type="range" id="kv" min="40" max="120" value="55" step="1">
-          <div class="row" style="margin-top:12px"><div class="rl">mA <small>tube current</small></div>
+          <div class="row" style="margin-top:12px"><div class="rl">mA</div>
             <div class="stepper"><button data-step="ma" data-d="-1">−</button>
               <div class="sv" id="maSv">100</div><button data-step="ma" data-d="1">+</button></div></div>
           <input type="range" id="ma" min="0" max="10" value="2" step="1">
@@ -1336,7 +1316,7 @@
             <div><div class="k">ms/pulse</div><div class="v" id="flPerfV">&mdash;</div></div>
           </div>
           <label class="cttoggle" style="margin-top:10px" title="A flat-panel detector in place of the 9&quot; image intensifier: a square field that fills the monitor"><input type="checkbox" id="flFpd"><span>Flat panel detector</span></label>
-          <div class="row" style="margin-top:10px"><div class="rl">Pulse rate <small>pps</small></div></div>
+          <div class="row" style="margin-top:10px"><div class="rl">Pulse rate</div></div>
           <div class="seg" id="flPpsSeg">
             <button data-pps="3">3</button>
             <button data-pps="7.5">7.5</button>
@@ -1358,19 +1338,19 @@
           <div class="row" style="margin-top:8px"><div class="rl">Tilt <small>cran / caud</small></div>
             <div class="valchip" id="flTiltV">0&deg;</div></div>
           <input type="range" id="flTilt" min="-45" max="45" value="0" step="1">
-          <div class="row" style="margin-top:8px"><div class="rl">Lift <small>column up / down</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Lift</div>
             <div class="valchip" id="flLiftV">0 cm</div></div>
           <input type="range" id="flLift" min="0" max="30" value="0" step="1">
-          <div class="row" style="margin-top:8px"><div class="rl">Extend <small>boom in / out</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Extend</div>
             <div class="valchip" id="flExtV">0 cm</div></div>
           <input type="range" id="flExt" min="-10" max="10" value="0" step="1">
-          <div class="row" style="margin-top:8px"><div class="rl">Wig-wag <small>boom swivel</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Wig-wag</div>
             <div class="valchip" id="flWigV">0&deg;</div></div>
           <input type="range" id="flWig" min="-10" max="10" value="0" step="1">
           <div class="row" style="margin-top:8px"><div class="rl">Long axis <small>cart feet / head</small></div>
             <div class="valchip" id="flLongV">0 cm</div></div>
           <input type="range" id="flLong" min="-20" max="20" value="0" step="1">
-          <div class="row" style="margin-top:10px"><div class="rl">Noise reduction <small>recursive filter</small></div></div>
+          <div class="row" style="margin-top:10px"><div class="rl">Noise reduction</div></div>
           <div class="seg" id="flNrSeg">
             <button data-nr="0">Off</button><button data-nr="1">Low</button>
             <button data-nr="2" class="on">Med</button><button data-nr="3">High</button>
@@ -1392,8 +1372,8 @@
            WORKSTATION / MODE on the left, COLLIMATION, CONTRAST, GENERATOR and ALARM RESET to
            the right. Folded into two decks to fit the column; the left-to-right order is the
            machine's. Icons are the panel's own, drawn once as symbols below. ============ -->
-      <div class="grp fl-only">
-        <div class="lab">Control panel</div>
+      <div class="grp fl-only" id="flCtlGrp">
+        <div class="lab">Control panel <button class="flmon-x" id="flCtlPop" type="button" title="Pop the control panel out over the room" aria-label="Pop the control panel out over the room">&#9635;</button></div>
         <div class="bod">
           <div class="oek">
             <svg class="oekdefs" aria-hidden="true" focusable="false"><defs>
@@ -1530,7 +1510,7 @@
             <button id="flRemask">Remask</button>
             <button id="flRoad" disabled>Roadmap</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">Pixel shift <small>mask registration</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Pixel shift</div></div>
           <div class="orpad"><div class="orpill" id="flPxPad">
             <button class="orbtn" data-px="-1,0" title="Shift the mask left">&#8592;</button>
             <button class="orbtn" data-px="0,-1" title="Shift the mask up">&#8593;</button>
@@ -1566,13 +1546,13 @@
             <button id="flAnkleStart" title="Load the Foot with a displaced distal fibula fracture, set up for the C-arm">&#9654; Start case</button>
             <button id="flAnkleCheck" title="Judge the reduction and the screening it took" disabled>&#10003; Check reduction</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">C-arm <small>views</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">C-arm</div></div>
           <div class="seg" id="flAnkleViewSeg">
             <button data-view="ap">AP</button>
             <button data-view="mortise">Mortise</button>
             <button data-view="lat">Lateral</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">Distal fragment <small>reduction forceps &mdash; tap, or hold</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Distal fragment</div></div>
           <div id="flFragPad">
             <div class="seg"><button data-frag="lat,-1">&#9664; Medial</button><button data-frag="lat,1">Lateral &#9654;</button></div>
             <div class="seg" style="margin-top:4px"><button data-frag="prox,-1">&#9660; Pull to length</button><button data-frag="prox,1">Shorten &#9650;</button></div>
@@ -1605,18 +1585,19 @@
       <div class="grp fl-only">
         <div class="lab">Staff &amp; skin dose</div>
         <div class="bod">
+          <label class="cttoggle" style="margin-bottom:8px"><input type="checkbox" id="flStaffShow" checked><span>Show staff member</span></label>
           <div class="row"><div class="rl">Tube</div></div>
           <div class="seg" id="flTubeSeg">
             <button data-over="0" class="on">Under the table</button>
             <button data-over="1">Over the table</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">You stand <small>where the dose is measured</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">You stand</div></div>
           <div class="seg" id="flOpSideSeg">
             <button data-side="0" class="on">At the C-arm controls</button>
             <button data-side="1">Patient's right</button>
             <button data-side="-1">Patient's left</button>
           </div>
-          <div class="row" style="margin-top:8px"><div class="rl">Distance <small>from the beam (beside the table)</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Distance</div>
             <div class="valchip" id="flOpDistV">60 cm</div></div>
           <input type="range" id="flOpDist" min="40" max="200" value="60" step="5">
           <div class="flprot">
@@ -1646,9 +1627,6 @@
             <button data-preset="aorta">Aorta</button><button data-preset="small">Small parts</button>
             <button data-preset="vascular">Vascular</button><button data-preset="msk">MSK</button>
           </div>
-          <div class="ctrst-note" style="margin-bottom:8px">Exam presets: the probe and a starting
-            frequency, depth, focus, gain and range for the region. Then set the depth to the
-            organ and the focus (the yellow marker on the scale) to what you are looking at.</div>
           <div class="seg" id="usProbeSeg">
             <button data-probe="curvi" class="on">Curvilinear</button>
             <button data-probe="linear">Linear</button>
@@ -1656,10 +1634,6 @@
           <div class="row" style="margin-top:9px"><div class="rl">Frequency</div>
             <div class="valchip" id="usFreqV">3.5 MHz</div></div>
           <input type="range" id="usFreq" min="2" max="12" value="3.5" step="0.5">
-          <div class="ctrst-note">One number buys resolution and costs penetration. The
-            curvilinear probe is the abdominal workhorse; the linear runs high and shallow.
-            Watch the speckle get finer as the frequency climbs &mdash; and the far field
-            go dark.</div>
         </div>
       </div>
       <div class="grp us-only">
@@ -1674,9 +1648,6 @@
           <div class="row" style="margin-top:8px"><div class="rl">Gain</div>
             <div class="valchip" id="usGainV">0 dB</div></div>
           <input type="range" id="usGain" min="-20" max="40" value="0" step="1">
-          <div class="ctrst-note">Focus is where the beam is narrowest: put it at the depth of
-            interest and everything else blurs laterally. Gain brightens the whole display
-            &mdash; it adds no information, and it is not a substitute for reaching the depth.</div>
         </div>
       </div>
       <div class="grp us-only">
@@ -1698,10 +1669,6 @@
             <div class="valchip" id="usRangeV">55 dB</div></div>
           <input type="range" id="usRange" min="30" max="80" value="55" step="1">
           <button class="fldose-rst" id="usTgcReset" style="width:100%; margin-top:8px">centre the TGC</button>
-          <div class="ctrst-note">Six gains stacked by depth, added to the machine's own ramp.
-            Slide them apart and the image bands &mdash; the classic mis-set screen. Centre them
-            and it comes back uniform, without a single number of the physics changing. Push the
-            far ones hard and you amplify the receiver's noise instead of an echo.</div>
         </div>
       </div>
       <div class="grp us-only">
@@ -1709,18 +1676,14 @@
         <div class="bod">
           <div class="row"><div class="rl">Across <small>patient left / right</small></div></div>
           <input type="range" id="usPx" min="0.20" max="0.86" value="0.80" step="0.01">
-          <div class="row" style="margin-top:8px"><div class="rl">Along <small>up / down the trunk</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Along</div></div>
           <input type="range" id="usPz" min="0.15" max="0.85" value="0.44" step="0.01">
           <div class="row" style="margin-top:8px"><div class="rl">Rotate <small>transverse / sagittal</small></div>
             <div class="valchip" id="usRotV">0&deg;</div></div>
           <input type="range" id="usRot" min="0" max="90" value="0" step="5">
-          <div class="row" style="margin-top:8px"><div class="rl">Rock <small>angle the beam</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Rock</div>
             <div class="valchip" id="usTiltV">0&deg;</div></div>
           <input type="range" id="usTilt" min="-25" max="25" value="0" step="1">
-          <div class="ctrst-note"><b>Grab the probe in the room and slide it</b> &mdash; it rides
-            the skin, finding the surface wherever the patient's surface is. Rotate turns the
-            scan plane from transverse to sagittal; rock angles the beam without moving the
-            probe, which is how you see under a rib instead of into it.</div>
         </div>
       </div>
       <div class="grp us-only">
@@ -1731,7 +1694,7 @@
             <button data-disp="m">M-mode</button>
             <button data-disp="pw">PW Doppler</button>
           </div>
-          <div class="row" style="margin-top:9px"><div class="rl">M cursor <small>where the line cuts</small></div></div>
+          <div class="row" style="margin-top:9px"><div class="rl">M cursor</div></div>
           <input type="range" id="usMLine" min="0" max="1" value="0.5" step="0.01">
           <div class="row" style="margin-top:8px"><div class="rl">Heart rate</div>
             <div class="valchip" id="usHrV">72 bpm</div></div>
@@ -1741,11 +1704,6 @@
             <button id="usMotion" title="Freeze every rhythm — heart, diaphragm and gut. A still patient, for measuring against.">&#9724; Motion off</button>
           </div>
           <button class="fldose-rst" id="usCardiac" style="width:100%; margin-top:8px">seat the probe on the heart</button>
-          <div class="ctrst-note">The anatomy moves, not the hand: the probe holds its seat and
-            the patient breathes and beats underneath it &mdash; which is why the speckle rides
-            along with the tissue instead of sitting still in the screen. M-mode plots the one
-            cursor line against time, six seconds a screen, one gridline a second. Count the
-            gridlines between beats and you have measured the rate off the image.</div>
         </div>
       </div>
       <div class="grp us-only">
@@ -1761,9 +1719,9 @@
           <input type="range" id="usDopH" min="0.10" max="0.80" value="0.40" step="0.01">
           <div class="row" style="margin-top:8px"><div class="rl">Box width</div></div>
           <input type="range" id="usDopW" min="0.15" max="1.00" value="0.50" step="0.01">
-          <div class="row" style="margin-top:8px"><div class="rl">Box across <small>left / right</small></div></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Box across</div></div>
           <input type="range" id="usDopX" min="0.10" max="0.90" value="0.50" step="0.01">
-          <div class="row" style="margin-top:8px"><div class="rl">Steer <small>linear array</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Steer</div>
             <div class="valchip" id="usSteerV">linear only</div></div>
           <input type="range" id="usSteer" min="-20" max="20" value="0" step="5">
           <div class="row" style="margin-top:8px"><div class="rl">Colour gain</div>
@@ -1775,26 +1733,18 @@
           <div class="row" style="margin-top:8px"><div class="rl">Baseline</div>
             <div class="valchip" id="usCBaseV">centre</div></div>
           <input type="range" id="usCBase" min="-0.8" max="0.8" value="0" step="0.1">
-          <div class="row" style="margin-top:8px"><div class="rl">Write priority <small>grey level</small></div>
+          <div class="row" style="margin-top:8px"><div class="rl">Write priority</div>
             <div class="valchip" id="usCPriV">60 %</div></div>
           <input type="range" id="usCPri" min="0" max="100" value="60" step="5">
           <div class="mini" style="margin-top:8px"><button id="usCInv">&#8645; Invert</button></div>
           <div class="note" id="usDopRead" style="margin-top:6px">&mdash;</div>
-          <div class="ctrst-note">Colour is the component of flow <b>along the beam</b>, so a
-            vessel crossed at 90&deg; shows nothing however fast it runs &mdash; rock the probe
-            (or steer a linear array) and it appears. Red toward, blue away, as the bar says.
-            Drop the scale and the fast middle of a vessel wraps to the opposite colour, bright to
-            bright with no black between: that is aliasing, the same phase wrap as anywhere else.
-            Depth caps the scale (PRF &le; c/2d). Colour gain decides how much power counts as
-            flow &mdash; too high and noise speckles the box; the wall filter removes slow shifts
-            &mdash; too low and the moving liver flashes, too high and slow veins vanish.</div>
         </div>
       </div>
       <div class="grp us-only">
         <div class="lab">Spectral Doppler &middot; PW</div>
         <div class="bod">
           <button class="fldose-rst" id="usAorta" style="width:100%">seat on the aorta, gate in the lumen</button>
-          <div class="row" style="margin-top:9px"><div class="rl">Gate line <small>across the fan</small></div></div>
+          <div class="row" style="margin-top:9px"><div class="rl">Gate line</div></div>
           <input type="range" id="usPwLine" min="0" max="1" value="0.5" step="0.01">
           <div class="row" style="margin-top:8px"><div class="rl">Gate depth</div>
             <div class="valchip" id="usPwDepthV">8.0 cm</div></div>
@@ -1829,13 +1779,6 @@
           <div class="note" id="usPwRead" style="margin-top:6px">&mdash;</div>
           <div class="note" id="usPwPrfRead">&mdash;</div>
           <div class="note" id="usPwTruth" style="color:#8fb3c4">&mdash;</div>
-          <div class="ctrst-note">Choose <b>PW Doppler</b> in the display row. The gate is a depth
-            and a length on one line; what it hears is every scatterer inside, so a small gate on
-            the axis gives a thin trace with a clear window under it, and a gate as wide as the
-            lumen fills the window from the slow blood at the wall. The machine measures a
-            <i>shift</i>: the angle cursor is your claim about the vessel, and the velocity is only
-            as right as that claim &mdash; past 60&deg; a few degrees of misjudgement is a large
-            error (the grey line shows what the simulator knows and a machine cannot).</div>
         </div>
       </div>
       <div class="expose us-only" id="usScanRow">
@@ -1859,10 +1802,6 @@
             <button data-region="forearmL">L forearm</button>
             <button data-region="forearmR">R forearm</button>
           </div>
-          <div class="ctrst-note">The AP lumbar field covers L1&ndash;L4; the hip fields sit over
-            the proximal femur. A densitometer scans a WINDOW, not a whole patient &mdash; the
-            arm sweeps it line by line from the feet up, which is why the image builds up
-            the screen.</div>
         </div>
       </div>
       <div class="grp dx-only">
@@ -1875,16 +1814,14 @@
             <button class="dxpad-b dxpad-down"  data-nudge="inf"  title="Move the arm toward the feet">&#9661;</button>
             <span class="dxpad-dot"></span>
           </div>
-          <div class="row" style="margin-top:10px"><div class="rl">Arm <small>couch position</small></div>
+          <div class="row" style="margin-top:10px"><div class="rl">Arm</div>
             <div class="valchip" id="dxHeadV">0 cm</div></div>
-          <div class="row"><div class="rl">Laser <small>across table</small></div>
+          <div class="row"><div class="rl">Laser</div>
             <div class="valchip" id="dxCrossV">0 cm</div></div>
           <div class="mini" style="margin-top:8px">
             <button id="dxLaserHome">&#9678; Centre laser</button>
           </div>
-          <div class="ctrst-note" id="dxPosNote">Up and down drive the arm along the couch. Left
-            and right move only the centring laser across the table &mdash; the arm itself is
-            wide enough to see the whole width, so it never travels sideways.</div>
+          <div class="ctrst-note" id="dxPosNote"></div>
         </div>
       </div>
       <div class="grp dx-only">
@@ -1900,18 +1837,9 @@
           <div class="row" style="margin-top:9px"><div class="rl">Weight</div>
             <div class="valchip" id="dxWtV">70 kg</div></div>
           <input type="range" id="dxWt" min="35" max="160" value="70" step="1">
-          <div class="row" style="margin-top:9px"><div class="rl">Leg <small>rotation at the hip</small></div>
+          <div class="row" style="margin-top:9px"><div class="rl">Leg</div>
             <div class="valchip" id="dxLegV">20° in</div></div>
           <input type="range" id="dxLeg" min="-30" max="30" value="20" step="1">
-          <div class="ctrst-note">The foot brace turns the leg in 15&ndash;25&deg;, which lays the
-            femoral neck flat under the arm. Without it the neck turns toward the beam, projects
-            shorter and reads denser &mdash; about 3&nbsp;% higher with the leg left neutral, far
-            more turned out &mdash; so a positioning change between visits can look like a change
-            in the bone.</div>
-          <div class="ctrst-note">The T-score compares this patient with a <b>young adult of
-            the same sex</b>; the Z-score compares them with someone their own age. That is why
-            an 80-year-old can be osteoporotic by T and entirely unremarkable by Z &mdash; and
-            why a low Z is the one that says something else is going on.</div>
         </div>
       </div>
       <div class="grp dx-only">
@@ -1924,11 +1852,6 @@
             <button id="dxKeep">&#10515; Keep scan</button>
             <button id="dxClear">&#10005; Clear series</button>
           </div>
-          <div class="ctrst-note">This thins the mineral itself, so the attenuation AND the
-            truth move together &mdash; scaling only the picture would be a lie the report
-            could not catch. Scan, drop the slider, scan again: the same skeleton walks from
-            normal through osteopenia and into osteoporosis, and the series below shows what
-            a follow-up study would actually report.</div>
         </div>
       </div>
       <div class="grp dx-only">
@@ -1941,11 +1864,6 @@
           <div class="mini" style="margin-top:8px">
             <button id="dxRoiReset">&#8635; Re-detect levels</button>
           </div>
-          <div class="ctrst-note">Green is what the numbers are actually averaged over. BMD is
-            BMC divided by AREA &mdash; a ratio &mdash; so growing a box does not simply grow
-            the answer; it depends what falls inside. Drag an inter-vertebral cut onto its disc
-            space, or pull the side edges clear of the transverse processes, and watch the
-            table move.</div>
         </div>
       </div>
       <div class="grp dx-only">
@@ -1982,10 +1900,6 @@
           <div class="row" style="margin-top:6px"><div class="rl">mAs</div>
             <div class="valchip" id="mmMasV">60 mAs</div></div>
           <input type="range" id="mmMas" min="4" max="400" value="60" step="1">
-          <div class="ctrst-note">The mammographic beam lives at 24&ndash;34 kV, where the
-            photoelectric effect still tells glandular tissue from fat. Raise the kV and watch
-            that contrast collapse; switch the target/filter and the whole curve shifts with
-            the K-edges. The AEC meters behind the receptor and picks the mAs.</div>
         </div>
       </div>
       <div class="grp mm-only">
@@ -1999,9 +1913,6 @@
           </div>
           <div class="row" style="margin-top:9px"><div class="rl">Paddle drive</div></div>
           <input type="range" id="mmComp" min="45" max="100" value="100" step="1">
-          <div class="ctrst-note">Compression is not optional: thinner tissue means less
-            scatter, less dose, less motion and less overlap &mdash; the image gets better as
-            the paddle gets lower. The force readout is the number the technologist watches.</div>
         </div>
       </div>
       <div class="grp mm-only">
@@ -2012,10 +1923,6 @@
             <button data-ph="breastdense">Breast d</button>
             <button data-ph="acrphantom">QC</button>
           </div>
-          <div class="ctrst-note">Scattered (BI-RADS c) and heterogeneously DENSE (d)
-            breasts carry the same seeded findings &mdash; density is what changes whether you
-            can see them. The QC slab is the accreditation phantom: score the fibres, speck
-            groups and masses you can count, hardest first.</div>
         </div>
       </div>
       <div class="grp mm-only">
@@ -2031,9 +1938,6 @@
           </div>
           <button class="fldose-rst" id="mmReveal" style="width:100%; margin-top:8px">reveal the answer</button>
           <div class="note" id="mmKey" style="margin-top:6px">&mdash;</div>
-          <div class="ctrst-note">The findings are not in the phantom &mdash; each case plants
-            its own, so A&ndash;E are cases you have not seen and some of them are NORMAL.
-            Read the image first, then reveal. Demo carries one of each finding.</div>
         </div>
       </div>
       <div class="grp mm-only">
@@ -2048,11 +1952,6 @@
             <button data-mag="0" class="on">Contact</button>
             <button data-mag="1">Mag &times;1.8</button>
           </div>
-          <div class="ctrst-note">Craniocaudal compresses top-down; the mediolateral oblique
-            turns the gantry 40&ndash;60&deg;, parallel to her pectoral muscle, so the muscle
-            comes into the field. The MAG
-            stand raises the subject toward the tube: a &times;1.8 spot view that overfills
-            the receptor and pays the inverse-square price on the dose meter.</div>
         </div>
       </div>
       <div class="grp mm-only">
@@ -2074,11 +1973,6 @@
           <div class="row" style="margin-top:9px"><div class="rl">Nipple roll</div>
             <div class="valchip" id="mmRollV">0&deg;</div></div>
           <input type="range" id="mmRoll" min="-100" max="100" value="0" step="4">
-          <div class="ctrst-note">Each view is placed on its own. Pull the tissue off the chest
-            wall; on the CC set the receptor at the fold&rsquo;s natural height and keep the
-            medial breast on; on the MLO match the C-arm to her pectoral muscle and lift the
-            breast up and out. Roll the nipple into profile. Then judge the FILM, not the
-            sliders.</div>
         </div>
       </div>
       <div class="grp mm-only">

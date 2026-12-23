@@ -8,6 +8,14 @@ handoff document and is not committed.)
 
 ## 2026-12-23
 
+### Fluoroscopy: the control panel in its own window, and equipment that moves smoothly
+- **The control panel floats over the room**, bottom left, like the monitors; its button puts it back in the console column. A phone keeps it in the column. `floatWin.js` is the shared window.
+- **Dragging always moves the equipment**; anywhere else turns the view. The Orbit / Move equipment buttons are gone.
+- **A dragged joint goes by how far the pointer has moved** since it was taken hold of (`core/carmDrag.js`). It used to go to the angle nearest the pointer, which jumped.
+- **The staff member stands clear of the C-arm and the table** on either side, whatever the C's angle (`core/carmSpace.js`), and can be hidden. The distance slider starts at the nearest place they fit, and is greyed out at the controls.
+- **The table skirt and the ceiling shield are drawn** in the room, on the operator's side and clear of the C (`shields.js`, shared with the film).
+- **Less text in every mode**: the grey teaching paragraphs in the control panels and the brackets that only repeated a label are gone.
+
 ### CT tutorials: the scout step waits for both scouts
 - The step ticked as the first scout started to draw, so pressing Next early met "Go back and take the scouts first". It now ticks when the scan plan opens. The contrast tutorial had the same fault.
 - The contrast tutorial's next step could not be done: the scouts open the image view, where the contrast tab is hidden. Steps inside the contrast and barium panels now bring the room back, and the scan-table and slice steps bring the image.

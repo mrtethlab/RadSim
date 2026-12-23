@@ -12,6 +12,9 @@ import { buildCarm, buildTower, setReceptor, flex, CARM } from './carm.js';
 import { buildOR, buildTable } from './orModel.js';
 import { makeHands } from './fluoroHands.js';
 import { buildStaff } from './anim/films/fluoro/staff.js';
+import { buildShield, buildSkirt } from './anim/films/fluoro/shields.js';
+import { shieldAt, skirtStrips, standBeside } from './core/carmSpace.js';
+import { floatWin } from './floatWin.js';
 import { carmBeam, carmIso } from './core/carmPose.js';
 import { ownsSpace } from './core/keys.js';
 import { fieldArea } from './core/fieldArea.js';
@@ -456,17 +459,26 @@ function entranceNow() {
    column stays where the cart was parked (lift raises it; extend and wig-wag move only the cross-arm
    above it), so this is about 1.6 m from the beam. Or beside the table (+-1: the patient's right
    or left) at the chosen distance from the beam: where a second person, or the one injecting,
-   stands. */
+   stands, clear of the machine and the table (core/carmSpace.js). */
 const OP_AT_CONTROLS = [20, 54];
+const poseOf = () => ({ orbital: F.orbital, tilt: F.tilt, over: F.over, wig: F.wig, ext: F.ext, lift: F.lift, long: F.long });
+const opSideX = () => F.opSide * (Math.sign(ctx.phantomPose().rot[0]) || 1);
+let standKey = '', stand = null;
+function beside() {
+  const iso = isoPoint(), sx = opSideX(), key = JSON.stringify([iso, sx, F.opDist, poseOf(), F.tower]);
+  if (key !== standKey) {
+    standKey = key; const at = (d) => standBeside(iso, sx, d, poseOf(), isoBase(), CARM.LARM, F.tower ? [[...F.tower, 41]] : []);
+    stand = { ...at(F.opDist), near: at(OP_MIN).dist };
+  }
+  return stand;
+}
+const OP_MIN = 40, OP_MAX = 200;
 function operatorAt() {
-  const iso = isoPoint();
   if (!F.opSide) {
     const b = isoBase();
     return { x: b[0] - CARM.LARM - OP_AT_CONTROLS[0], z: b[2] + F.long - OP_AT_CONTROLS[1] };
   }
-  const R = ctx.phantomPose().rot;
-  const rightSign = Math.sign(R[0]) || 1;
-  return { x: iso[0] + F.opSide * rightSign * F.opDist, z: iso[2] };
+  return beside();
 }
 // the operator's distance from the beam's axis at the table, cm (the readout)
 function operatorDist() {
@@ -1025,44 +1037,34 @@ function placeOverlays(active = ctx.S.mode === 'fluoro') {
   const dir = $('flImgDirPane'), to = on ? both : home;
   if (dir && dir.parentElement !== to) to.appendChild(dir);
 }
+/* THE CONTROL PANEL, in a window over the room (bottom left) unless it has been put back in the
+   console column. A phone keeps it in the column: its room is a page of its own. */
+const CTL_KEY = 'radsim.flctl';
+let ctl = null, ctlHome = null;
+function wireControls() {
+  const win = $('flCtl'), grp = $('flCtlGrp'); if (!win || !grp) return;
+  ctlHome = { parent: grp.parentElement, next: grp.nextElementSibling };
+  ctl = floatWin(win, $('flCtlBar'), CTL_KEY, { size: false }); ctl.out = !ctl.state?.off;
+  const put = (out) => { ctl.out = out; ctl.save({ off: !out }); placeControls(); };
+  $('flCtlHide').addEventListener('click', () => put(false));
+  $('flCtlPop').addEventListener('click', () => put(true));
+}
+function placeControls(active = ctx.S.mode === 'fluoro') {
+  if (!ctl) return;
+  const grp = $('flCtlGrp'), body = $('flCtlBody'), out = ctl.out && active && !document.body.classList.contains('mobile');
+  document.body.classList.toggle('flctl-on', out);
+  if (out) { if (grp.parentElement !== body) body.appendChild(grp); ctl.inside(); } else if (grp.parentElement === body) ctlHome.parent.insertBefore(grp, ctlHome.next);
+}
 const MON_KEY = 'radsim.flmon';
 function wireMonitor() {
   const mon = $('flMon'), bar = $('flMonBar'), live = $('flMonLive');
   if (!mon) return;
-  try {
-    const st = JSON.parse(localStorage.getItem(MON_KEY) || 'null');
-    if (st) {
-      if (st.off) mon.classList.add('off');
-      if (st.w) { mon.style.width = st.w; mon.style.height = st.h; }
-      if (st.l) { mon.style.left = st.l; mon.style.top = st.t; mon.style.right = 'auto'; mon.style.bottom = 'auto'; }
-    }
-  } catch (_) { /* per-viewer convenience only */ }
-  const save = () => {
-    try {
-      localStorage.setItem(MON_KEY, JSON.stringify({ off: mon.classList.contains('off'),
-        w: mon.style.width, h: mon.style.height, l: mon.style.left || null, t: mon.style.top || null }));
-    } catch (_) { /* fine without it */ }
-  };
+  const fw = floatWin(mon, bar, MON_KEY), save = () => fw.save({ off: mon.classList.contains('off') });
+  mon.classList.toggle('off', !!fw.state?.off); fw.save({ off: !!fw.state?.off });
   const show = (on) => { mon.classList.toggle('off', !on); $('flMonShow')?.classList.toggle('on', on); save(); placeOverlays(); syncScreens(); };
   $('flMonHide')?.addEventListener('click', () => show(false));
   $('flMonShow')?.addEventListener('click', () => show(mon.classList.contains('off')));
   $('flMonShow')?.classList.toggle('on', !mon.classList.contains('off'));
-  // move by the title bar, kept inside the bay
-  bar?.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    const bay = mon.parentElement.getBoundingClientRect(), r = mon.getBoundingClientRect();
-    const ox = e.clientX - r.left, oy = e.clientY - r.top;
-    try { bar.setPointerCapture(e.pointerId); } catch (_) { /* capture is a nicety */ }
-    const mv = (ev) => {
-      const l = Math.max(0, Math.min(bay.width - r.width, ev.clientX - bay.left - ox));
-      const t = Math.max(0, Math.min(bay.height - 24, ev.clientY - bay.top - oy));
-      Object.assign(mon.style, { left: l + 'px', top: t + 'px', right: 'auto', bottom: 'auto' });
-    };
-    const up = () => { bar.removeEventListener('pointermove', mv); save(); };
-    bar.addEventListener('pointermove', mv);
-    bar.addEventListener('pointerup', up, { once: true });
-    bar.addEventListener('pointercancel', up, { once: true });
-  });
   if (window.ResizeObserver) new ResizeObserver(() => { syncScreens(); save(); }).observe(mon);
   if (!live) return;
   // drag the live image: float the tabletop
@@ -1213,7 +1215,8 @@ function renderReadouts() {
   set('flStEV', uSv(staffEffective(F.staff, F.prot.apron)));
   set('flSkinV', (F.skinMGy < 10 ? F.skinMGy.toFixed(2) : F.skinMGy.toFixed(1)) + ' mGy');
   set('flOpDistV', operatorDist() + ' cm');
-  const od = $('flOpDist'); if (od) od.disabled = !F.opSide;     // (at the controls: where the column is)
+  // (at the controls it is where the column is: shown, not set)
+  const od = $('flOpDist'); if (od) { const d = operatorDist(); od.disabled = !F.opSide; od.min = F.opSide ? Math.ceil(beside().near / 5) * 5 : OP_MIN; od.max = Math.max(OP_MAX, d); od.value = d; }
   // source-to-skin: below 30 cm a mobile C-arm's spacer cone would be against the patient
   if (ctx.S.mode === 'fluoro') {
     const e = entranceNow(), ssd = $('flSsdV');
@@ -1289,25 +1292,28 @@ function buildRig() {
   operator = buildStaff();
   operator.g.visible = false;
   rig.parent.add(operator.g);
+  // the lead that hangs in the room: the skirt from the table's rail, the shield from the ceiling
+  skirt = buildSkirt(10); shield = buildShield();
+  for (const g of [skirt, shield]) { g.visible = false; g.traverse((o) => { if (o.isMesh) o.castShadow = !o.material.transparent; }); rig.parent.add(g); }
 }
-let operator = null, hands = null;
+let operator = null, hands = null, skirt = null, shield = null;
 const JOINT_SLIDER = { orbital: 'flOrb', tilt: 'flTilt', lift: 'flLift', ext: 'flExt', wig: 'flWig', long: 'flLong' };
 function syncOperator(on) {
   if (!operator) return;
-  operator.g.visible = on;
+  operator.g.visible = on && F.staffShown !== false;
+  skirt.visible = on && !!F.prot.skirt; shield.visible = on && !!F.prot.ceiling;
   if (!on) return;
   // facing what they work on: the control panel's screen from beside the cart, the table from beside it
-  const p = operatorAt(), iso = isoPoint(), P = F.prot;
+  const p = operatorAt(), iso = isoPoint(), P = F.prot, sx = Math.sign(p.x - iso[0]) || 1;
   operator.g.position.set(p.x, FLOOR_Y, p.z);
   operator.g.rotation.y = F.opSide ? Math.atan2(iso[0] - p.x, iso[2] - p.z) : 0.5;
   operator.apron.visible = !!P.apron; operator.collar.visible = !!P.collar; operator.glasses.visible = !!P.glasses;
+  // both on the operator's side, clear of the C: the skirt's strips aside where it passes through
+  if (skirt.visible) { skirt.rotation.y = sx > 0 ? 0 : Math.PI; const { strips, box } = skirt.userData, z0 = sx > 0 ? box.z0 : -(box.z0 + box.n * box.w); const h = skirtStrips(sx, { ...box, z0 }, poseOf(), isoBase(), CARM.LARM); strips.forEach((m, i) => { m.visible = sx > 0 ? h[i] : h[box.n - 1 - i]; }); }
+  if (shield.visible) { const at = shieldAt(iso, p, poseOf(), isoBase(), CARM.LARM); shield.position.set(at.x, 0, at.z); shield.rotation.y = sx > 0 ? 0 : Math.PI; }
 }
-/* The room's drags (app.js): on the equipment when Move equipment is chosen, else the view's. */
+/* The room's drags (app.js): on a part of the machine it moves that part, anywhere else the view turns. */
 export const fluoroPointer = (e, phase, cam, canvas) => !!hands?.pointer(e, phase, cam, canvas);
-function setDrag(m) {
-  document.querySelectorAll('#flDragSel button').forEach((b) => b.classList.toggle('on', b.dataset.fldrag === m));
-  hands?.mode(m === 'equip');
-}
 
 export function fluoroSyncScene() {
   if (!ctx || !rig) return;
@@ -1578,9 +1584,10 @@ export function fluoroApplyMode(on) {
   // Desktop layout: the monitor moves one pane left and the pedal follows it — see
   // core/paneDock.js, which ultrasound shares.
   dockConsole(on, $('flPedalRow'));
-  setDrag('orbit');
+  hands?.mode(on);
+  placeControls(on);
   // the room first: the machine, the table and the theatre round them
-  if (on) ctx.three.setOrbit({ az: 0.82, el: 0.36, rad: 430, t: [-50, 0, -10] });
+  if (on) ctx.three.setOrbit({ az: 0.82, el: 0.36, rad: 430, t: [-50, -45, -10] });
   placeOverlays(on);
   if (on) {
     ensureWorker();
@@ -1623,16 +1630,16 @@ export function initFluoro(context) {
     });
   });
   $('flEdge')?.addEventListener('change', (e) => { F.edge = e.target.checked; });
-  document.querySelectorAll('#flDragSel button').forEach((b) => b.addEventListener('click', () => setDrag(b.dataset.fldrag)));
   addEventListener('keydown', arrowKeys);
   wireMonitor();
+  wireControls();
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' && ctx.S.mode === 'fluoro' && !e.repeat && !ownsSpace(document.activeElement)) {
       e.preventDefault(); pedalDown();
     }
   });
   addEventListener('keyup', (e) => { if (e.code === 'Space') pedalUp(); });
-  addEventListener('resize', () => syncScreens());
+  addEventListener('resize', () => { syncScreens(); placeControls(); });
   // a Space released after focus left the window never reaches keyup, and the beam stayed on:
   // losing the window takes the foot off the pedal, as a dead-man switch should
   addEventListener('blur', () => { if (F.pedal) pedalUp(); });
@@ -1926,6 +1933,7 @@ export function initFluoro(context) {
     fluoroSyncScene(); renderReadouts();
   }));
   $('flOpDist')?.addEventListener('input', (e) => { F.opDist = +e.target.value; fluoroSyncScene(); renderReadouts(); });
+  $('flStaffShow')?.addEventListener('change', (e) => { F.staffShown = e.target.checked; fluoroSyncScene(); });
   for (const [id, k] of [['flPApron', 'apron'], ['flPCollar', 'collar'], ['flPGlasses', 'glasses'],
     ['flPCeiling', 'ceiling'], ['flPSkirt', 'skirt']]) {
     $(id)?.addEventListener('change', (e) => { F.prot[k] = e.target.checked; fluoroSyncScene(); renderReadouts(); });

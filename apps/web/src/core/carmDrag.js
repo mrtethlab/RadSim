@@ -1,4 +1,4 @@
-/* THE C-ARM MOVED BY HAND (fluoroscopy's Move equipment). Each place it is taken hold of moves one
+/* THE C-ARM MOVED BY HAND (fluoroscopy). Each place it is taken hold of moves one
    joint and no other: a machine's brakes are let off one at a time.
 
      the receptor, its side toward the head or the feet   tilt (cranial / caudal)
@@ -9,8 +9,8 @@
      the handles at the back of the cart                  the cart along the patient's long axis
      the workstation                                      over the floor
 
-   The point taken hold of is followed: the joint goes to the angle or the distance that brings it
-   nearest the line of sight through the pointer. No three.js here. */
+   The joint moves by how far the pointer has gone since it was taken hold of, along the way the
+   held point moves on screen: never to where the pointer is, which jumped. No three.js here. */
 import { partPoint } from './carmPose.js';
 
 // key: the joint; at: the handle's middle in its part's frame (cm); r: the size of its mark
@@ -27,21 +27,21 @@ export const GRABS = [
 /* Which joint a point on the receptor's housing moves: the side it is on, seen down the beam. */
 export const receptorSide = ([x, , z]) => (Math.abs(z) > Math.abs(x) ? 'tilt' : 'orbital');
 
-// how far p is off the ray (o, d: a unit vector), against its distance along it
-function off(p, { o, d }) {
-  const v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]], t = Math.max(1, v[0] * d[0] + v[1] * d[1] + v[2] * d[2]);
-  return Math.hypot(v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]) / t;
+/* How far the held point moves on screen (pixels, [x, y]) for one degree or one centimetre of its
+   joint, about where it is now. grab { key, part, p }: p the point held, in its part's frame;
+   px(point) the room to the screen. Worked out once, as it is taken hold of. */
+export function dragRate(grab, q, px, base, larm, floor) {
+  const [lo, hi] = LIMITS[grab.key], v = q[grab.key] || 0, a = Math.max(lo, v - 1), b = Math.min(hi, v + 1);
+  const [p0, p1] = [a, b].map((u) => px(partPoint(grab.part, grab.p, { ...q, [grab.key]: u }, base, larm, floor)));
+  return [(p1[0] - p0[0]) / (b - a), (p1[1] - p0[1]) / (b - a)];
 }
-/* The joint's new value: q the machine's pose now, grab { key, part, p } (p the point held, in its
-   part's frame), ray the pointer's line of sight. Looked for near where it is, so an arc seen edge
-   on does not jump to its other half; to the nearest half degree or half centimetre. */
-export function dragJoint(grab, ray, q, base, larm, floor) {
-  const [lo, hi] = LIMITS[grab.key], W = (hi - lo) / 6, now = q[grab.key] || 0, f = (v) => off(partPoint(grab.part, grab.p, { ...q, [grab.key]: v }, base, larm, floor), ray);
-  let a = Math.max(lo, now - W), b = Math.min(hi, now + W), best = now, fb = f(now);
-  for (let k = 0; k <= 40; k++) { const v = a + (b - a) * k / 40, y = f(v); if (y < fb) { fb = y; best = v; } }
-  a = Math.max(lo, best - W / 20); b = Math.min(hi, best + W / 20);
-  for (let k = 0; k < 30; k++) { const m = a + (b - a) / 3, n = b - (b - a) / 3; if (f(m) < f(n)) b = n; else a = m; }
-  return Math.round((a + b)) / 2;
+/* The joint after a drag of (dx, dy) pixels from where it was taken hold of, at `from`. A point
+   moving nearly straight at the eye hardly moves on screen: MIN_RATE keeps a small drag from
+   becoming a large swing there. To the nearest half degree or half centimetre. */
+export const MIN_RATE = 1.6;
+export function dragBy(key, rate, from, dx, dy) {
+  const [lo, hi] = LIMITS[key], n = Math.hypot(...rate), u = n > 0.15 ? [rate[0] / n, rate[1] / n] : [1, 0];
+  return Math.round(2 * Math.max(lo, Math.min(hi, from + (dx * u[0] + dy * u[1]) / Math.max(n, MIN_RATE)))) / 2;
 }
 
 /* The workstation on the floor: p [x, z] kept inside the room and out of what stands in it.
