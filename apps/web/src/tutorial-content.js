@@ -684,7 +684,7 @@ export const CONSOLE_STEPS = [
   {
     sel: '.cc .scrn table.t',
     title: 'Series 1: the scouts',
-    text: 'Each row is one scout. Click any cell to change it. <b>S</b> and <b>I</b> are millimetres '
+    text: 'Each row is one scout. Click any cell to change it, type the new value and press Enter. <b>S</b> and <b>I</b> are millimetres '
       + 'superior and inferior to the landmark, so S60 to I280 starts 6 cm above the sternal notch '
       + 'and ends 28 cm below it. Plane 0 is the frontal view and 90 the lateral. The locations are '
       + 'red until the table has been zeroed. On the picture, click the feet or the space in front of the '
@@ -716,12 +716,20 @@ export const CONSOLE_STEPS = [
     goal: { label: 'Open the console', done: () => !!CC()?.state.open },
   },
   {
-    sel: '.cc [data-a="confirm"], .cc [data-a="unconfirm"]',
+    sel: '.cc [data-a="confirm"], .cc [data-a="pause"]',
     title: 'Confirm',
-    text: 'Confirm hands the prescription to the scanner and arms the keys. No x-rays yet. If '
-      + 'anything on the screen changes after this, it has to be confirmed again.',
+    text: 'Confirm hands the prescription to the scanner and arms the keys. No x-rays yet. The '
+      + 'screen changes to the scan in progress, and Confirm becomes Pause.',
     before: ccExam(0),
     goal: { label: 'Confirm the scouts', done: () => !!ccScouts() && ccScouts().stage !== 'rx' },
+  },
+  {
+    sel: ['.cc [data-prog]', '.cc [data-rti]'],
+    title: 'The scan in progress',
+    text: 'One bar for each scout, in seconds. The thin part is the wait and the breathing '
+      + 'instruction, the thick part is the x-rays, and yellow is what has gone by. The box at the top '
+      + 'right says what the scanner is waiting for. It turns red when the table has to be moved.',
+    needs: 'Go back and confirm the scouts first.',
   },
   {
     sel: ['.cc-desk .ky', '.cc-desk .msg'],
@@ -772,13 +780,31 @@ export const CONSOLE_STEPS = [
     goal: { label: 'Open the recon tab', done: () => CC()?.state.tab === 'recon' },
   },
   {
-    sel: '.cc [data-a="confirm"], .cc [data-a="unconfirm"]',
+    sel: ['.cc [data-a="cl:apps:all"]', '.cc [data-a="cl:apps:0"]'],
+    title: 'Auto Apps: reformats by themselves',
+    text: 'Click the <b>Auto Apps</b> cell and choose <b>DirectMPR</b>. Press <b>Start New</b>, click an '
+      + '<b>Unused</b> key and pick <b>2MM AVG CORONAL</b> from the list. With <b>Auto Batch</b> on, the coronal images '
+      + 'are made as soon as the scan is reconstructed. With it off, a screen opens after the scan where you '
+      + 'set their range yourself.',
+    before: async () => { await ccExam(1)(); if (CC()) { CC().state.tab = 'recon'; CC().app.dirty(); } },
+    goal: { label: 'Set up a batch protocol with Auto Batch on', done: () => !!ccScan()?.groups.some((v) => Object.values(v.mpr || {}).some((q) => q.batch.some((p) => p.auto))) },
+  },
+  {
+    sel: '.cc [data-a="confirm"], .cc [data-a="pause"]',
     title: 'Confirm the scan',
     text: 'The same key as for the scouts. It checks the prescription, gives any dose warning and arms the '
       + 'scanner.',
     needs: 'The scouts have not been taken yet.',
     before: ccExam(1),
     goal: { label: 'Confirm the scan', done: () => ccScan()?.stage === 'confirmed' || !!ccScan()?.scanned },
+  },
+  {
+    sel: ['.cc [data-a="pause"]', '.cc [data-a="fence"]'],
+    title: 'Pause, and Jump the Fence',
+    text: '<b>Pause</b> lets the group being scanned finish and holds the next one. While it is held, the '
+      + 'key beside it, <b>Jump the Fence</b>, goes back to the prescription. Groups already scanned are '
+      + 'locked, the rest can be changed, and Confirm carries on from there. Press Pause again to resume.',
+    needs: 'Go back and confirm the scan first.',
   },
   {
     sel: ['.cc-desk .ky', '.cc-desk .msg'],
@@ -792,7 +818,7 @@ export const CONSOLE_STEPS = [
     sel: '.cc-mon',
     title: 'The images',
     text: 'The images come in one after another as they are reconstructed. The list on the left has every '
-      + 'recon. Scroll through the slices, and set the window with the sliders or by dragging with the '
+      + 'recon, with the reformats as series of their own from 200. Scroll through the slices, and set the window with the sliders or by dragging with the '
       + 'right button. R2 opens in a lung window.',
     needs: 'The chest has not been scanned yet.',
     before: async () => { await ccExam(1)(); if (ccScan()?.scanned) CC().app.mon.show('img', true); },

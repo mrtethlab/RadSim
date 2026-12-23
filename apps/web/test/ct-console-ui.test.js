@@ -7,11 +7,11 @@ import { readFileSync } from 'node:fs';
 import * as T from '../src/tutorial-content.js';
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-const shell = src('ctConsole.js'), screens = src('ctConsoleScreens.js'), dialogs = src('ctConsoleDialogs.js');
+const shell = src('ctConsole.js'), screens = src('ctConsoleScreens.js'), dialogs = src('ctConsoleDialogs.js'), mpr = src('ctConsoleMPR.js');
 const block = (s, from, to) => s.slice(s.indexOf(from), s.indexOf(to, s.indexOf(from)));
 const table = block(dialogs, 'Object.assign(A.actions, {', 'Object.assign(A.inputs, {') + block(shell, 'actions: { close', 'inputs: {}');
 const has = (n) => new RegExp(`(^|[\\s{,])${n}(: |,\\s|:async|\\()`, 'm').test(table);
-const named = (s) => [...s.matchAll(/data-(?:a|dbl)="([a-zA-Z]+)[:"$]/g), ...s.matchAll(/\bbv\((?:`[^`]*`|'[^']*'|[\w.]+), ['`]([a-zA-Z]+)[:'`]/g)].map((m) => m[1]);
+const named = (s) => [...s.matchAll(/data-(?:a|dbl)="([a-zA-Z]+)[:"$]/g), ...s.matchAll(/\bbigKey\('([a-z]+)'/g), ...s.matchAll(/\bbv\((?:`[^`]*`|'[^']*'|[\w.]+), ['`]([a-zA-Z]+)[:'`]/g)].map((m) => m[1]);
 
 test('every button on the console has something to do', () => {
   const names = new Set([...named(screens), ...named(shell)]);
@@ -24,7 +24,30 @@ test('the console tutorial points at buttons the console draws', () => {
   for (const s of T.CONSOLE_STEPS) {
     assert.ok(s.title && s.text);
     for (const sel of [].concat(s.sel)) for (const [, a, arg] of sel.matchAll(/\[data-a="(\w+)(?::([\w-]+))?"\]/g)) { n++; assert.ok(has(a), `${s.title}: no action "${a}"`); if (a === 'nav') assert.ok(screens.includes(`['${arg}', '`), `${s.title}: no menu "${arg}"`); }
-    for (const sel of [].concat(s.sel)) for (const [, d] of sel.matchAll(/\[data-(dose|tabs|slots)\]/g)) { n++; assert.ok(screens.includes(`<div data-${d} `), `${s.title}: nothing is marked data-${d}`); }
+    for (const sel of [].concat(s.sel)) for (const [, d] of sel.matchAll(/\[data-(dose|tabs|slots|prog|rti)\]/g)) { n++; assert.ok(new RegExp(`<div (class="\\w+" )?data-${d}[ >]`).test(screens), `${s.title}: nothing is marked data-${d}`); }
   }
   assert.ok(n >= 12, `${n} names checked`);
+});
+
+// A window names what its buttons do with "d.x", and carries x in its own act table.
+test('every button in a pop-up window has something to do', () => {
+  for (const [f, s] of [['ctConsoleMPR.js', mpr], ['ctConsoleDialogs.js', dialogs]]) {
+    const names = new Set([...s.matchAll(/['"`]d\.([a-zA-Z]+)(?=[:'"`])/g)].map((m) => m[1]));
+    assert.ok(names.size > 5, `${f}: ${names.size} names found`);
+    for (const n of names) assert.ok(new RegExp(`[{,(\\s]${n}(: (async )?(\\w+|\\([^)]*\\)) ?=>|: \\w+[,\\s}]|\\()`).test(s), `${f}: no action "d.${n}"`);
+  }
+});
+
+test('while a scan is in progress the Confirm key gives way to Pause and Jump the Fence', () => {
+  const page = block(screens, 'function progress() {', '\n  }\n');
+  assert.ok(page.includes('pauseKey(st.hold)') && page.includes("fenceKey(st.hold !== 'held')") && !page.includes('confirmKey('));
+  const prior = screens.match(/\$\{st\.edit \? act\('Prior<br>Series'[^}]*\}\) : act\('Select<br>New<br>Protocol', 'newproto'/);
+  assert.ok(prior, 'Prior Series only while a protocol is being edited');
+});
+
+// x runs to image right, which is the patient's left: what is shown and what is typed must agree on it.
+test('the R/L center is lettered from the patient', () => {
+  const scan = src('ct.js');
+  assert.equal(screens.split("C.fmtSigned(-r.rl, 'R', 'L')").length - 1, 2); assert.equal(dialogs.split("dirs: ['R', 'L']").length - 1, 2);
+  assert.ok(!/fmtSigned\(r\.rl/.test(screens) && !dialogs.includes("dirs: ['L', 'R']") && scan.includes("f(o.ml, 'L', 'R')"));
 });

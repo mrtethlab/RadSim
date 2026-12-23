@@ -81,3 +81,36 @@ test('the protocol list: fifteen numbered places to a page', () => {
   const chest = C.LIBRARY.filter((p) => p.region === 'Chest' && p.pop === 'Adult'), g = C.protocolPage(chest, 'Chest'); assert.equal(g.rows.length, 15); assert.equal(g.pages, 1); assert.equal(g.rows[11].p.name, 'Cardiac CTA'); assert.equal(g.rows[4].p, null);
   const many = Array.from({ length: 15 }, (_, i) => ({ id: `1.${i + 1}` })); assert.equal(C.protocolPage(many, 'Head', 0, true).pages, 2); assert.equal(C.protocolPage(many, 'Head', 9, true).rows[0].id, '1.16'); assert.equal(C.freePlace(many, 'Head'), '1.16'); assert.equal(C.freePlace(chest, 'Chest'), '5.4');
 });
+
+test('a typed value: the letter before or after, none keeps the side, anything else is refused', () => {
+  const dirs = ['S', 'I'], p = (t, now = -30) => C.parseEntry(t, { dirs, now });
+  assert.deepEqual(['S40', 's40', '40s', 'I40', '40 i', '40', '-40', '+40', '0'].map((t) => p(t)), [-40, -40, -40, 40, 40, -40, -40, 40, 0]); assert.equal(p('40', 30), 40);
+  assert.deepEqual(['', 'S', '40R', 'S40I', 'S-40', '4 0', '1.2.3', 'abc'].map((t) => p(t)), Array(8).fill(null));
+  assert.equal(C.parseEntry('2.5'), 2.5); assert.equal(C.parseEntry('-2'), null); assert.equal(C.parseEntry('S2'), null);
+  assert.equal(C.parseEntry('n', { word: 'N' }), 'N'); assert.equal(C.parseEntry('d', { word: 'N' }), null);
+});
+test('DirectMPR: a group starts a session, goes on with the one before it only when it carries on the same scan, or is off', () => {
+  const g = (o) => C.mkGroup({ start: 0, end: 50, thk: 5, interval: 5, ...o }), L = [g(), g({ start: 55, end: 100 }), g({ start: 105, end: 150 })];
+  assert.equal(C.mprCombines(L, 1, 1), false);
+  L[0].mpr = { 1: { session: 'new', batch: [C.mkBatch('2MM AVG CORONAL')] } }; assert.equal(C.mprCombines(L, 1, 1), true); assert.equal(C.mprCombines(L, 1, 2), false); assert.equal(C.mprCombines(L, 0, 1), false);
+  for (const o of [{ thk: 2.5 }, { interval: 2.5 }, { rot: 1 }, { sfov: 'Head' }, { start: 70 }, { start: 30 }]) assert.equal(C.mprCombines([L[0], { ...L[1], ...o }], 1, 1), false, JSON.stringify(o));
+  L[1].mpr = { 1: { session: 'combine', batch: [] } }; L[2].mpr = { 1: { session: 'combine', batch: [] } };
+  assert.deepEqual(C.mprMembers(L, 0, 1), [0, 1, 2]); assert.equal(C.mprSession(L, 2, 1).first, 0); assert.equal(C.mprSession(L, 2, 2), null);
+  L[1].thk = 2.5; C.settleMPR(L); assert.deepEqual(L.map((v) => !!v.mpr[1]), [true, false, false]);
+  assert.equal(C.canReformat(g({ type: 'Cine' })), false);
+});
+test('the reformats of a batch: across the outline, centred on it, in order, and numbered from the series', () => {
+  const box = { x: [-180, 180], y: [-130, 100], z: [-30, 110], fov: 380 }, by = (n) => C.reformatPlan(C.BATCH.find((b) => b.name === n), box);
+  assert.deepEqual(by('2MM AVG CORONAL'), { from: 100, step: -2, count: 116 });      // front to back
+  assert.deepEqual(by('2MM AVG SAGITTAL'), { from: -180, step: 2, count: 181 });     // right to left
+  assert.deepEqual(by('20MM AXIAL MIP'), { from: -30, step: 5, count: 29 });
+  assert.deepEqual(by('Paddle Wheel'), { from: 0, step: 10, count: 18, at: [0, -15, 0] });
+  assert.equal(C.reformatNumber(2, []), 200); assert.equal(C.reformatNumber(2, [200, 201, 300]), 202);
+  assert.equal(new Set(C.BATCH.map((b) => b.name)).size, 12); for (const b of C.BATCH) assert.ok(C.RENDER[b.mode], b.name);
+});
+test('the progress screen: a minute at most, moving on with a longer scan; the bar fills part by part', () => {
+  const r = { prep: 57, breath: 4, scan: 10, anim: 5 };
+  assert.deepEqual(C.progressAxis([{ prep: 4, scan: 4 }]), { total: 10, span: 10, from: 0 }); assert.equal(C.progressAxis([{ prep: 20, scan: 13 }]).span, 40);
+  assert.deepEqual([0, 49, 60, 67].map((t) => C.progressAxis([r], t).from), [0, 0, 10, 10]);
+  assert.deepEqual([['wait', 9], ['delay', 20], ['delay', 99], ['breath', 1], ['breath', 99], ['scan', 2.5], ['scan', 99], ['done', 0]].map(([s, t]) => C.progressAt(r, s, t)), [0, 20, 53, 54, 57, 62, 67, 67]);
+});

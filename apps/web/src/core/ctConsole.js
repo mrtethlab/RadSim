@@ -150,7 +150,7 @@ export const zoneForKg = (kg) => { const z = PED_ZONES.findIndex((q) => (q.lb ? 
 /* ---------------------------------------------------------------- building a prescription */
 export const DEFAULT_V = { type: 'Helical', cardiac: null, rotLen: 'Full', rot: 0.6, cov: 40, thk: 2.5, pitch: 63 / 64, start: 0, end: 200, interval: 2.5, tilt: 0, sfov: 'Large Body', kv: 120, gsi: false, hiRes: false, mar: false, shuttle: false, passes: 2, hr: 70, prep: 0, isd: 1, hold: 0, breathe: 0, cineDur: 2, voice: { msg: 1, lights: true, countdown: true } };
 export const DEFAULT_MA = { auto: true, smart: false, ni: 12, ref: 12, min: 100, max: 500, manual: 200 };
-export const DEFAULT_R = { dfov: 36, rl: 0, ap: 0, kernel: 'Stnd', matrix: 512, mode: 'Full', iq: false, asir: 0, ww: 400, wl: 40, thk: 2.5, interval: 2.5, apps: 'Off', film: { auto: false, camera: 'film1', format: '12', ww: 400, wl: 40 } };
+export const DEFAULT_R = { dfov: 36, rl: 0, ap: 0, kernel: 'Stnd', matrix: 512, mode: 'Full', iq: false, asir: 0, ww: 400, wl: 40, thk: 2.5, interval: 2.5, film: { auto: false, camera: 'film1', format: '12', ww: 400, wl: 40 } };
 export const DEFAULT_PREP = { on: false, dynamic: true, loc: 0, ma: 40, delay: 8, isd: 2, threshold: 120, diag: 4.1, localizer: false, voice: false, msg: 1, minDelay: false };
 export const copy = (o) => JSON.parse(JSON.stringify(o));
 export const mkGroup = (o = {}) => { const { ma, ...v } = o; return settle({ ...copy(DEFAULT_V), ...copy(v), ma: { ...DEFAULT_MA, ...ma } }, true); };
@@ -175,6 +175,56 @@ export function reconRange(v, slot) {
 }
 export const setReconRange = (v, slot, q) => { (v.rec ||= {})[slot] = { ...v.rec[slot], ...q }; };
 export const reconImages = (v, r) => { if (isCine(v) || passesOf(v) > 1) return imagesOf(v); const q = reconRange(v, r.slot); return Math.round(Math.abs(q.to - q.from) / Math.max(r.interval, 0.1) + EPS) + 1; };
+
+/* ---------------------------------------------------------------- DirectMPR (Auto Apps)
+   Reformats made from a group's recon without asking for them afterwards. A group is Off, starts a
+   session (`new`) or goes on with the one before it (`combine`): v.mpr[slot] = { session, batch }. A
+   session has up to five batch protocols, each { name, film, auto, store, ... }. */
+const B = (name, plane, thk, spacing, mode = 'Average', o = {}) => ({ name, plane, thk, spacing, mode, ...o });
+export const BATCH = [B('2MM AVG CORONAL', 'coronal', 2, 2), B('2MM AVG SAGITTAL', 'sagittal', 2, 2), B('20MM AXIAL MIP', 'axial', 20, 5, 'MIP'), B('20MM CORONAL MIP', 'coronal', 20, 5, 'MIP'), B('2MM CORONAL', 'coronal', 2, 1), B('2MM SAGITTAL', 'sagittal', 2, 1),
+  B('10MM CORONAL MIP', 'coronal', 10, 5, 'MIP'), B('10MM SAGITTAL MIP', 'sagittal', 10, 5, 'MIP'), B('Paddle Wheel', 'rotate', 5, 10), B('CT Abdomen1 Cor 3 Avg', 'coronal', 3, 2), B('CT Abdomen2 Sag 5 Avg', 'sagittal', 5, 2.5), B('CT C Spine1 Cor 3 Avg', 'coronal', 3, 2)];
+export const RENDER = { Average: 'standard', 'Min-IP': 'minip', MIP: 'mip' };
+export const MPR_BATCHES = 5, MPR_IMAGES = 2000;
+export const mkBatch = (name) => ({ name, film: false, auto: false, store: false, camera: 'film1', format: '12', copies: 1, sheet: 'new' });
+// reformats need a volume: not cine, not shuttled, and more than one image
+export const canReformat = (v) => !isCine(v) && passesOf(v) === 1 && imagesPerPass(v) > 1;
+// the group whose session group i belongs to, and that session
+export function mprSession(groups, i, slot) { for (let k = i; k >= 0; k--) { const q = groups[k].mpr?.[slot]; if (!q) return null; if (q.session === 'new') return { first: k, batch: q.batch }; } return null; }
+export const mprMembers = (groups, first, slot) => { const out = [first]; for (let k = first + 1; k < groups.length && groups[k].mpr?.[slot]?.session === 'combine'; k++) out.push(k); return out; };
+// a group can go on with the session before it when it was scanned the same way, end to end with it
+export function mprCombines(groups, i, slot) {
+  const v = groups[i], a = groups[i - 1]; if (!a || !mprSession(groups, i - 1, slot) || !canReformat(v) || ['type', 'thk', 'interval', 'sfov', 'rot', 'tilt'].some((k) => a[k] !== v[k])) return false;
+  const [al, ah, bl, bh] = [Math.min(a.start, a.end), Math.max(a.start, a.end), Math.min(v.start, v.end), Math.max(v.start, v.end)], gap = Math.max(bl - ah, al - bh), step = isHelical(v) ? v.interval : v.thk; return gap <= step + 0.01 && gap >= -step - 0.01;
+}
+// after any edit: a session that can no longer hold is off
+export function settleMPR(groups) { groups.forEach((v, i) => { for (const slot in v.mpr || {}) if (!canReformat(v) || (v.mpr[slot].session === 'combine' && !mprCombines(groups, i, slot))) delete v.mpr[slot]; }); }
+export const mprImages = (groups, first, slot, r) => mprMembers(groups, first, slot).reduce((n, k) => n + reconImages(groups[k], r), 0);
+/* The planes of one batch: across the patient's outline { x, y, z: [lo, hi] mm, fov } at the spacing, centred on
+   it, front to back or right to left; a rotation turns through a half circle about the middle of the outline. */
+export function reformatPlan(b, box) {
+  if (b.plane === 'rotate') { const n = b.count || Math.max(1, Math.round(180 / b.spacing)); return { from: 0, step: b.spacing, count: n, at: [(box.x[0] + box.x[1]) / 2, (box.y[0] + box.y[1]) / 2, 0] }; }
+  const [lo, hi] = b.range || box[{ coronal: 'y', sagittal: 'x', axial: 'z' }[b.plane]], n = b.count || Math.max(1, Math.floor((hi - lo) / b.spacing + EPS) + 1), half = (n - 1) * b.spacing / 2, mid = (lo + hi) / 2, dir = b.plane === 'coronal' ? -1 : 1;   // x runs to the patient's left
+  return { from: +(mid - dir * half).toFixed(3), step: dir * b.spacing, count: n };
+}
+// a reformat series takes the hundreds of the series it was made from: 200, 201... from series 2
+export const reformatNumber = (series, used) => { let n = series * 100; while (used.includes(n)) n++; return n; };
+
+/* ---------------------------------------------------------------- what the operator types
+   A number, with its letter in front or behind (S40, 40i) where the value has a direction: dirs = [negative, positive].
+   No letter keeps the side the value is on. `word`: a letter accepted by itself. null = not a value. */
+export function parseEntry(text, { dirs, word, now = 0 } = {}) {
+  const t = String(text).trim().toUpperCase(); if (word && t === word) return word;
+  const m = t.match(/^([A-Z]?)\s*([+-]?)(\d+\.?\d*|\.\d+)\s*([A-Z]?)$/); if (!m || (m[1] && m[4])) return null; const c = m[1] || m[4], n = parseFloat(m[3]);
+  if (!dirs) return c || m[2] === '-' ? null : n; if (c && !dirs.includes(c) || c && m[2]) return null;
+  return (c ? c === dirs[0] : m[2] ? m[2] === '-' : now < 0) ? -n || 0 : n;
+}
+
+/* ---------------------------------------------------------------- the progress screen
+   One bar per scout or group: a thin part (delay and breathing instruction) and a thick one (the scan), s. The
+   axis shows a minute at most and moves on with the scan. */
+export const progressAxis = (rows, t = 0) => { const total = Math.max(10, ...rows.map((r) => r.prep + r.scan)), span = Math.min(60, Math.ceil(total / 10 - EPS) * 10), from = total > 60 ? clamp(Math.floor((t - 50) / 10 + EPS) * 10, 0, Math.ceil((total - 60) / 10) * 10) : 0; return { total, span, from }; };
+// how far along its bar a row is, from the part it is in
+export const progressAt = (r, stage, t) => (stage === 'delay' ? clamp(t, 0, Math.max(0, r.prep - r.breath)) : stage === 'breath' ? r.prep - r.breath + clamp(t, 0, r.breath) : stage === 'scan' ? r.prep + r.scan * clamp(t / (r.anim || r.scan), 0, 1) : stage === 'done' ? r.prep + r.scan : 0);
 export function mkSeries(o = {}) {
   const groups = (o.groups || [{}]).map(mkGroup); groups.forEach((g, i) => settle(g, i === 0));
   const first = groups[0], recons = (o.recons || [{}]).map((r, i) => mkRecon(r.slot || i + 1, { thk: first.thk, interval: isHelical(first) ? first.interval : first.thk, ...r })); followR1(recons);

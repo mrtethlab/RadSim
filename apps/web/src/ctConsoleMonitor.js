@@ -41,8 +41,8 @@ export function makeMonitor(A) {
   function items(x) {
     const out = []; for (const s of x.series) {
       if (s.kind === 'dose' || s.kind === 'shot') { out.push({ key: `${x.number}/${s.number}`, t: `${s.number} ${s.desc}`, x, s }); continue; }
-      for (const id of s.scans || []) { const e = b.scanOf(id); if (e) for (const r of e.recons) { const n = r.series || s.number; out.push({ key: `${id}/${r.id}`, t: `${n} ${r.series ? r.name.replace(/^\d+ /, '') : s.desc} <small>${s.groups.length > 1 ? `G${e.group} ` : ''}${r.series ? 'Retro' : 'R' + (r.slot || 1)}</small>`, x, s, e, r }); } }
-    } return out;
+      for (const id of s.scans || []) { const e = b.scanOf(id); if (e) for (const r of e.recons) { const n = r.series || s.number; out.push({ key: `${id}/${r.id}`, t: `${n} ${r.series ? r.name.replace(/^\d+ /, '') : s.desc} <small>${s.groups.length > 1 && !r.mpr ? `G${e.group} ` : ''}${r.mpr ? 'RFMT' : r.series ? 'Retro' : 'R' + (r.slot || 1)}</small>`, x, s, e, r }); } }
+    } return out.sort((p, q) => (p.r?.series || 0) - (q.r?.series || 0));   // the series made from the scans come after them
   }
   const have = (i) => { const n = b.reconSpan(i.e, i.r).count, j = job(i.e, i.r); return j && j.status !== 'Done' ? Math.floor(j.done) : n; };
   const list = () => exams().flatMap(items);
@@ -56,8 +56,8 @@ export function makeMonitor(A) {
     if (!n) { g.clearRect(0, 0, cv.width, cv.height); for (const q of ['tl', 'tr', 'bl', 'br']) ov(q, ''); sl.max = 0; return; }
     k = Math.max(0, Math.min(k, n - 1)); const im = b.reconImage(i.e, i.r, k); M.paintData(cv, im, i.e.muWater, ww, wl); const v = i.e.v;
     if (!hold) { sl.max = n - 1; sl.value = k; $('[data-r="ww"]').value = ww; $('[data-r="wl"]').value = wl; }
-    const pln = i.r.plane === 'coronal' || i.r.plane === 'sagittal';
-    ov('tl', `${i.x.patient.name}\nID ${i.x.patient.id}\nEx ${i.x.number}  Se ${i.r.series || i.s.number}\nIm ${k + 1}/${n}`); ov('tr', `${i.s.desc}\n${pln ? i.r.plane[0].toUpperCase() + i.r.plane.slice(1) : C.fmtLoc(im.pos, 2)}${im.t != null && (v.type === 'Cine' || v.passes > 1 && v.shuttle) ? `\n${im.t.toFixed(1)} s` : ''}`);
+    const pln = i.r.plane === 'coronal' || i.r.plane === 'sagittal', cap = (t) => t[0].toUpperCase() + t.slice(1), at0 = i.e.recons[0], place = !i.r.mpr ? (pln ? cap(i.r.plane) : C.fmtLoc(im.pos, 2)) : `${i.r.name.replace(/^\d+ /, '')}\n${i.r.plane === 'coronal' ? C.fmtSigned(im.pos + (at0.ap || 0), 'A', 'P') : i.r.plane === 'sagittal' ? C.fmtSigned(-im.pos - (at0.rl || 0), 'R', 'L') : i.r.plane === 'axial' ? C.fmtLoc(im.pos, 2) : Math.round(im.pos) + '°'}`;
+    ov('tl', `${i.x.patient.name}\nID ${i.x.patient.id}\nEx ${i.x.number}  Se ${i.r.series || i.s.number}\nIm ${k + 1}/${n}`); ov('tr', `${i.s.desc}\n${place}${im.t != null && (v.type === 'Cine' || v.passes > 1 && v.shuttle) ? `\n${im.t.toFixed(1)} s` : ''}`);
     ov('bl', `${v.gsi ? 'GSI 70 keV' : v.kv + ' kV'}  ${Math.round(i.e.params?.ma || 0)} mA\n${C.num(i.r.thk)} mm  ${v.rot} s\n${i.r.kernel || ''}${i.r.asir ? ` SS${i.r.asir}` : ''}${v.tilt ? `\nTilt ${C.fmtSigned(v.tilt, 'S', 'I')}` : ''}${i.r.phase != null ? `\n${i.r.phase} % R-R` : ''}`); ov('br', `WW ${Math.round(ww)}\nWL ${Math.round(wl)}`);
   }
   const report = ({ x, s }) => `<b style="font-size:18px">Dose Report</b><div style="margin-top:8px">${esc(x.patient.name)} &nbsp; ID ${esc(x.patient.id)} &nbsp; Exam ${x.number}<br>${esc(x.protocol.id)} ${esc(x.protocol.name)} &nbsp; ${new Date(x.date).toLocaleString()}</div><table><tr><th>Series</th><th>Type</th><th>Scan range (mm)</th><th>CTDIvol (mGy)</th><th>DLP (mGy·cm)</th><th>Phantom (cm)</th></tr>${s.rows.map((r) => r.d.rows.map((q) => `<tr><td>${r.s}</td><td>${q.v.type}</td><td>${C.fmtLoc(q.v.start)} – ${C.fmtLoc(q.v.end)}</td><td>${q.ctdi.toFixed(2)}</td><td>${q.dlp.toFixed(2)}</td><td>${q.ph === 'head' ? 'Head 16' : 'Body 32'}</td></tr>`).join('') + (r.d.prep ? `<tr><td>${r.s}</td><td>Smart Prep</td><td></td><td>${r.d.prep.ctdi.toFixed(2)}</td><td>${r.d.prep.dlp.toFixed(2)}</td><td></td></tr>` : '')).join('')}<tr><th colspan="4">Total exam DLP</th><th>${s.dlp.toFixed(2)}</th><th></th></tr></table>`;

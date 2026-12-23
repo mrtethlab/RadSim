@@ -961,6 +961,17 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // The breathing instruction before and after an exposure: the recorded voice, or whichever message (or
 // none) the console chose for this scan. Returns how long it speaks, s.
 function voiceS(part, voice) { return voice === undefined ? (Sound.duration(part === 'pre' ? 'breathIn' : 'breathNormal') || (part === 'pre' ? 2 : 1.8)) : conVoice?.seconds(voice, part) ?? 0; }
+/* PAUSE, from a console. It never cuts an exposure short: the scan under way finishes, and the next
+   scout or group waits at `held` until the console resumes. True if there was a wait. */
+let holding = false, heldMs = 0;
+async function held(alive, onHold) {
+  if (!holding || !alive()) return false;
+  const t0 = performance.now(); onHold?.(); emit('hold', true);
+  while (holding && alive()) await sleep(60);
+  heldMs += performance.now() - t0; if (alive()) emit('hold', false); return true;
+}
+// where a scan or scout has got to, for a console's progress screen: `s` is how long this part lasts
+const progress = (stage, i, s) => emit('progress', { stage, i, s });
 function sayVoice(part, voice) { if (voice === undefined) Sound.play(part === 'pre' ? 'breathIn' : 'breathNormal'); else conVoice?.play(voice, part); return voiceS(part, voice); }
 
 // General Electrons drives the couch to the scout start itself when START is pressed; the Cannon
@@ -987,6 +998,7 @@ async function startScouts(rows = null) {
 async function acquireScouts(rows = null) {
   const tok = ++scoutToken;                 // this run's token; a reset/abort bumps it
   const alive = () => tok === scoutToken;
+  holding = false;
   setPhase('scout');                  // greys out the 3D view; scout window owns the bay
   setConsoleEnabled(false);
   // compute the scouts from the SCOUT START (not the isocentre); the wide-cone scout of an
@@ -1010,9 +1022,11 @@ async function acquireScouts(rows = null) {
   layoutScouts();                     // shared scale + row alignment across AP/LAT
   ctx.ctLiveView(true);               // watch the scan in the small monitor (tube POV)
   try {
-    for (const r of rows || [{ view: 'AP', data: ap }, { view: 'LAT', data: lat }]) {
-      await runScoutExposure(r.view, r.data, alive, r.voice, r.back);
+    for (const [i, r] of (rows || [{ view: 'AP', data: ap }, { view: 'LAT', data: lat }]).entries()) {
+      await held(alive); if (!alive()) return false;
+      await runScoutExposure(r.view, r.data, alive, r.voice, r.back, i);
       if (!alive()) return false;
+      progress('done', i);
     }
   } finally {
     if (alive()) ctx.ctLiveView(false);
@@ -1074,19 +1088,24 @@ function maxPatientX() {
 // One animated acquisition: breathe-in, 1s hold, exposure (buzz + table travel
 // while the topogram stitches in), breathe-out. The exposure sound + table travel
 // + row-by-row stitching all run for the calculated exposure time.
-async function runScoutExposure(view, data, alive = () => true, voice = undefined, back = false) {
+async function runScoutExposure(view, data, alive = () => true, voice = undefined, back = false, i = 0) {
   const cv = ctx.$(view === 'AP' ? 'scoutAP' : 'scoutLAT');
   ctx.setCTPov(view === 'AP' ? 'ap' : 'lat');   // watch each pass from its own perspective
   Sound.resume();
   const axial = axialPlan();
   if (!axial) resetToScanStart(back);                      // each pass begins at the scout start, or comes back from the other end
   drawScout(cv, data, 0);                                   // start from a blank field
-  setHint(view + ' scout · breathe in and hold…');
-  if (!voice || voice.countdown) startPanelTimer(voiceS('pre', voice) + 1);   // panel timer counts the pre-exposure delay
-  await sleep(sayVoice('pre', voice) * 1000);               // let the instruction finish
+  do {                                                      // (a pause before the exposure lets the patient breathe, and they are told again)
+    setHint(view + ' scout · breathe in and hold…');
+    if (!voice || voice.countdown) startPanelTimer(voiceS('pre', voice) + 1);   // panel timer counts the pre-exposure delay
+    progress('breath', i, voiceS('pre', voice) + 1);
+    await sleep(sayVoice('pre', voice) * 1000);               // let the instruction finish
+    if (!alive()) return;
+    await sleep(1000);                                        // 1 s hold before the exposure
+    if (!alive()) return;
+  } while (await held(alive, () => sayVoice('post', voice)));
   if (!alive()) return;
-  await sleep(1000);                                        // 1 s hold before the exposure
-  if (!alive()) return;
+  progress('scan', i, scoutScanTime());
   setHint(view + ' scout · scanning…');
   startPanelTimer(scoutScanTime());                          // panel timer counts down the scout duration
   Sound.startScan(ctx.S.ct.scanSound); room?.xray(true); emit('xray', true);
@@ -1778,7 +1797,7 @@ function renderSfovLines() {
 // boxes stay axis-aligned rectangles.
 function wireScanBox(box, gi, view) {
   box.addEventListener('pointerdown', (e) => {
-    if (ctx.S.ct.phase !== 'planning' || !grp(gi).on || gi !== ctx.S.ct.activeGroup) return;
+    if (ctx.S.ct.phase !== 'planning' || !grp(gi).on || grp(gi).v?.done || gi !== ctx.S.ct.activeGroup) return;
     ctx.S.ct.activeGroup = gi;
     const rect = box.parentElement.getBoundingClientRect();
     const edge = e.target.classList.contains('eh') ? e.target.dataset.edge : null;
@@ -2029,11 +2048,13 @@ function groupDw(g) {
   const S = ctx.S, c = S.ct; if (!S.voxelModel) return null;
   const off = scanStartMM(), len = c.scanLen;
   const z0 = off + g.box.top * len, z1 = off + g.box.bot * len;
-  const key = [S.subject, c.patient.x, c.patient.z, c.patientY, z0.toFixed(1), z1.toFixed(1), g.kv].join('|');
+  // the range is measured from the landmark, as the scan is, wherever the couch happens to stand
+  const at = c.patient.z, z = c.isocentred ? c.isoZ : at;
+  const key = [S.subject, c.patient.x, z, c.patientY, z0.toFixed(1), z1.toFixed(1), g.kv].join('|');
   if (dwCache.has(key)) return dwCache.get(key);
   let out = null;
   try {
-    const phantom = ctx.buildPhantom();
+    c.patient.z = z; const phantom = ctx.buildPhantom(); c.patient.z = at;
     if (phantom.voxel) {
       const effE = Spectrum.make(g.kv).meanE, mu = muAtEnergy(effE), muW = BodyMaterials.muWater(effE);
       const n = Math.abs(z1 - z0) < 1 ? 1 : 5, STEP = 0.5, HALF = 35, TOP = ISO_Y + 40, SPAN = 80;
@@ -2051,7 +2072,7 @@ function groupDw(g) {
       }
       if (!out.some((v) => v > 1)) out = null;              // the range misses the patient
     }
-  } catch (_) { out = null; }
+  } catch (_) { out = null; c.patient.z = at; }
   if (dwCache.size > 64) dwCache.clear();
   dwCache.set(key, out);
   return out;
@@ -2151,8 +2172,8 @@ function dfovCenterStr(g) {
   // dialed target (the couch move carries the patient there, so the residual would read 0).
   const o = freeBox() ? dfovOffsetMM(g) : { ml: c.plan.targetX || 0, ap: c.plan.targetY || 0 };
   const f = (v, pos, neg) => (v >= 0 ? pos : neg) + Math.abs(v).toFixed(1);
-  // Patient perspective: a posterior scan centre reads P, anterior reads A; right R, left L.
-  return f(o.ap, 'P', 'A') + ' ' + f(o.ml, 'R', 'L');
+  // Patient perspective: a posterior scan centre reads P, anterior A. The images are seen from the feet: their right is the patient's L.
+  return f(o.ap, 'P', 'A') + ' ' + f(o.ml, 'L', 'R');
 }
 // True when the DFOV disc is not fully contained by the SFOV (measured) circle → the recon will
 // have un-scanned black beyond the SFOV. General Electrons: the off-centre box can poke past the isocentre SFOV.
@@ -3284,7 +3305,7 @@ async function runScan(opts = {}) {
   // to a 2 s guess and quietly shift every phase. Resolves at once when already loaded.
   await Sound.need('ct');
   if (!alive()) return;
-  let acqT = ctx.contrastLatch ? ctx.contrastLatch() : null;
+  let acqT = ctx.contrastLatch ? ctx.contrastLatch() : null; holding = false;
   const breathHoldS = (g) => voiceS('pre', g.v?.voice) + 0.7;           // as scanGroupExposure waits
   const breathOutS = (g) => voiceS('post', g.v?.voice);
   setBusy(true);
@@ -3320,7 +3341,9 @@ async function runScan(opts = {}) {
         setPhase('scanning');
         continue;
       }
+      heldMs = 0; await held(alive); if (!alive()) return;
       if (opts.wait && !(await opts.wait(g, i, alive))) return;          // the console waits for Start Scan before each group
+      progress('move', i);
       const tMove = performance.now();
       await repositionForGroup(i, alive);                  // 1) move the couch for this group
       if (!alive()) return;
@@ -3328,10 +3351,10 @@ async function runScan(opts = {}) {
       // where the cone covers the group's range (in an Axial plan it is already there)
       if (isAxial(g)) { await glideCouch(axialCouchPos(g), { alive }); if (!alive()) return; }
       const moveS = (performance.now() - tMove) / 1000;    // motor time is physical
-      if (g.delay > 0) { await scanDelay(g.delay, alive); if (!alive()) return; }   // 2) scan delay
-      acqT = groupFireTime(acqT, { moveS, delayS: g.delay, breathHoldS: breathHoldS(g) });
-      if (acqT != null) ctx.contrastAt?.(acqT);           // the tube fires here, for this group
-      lastEntry = await scanGroupExposure(g, i, alive);    // 3) expose + reconstruct + store
+      let delayS = 0; if (g.delay > 0) { delayS = await scanDelay(g.delay, alive, i); if (!alive()) return; }   // 2) scan delay
+      const fire = groupFireTime(acqT, { moveS, delayS, breathHoldS: breathHoldS(g) });
+      const fired = () => { acqT = fire == null ? null : fire + heldMs / 1000; if (acqT != null) ctx.contrastAt?.(acqT); };   // the tube fires here, for this group: the contrast has gone on through any pause
+      lastEntry = await scanGroupExposure(g, i, alive, fired);    // 3) expose + reconstruct + store
       if (!alive()) return;
       acqT = afterGroupTime(acqT, { expS: g.v ? Con.acquisition(g.v).total : groupExpTime(g), breathOutS: breathOutS(g) });
     }
@@ -3383,12 +3406,16 @@ function animateCommit(key, target, pitch, alive) {
   });
 }
 
-async function scanDelay(sec, alive) {
-  for (let t = Math.round(sec); t > 0; t--) {
-    if (!alive()) return;
+// The delay before a group, s. Paused during the count, a group has no delay left when it is resumed.
+async function scanDelay(sec, alive, i = 0) {
+  const n = Math.round(sec); progress('delay', i, n);
+  for (let t = n; t > 0; t--) {
+    if (!alive() || await held(alive)) return n - t;
     setHint('Scan delay — starting in ' + t + ' s…');
-    await sleep(1000);
+    for (const end = performance.now() + 1000; !holding && alive() && performance.now() < end;) await sleep(Math.max(1, Math.min(100, end - performance.now())));
   }
+  await held(alive);
+  return n;
 }
 
 // Physical acquisition time for a group (seconds), clamped to a watchable range. Set by
@@ -3459,11 +3486,15 @@ function animateHelicalScan(g, setup, alive) {
 // live previews (gantry spinning), while the full reconstruction runs in the background.
 // After the acquisition, wait for the reconstruction to resolve (PREVIEW stays up), then
 // reveal the fully computed slices, store, and breathe-normal.
-async function scanGroupExposure(g, i, alive) {
+async function scanGroupExposure(g, i, alive, fired = () => {}) {
   resetToGroupStart(g);                        // couch waits AT the scan start through the breath hold
-  setHint('G' + (i + 1) + ' · breathe in and hold…');
-  await sleep(sayVoice('pre', g.v?.voice) * 1000); if (!alive()) return null;
-  await sleep(700); if (!alive()) return null;
+  do {
+    setHint('G' + (i + 1) + ' · breathe in and hold…'); progress('breath', i, voiceS('pre', g.v?.voice) + 0.7);
+    await sleep(sayVoice('pre', g.v?.voice) * 1000); if (!alive()) return null;
+    await sleep(700); if (!alive()) return null;
+  } while (await held(alive, () => sayVoice('post', g.v?.voice)));
+  if (!alive()) return null;
+  fired();
   setHint('G' + (i + 1) + ' · acquiring…');
   startGantrySpin(g.rotSpeed);
   Sound.startScan(ctx.S.ct.scanSound);
@@ -3477,12 +3508,13 @@ async function scanGroupExposure(g, i, alive) {
   //    badge up), timed by the physical scan speed — NOT by reconstruction cost. Runs FIRST
   //    and alone so the previews stay smooth even when the full recon is heavy (a heavy
   //    browser recon would otherwise starve the animation thread).
-  emit('scan', { g, i, s: scanAnimSeconds(g) });
+  emit('scan', { g, i, s: scanAnimSeconds(g) }); progress('scan', i, scanAnimSeconds(g));
   startPanelTimer(scanAnimSeconds(g));               // gantry panel timer counts down the acquisition
   await animateHelicalScan(g, setup, alive);
   stopPanelTimer();
   Sound.stopScan(); stopGantrySpin();          // acquisition finished; the gantry stops
   if (!alive()) { showPreviewBadge(false); return null; }
+  progress('done', i);
   // The scan MOTION is done — the patient can breathe normally now, while the computer
   // reconstructs in the background (the slices view is withheld until processing completes).
   if (!vendorIface()) resetToIsocentre();      // a vendor console leaves the couch where the scan ended
@@ -4036,7 +4068,7 @@ function tstamp() { try { return new Date().toLocaleTimeString([], { hour: '2-di
 // where a console recon sits in the reconstructed volume, and how it is filtered (nothing, without the console)
 function reconTarget(g, r, fovMM) {
   if (!g.v) return { dfov: fovMM, offRL: 0, offAP: 0 };
-  const a = g.recons[0]; return { dfov: Math.min(fovMM, r.dfov * 10), offRL: r.rl - a.rl, offAP: r.ap - a.ap, kernel: r.kernel, asir: r.asir, mode: r.mode, slot: r.slot, rl: r.rl, ap: r.ap, matrix: r.matrix, iq: r.iq, apps: r.apps, film: r.film, ...(g.v.type === 'Cardiac' ? { phase: r.phase ?? 75 } : {}), ...(r.slot > 1 ? Con.reconRange(g.v, r.slot) : {}) };
+  const a = g.recons[0]; return { dfov: Math.min(fovMM, r.dfov * 10), offRL: r.rl - a.rl, offAP: r.ap - a.ap, kernel: r.kernel, asir: r.asir, mode: r.mode, slot: r.slot, rl: r.rl, ap: r.ap, matrix: r.matrix, iq: r.iq, film: r.film, ...(g.v.type === 'Cardiac' ? { phase: r.phase ?? 75 } : {}), ...(r.slot > 1 ? Con.reconRange(g.v, r.slot) : {}) };
 }
 // what a stored recon asks of the reformatter; the Plus modes read a slightly thicker helical slice
 const reconPrm = (recon) => ({ thk: Math.max(recon.minThk || 0.625, recon.thk || 5) * (recon.mode === 'Plus' ? 1.2 : 1), interval: recon.interval, algo: recon.algo || 'standard', mar: !!recon.mar, kernel: recon.kernel, asir: recon.asir, fov: recon.dfov, offRL: recon.offRL || 0, offAP: recon.offAP || 0 });
@@ -5199,9 +5231,11 @@ const bridge = {
   coronal: (scan) => ({ ...reconSliceImage(scan, { pane: 'coronal' }, 0, { thk: 5, algo: 'standard' }), ...(({ z0, zExt }) => ({ z0, zExt }))(mprGeom(scan)) }),
   tilt(deg) { setGantryTilt?.(deg); ctx.S.ct.gantryTilt = deg; updateGantryDisplays(); },
   run: (opts) => runScan({ ...opts, groups: opts.groups || ctx.S.ct.groups.filter((g) => g.on) }),
+  // Pause holds the next scout or group (`held`); a scan under way finishes
+  pause(on) { holding = !!on; if (on) stopPanelTimer(); }, scoutSpeed: SCOUT_SPEED_MMPS,
   // Stop Scan: whatever is running ends; localizers already taken are kept
   stop() {
-    const c = ctx.S.ct, had = c.scoutsReady; cancelScout(); cancelScan(); stopGantrySpin(); setBusy(false); setProgress(null); Sound.stopScan(); Sound.stopTableSound(); stopTableMove(); stopPanelTimer(); showPreviewBadge(false);
+    holding = false; const c = ctx.S.ct, had = c.scoutsReady; cancelScout(); cancelScan(); stopGantrySpin(); setBusy(false); setProgress(null); Sound.stopScan(); Sound.stopTableSound(); stopTableMove(); stopPanelTimer(); showPreviewBadge(false);
     room?.xray(false); emit('xray', false); ctx.ctLiveView(false); setConsoleEnabled(true);
     if (had) { setPhase('planning'); showScanBoxes(true); renderScanBoxes(); } else { setPhase('idle'); ctx.setContent('3d'); }
     ctx.syncScene();
@@ -5222,13 +5256,36 @@ const bridge = {
   storage: () => ctx.S.ct.storage, scanOf: (id) => ctx.S.ct.storage.find((s) => s.id === id),
   drop(id) { const st = ctx.S.ct.storage, i = st.findIndex((s) => s.id === id); if (i >= 0) st.splice(i, 1); renderStorage(); }, renderStorage: () => renderStorage(),
   // recon n of a stored scan: how many images it has, and each as it is asked for
-  reconSpan(scan, r) { if (scan.slices.length > scan.nz || scan.nz < 2) return { raw: true, count: scan.slices.length }; const a = winAxis(scan, r); if (r.from != null && a.axis === 'z') { a.lo = Math.max(a.lo, Math.min(r.from, r.to)); a.hi = Math.min(a.hi, Math.max(r.from, r.to)); a.down = r.to < r.from; } return { ...a, count: Math.max(1, Math.round((a.hi - a.lo) / a.step) + 1) }; },
+  reconSpan(scan, r) { if (r.mpr) return { ...r.mpr, axis: 'mpr' }; if (scan.slices.length > scan.nz || scan.nz < 2) return { raw: true, count: scan.slices.length }; const a = winAxis(scan, r); if (r.from != null && a.axis === 'z') { a.lo = Math.max(a.lo, Math.min(r.from, r.to)); a.hi = Math.min(a.hi, Math.max(r.from, r.to)); a.down = r.to < r.from; } return { ...a, count: Math.max(1, Math.round((a.hi - a.lo) / a.step) + 1) }; },
   reconImage(scan, r, k) {
     const s = this.reconSpan(scan, r); r.lazy ||= new Map(); if (r.lazy.has(k)) return r.lazy.get(k);
     let im; const N = scan.gridN;
-    if (s.raw) { const sl = scan.slices[Math.min(k, scan.slices.length - 1)], flip = new Float32Array(N * N); for (let y = 0; y < N; y++) flip.set(sl.mu.subarray((N - 1 - y) * N, (N - y) * N), y * N); im = { data: Con.imageFilter(flip, N, N, r, scan.muWater), w: N, h: N, pos: sl.d, t: sl.t }; }
+    if (r.mpr) im = this.reformat(r.vol || scan, r, r.mpr.from + k * r.mpr.step);
+    else if (s.raw) { const sl = scan.slices[Math.min(k, scan.slices.length - 1)], flip = new Float32Array(N * N); for (let y = 0; y < N; y++) flip.set(sl.mu.subarray((N - 1 - y) * N, (N - y) * N), y * N); im = { data: Con.imageFilter(flip, N, N, r, scan.muWater), w: N, h: N, pos: sl.d, t: sl.t }; }
     else { const down = s.axis === 'z' && (s.down ?? scan.dz < 0), pos = Math.min(s.hi, Math.max(s.lo, down ? s.hi - k * s.step : s.lo + k * s.step)); im = { ...reconSliceImage(scan, r, pos, reconPrm(r)), pos }; }
     if (r.lazy.size > 160) r.lazy.delete(r.lazy.keys().next().value); r.lazy.set(k, im); return im;
+  },
+  /* ---- reformats: planes through a stored volume (core/ctConsole.js: reformatPlan). A plane is
+     coronal, sagittal, axial, or turned about the R/L axis; `pos` is its place along its normal, or its angle. */
+  reformat(scan, r, pos) {
+    const g = mprGeom(scan), a = pos * Math.PI / 180, turn = r.plane === 'rotate', fov = r.fov || g.fov;
+    const u = r.plane === 'sagittal' ? [0, -1, 0] : [1, 0, 0], v = r.plane === 'axial' ? [0, 1, 0] : turn ? [0, Math.sin(a), -Math.cos(a)] : [0, 0, -1], n = r.plane === 'sagittal' ? [1, 0, 0] : r.plane === 'axial' ? [0, 0, 1] : turn ? [0, Math.cos(a), Math.sin(a)] : [0, 1, 0];
+    const vExt = r.plane === 'axial' || turn ? fov : g.zExt, C0 = r.at || [0, 0, 0], ob = { u, v, n, fov, vExt, C: r.plane === 'axial' ? [C0[0], C0[1], -(g.z0 + g.zExt / 2)] : C0 };
+    const im = obliqueImageBasis(scan, ob, turn ? 0 : pos, { thk: r.thk, algo: r.algo }); return { data: Con.imageFilter(im.data, im.w, im.h, r, scan.muWater), w: im.w, h: im.h, pos };
+  },
+  // the patient's outline in a volume, mm about its centre: everything denser than `hu`
+  outline(scan, hu) {
+    const N = scan.gridN, p = scan.fovMM / N, cut = scan.muWater * (1 + hu / 1000), q = 3, zs = Math.max(1, Math.floor(scan.nz / 24)); let x0 = N, x1 = -1, y0 = N, y1 = -1; const hx = new Uint32Array(N), hy = new Uint32Array(N);
+    for (let z = 0; z < scan.nz; z += zs) for (let y = 0; y < N; y += q) for (let x = 0; x < N; x += q) if (scan.vol[(z * N + y) * N + x] > cut) { hx[x]++; hy[y]++; }
+    for (let i = 0; i < N; i += q) { if (hx[i] > 4) { x0 = Math.min(x0, i); x1 = i; } if (hy[i] > 4) { y0 = Math.min(y0, i); y1 = i; } }
+    const mm = (i) => +((i - (N - 1) / 2) * p).toFixed(1), g = mprGeom(scan); return { x: x1 < 0 ? [-scan.fovMM / 2, scan.fovMM / 2] : [mm(x0), mm(x1)], y: y1 < 0 ? [-scan.fovMM / 2, scan.fovMM / 2] : [mm(y0), mm(y1)], z: [g.z0, g.z0 + g.zExt], fov: scan.fovMM };
+  },
+  // groups scanned end to end, as one volume in slice order
+  joinScans(list) {
+    if (list.length === 1) return list[0]; const a = list[0], NN = a.gridN * a.gridN, step = Math.abs(a.dz) || 1, at = [];
+    for (const e of list) for (let k = 0; k < e.nz; k++) at.push({ e, k, z: e.z0 + k * e.dz });
+    at.sort((p, q) => p.z - q.z); const keep = at.filter((p, i) => !i || p.z - at[i - 1].z > step * 0.4), vol = new Float32Array(NN * keep.length); keep.forEach((p, i) => vol.set(p.e.vol.subarray(p.k * NN, (p.k + 1) * NN), i * NN));
+    return Object.assign(Object.create(a), { vol, nz: keep.length, z0: keep[0].z, dz: (keep.at(-1).z - keep[0].z) / Math.max(1, keep.length - 1) || step });
   },
   target_: (scan, r) => { const a = scan.recons[0]; return { dfov: Math.min(scan.fovMM, r.dfov * 10), offRL: r.rl - (a.rl || 0), offAP: r.ap - (a.ap || 0) }; },
 };

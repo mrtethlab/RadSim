@@ -47,7 +47,7 @@ test('the tutorial points at buttons the console draws', () => {
 
 test('an open window on either console is what the tutorial lights', () => {
   const t = src('tutorial.js'), first = src('ctConsole.js');
-  for (const s of [first, shell]) { const id = s.match(/root\.id = '(\w+)'/)[1]; assert.ok(t.includes(`['#${id}.show', '.mv:last-of-type .md']`), id); assert.ok(s.includes('class="mv') && s.includes('class="md"')); }
+  for (const s of [first, shell]) { const id = s.match(/root\.id = '(\w+)'/)[1]; assert.ok(t.includes(`['#${id}.show', '.mv:last-of-type .md']`), id); assert.ok(s.includes('class="mv') && /class="md[ "]/.test(s)); }
 });
 
 test('the page itself swaps the planners for the console button, whichever console is loaded', () => {
