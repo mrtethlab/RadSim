@@ -325,6 +325,11 @@ function initScene(){
     film.getContext('2d').drawImage(canvas,0,0);
   };
   const povCam=new THREE.PerspectiveCamera(132,1,1,1000);   // dedicated CT PoV camera for the monitor
+  let feedN=0;
+  // headUp: from the top with the head at the top, as someone at the keys on the side of the gantry sees it
+  const povFrom=(v,headUp)=>{ povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,headUp && v!=='lat' ? -1 : 1);
+    if(v==='lat') povCam.position.set(33,6,0); else povCam.position.set(0,39,0);
+    povCam.lookAt(0,6,0); povCam.updateProjectionMatrix(); };
   (function loop(){
     // Mobile pager: when the bay page is hidden there is nothing to draw INTO — except
     // during a CT scout/table-move, whose monitor mirror reads this very framebuffer.
@@ -333,15 +338,17 @@ function initScene(){
        && !(S.mode==='ct' && (S.ct.liveView || S.ct.moveBlit))){
       requestAnimationFrame(loop); return;
     }
-    resize(); updateCamera(); renderer.render(scene,cam);
+    resize(); updateCamera();
+    // the console's live picture: the tube's view, drawn first so that the bay's own view stays on the canvas
+    if(S.mode==='ct' && S.ct.feed && ++feedN%(S.ct.feed.slow?20:2)===0){ const F=S.ct.feed, c=F.cv, h=canvas.height, w=Math.min(canvas.width,h);
+      povFrom(F.view, true); renderer.render(scene,povCam); c.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(h-w)/2,w,w,0,0,c.width,c.height); }
+    renderer.render(scene,cam);
     if(S.mode==='ct' && S.ct.liveView){
       blitToFilm();                    // scout build: mirror whatever CT PoV is active
     } else if(S.mode==='ct' && S.ct.moveBlit){
       // table move: mirror the axis' PoV into the monitor, independent of the bay
       // camera (so the bay can be watched in orbit at the same time).
-      povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,1);
-      if(S.ct.moveBlit==='lat') povCam.position.set(33,6,0); else povCam.position.set(0,39,0);
-      povCam.lookAt(0,6,0); povCam.updateProjectionMatrix();
+      povFrom(S.ct.moveBlit);
       renderer.render(scene,povCam); blitToFilm();
       renderer.render(scene,cam);      // restore the bay view for display
     }
@@ -1307,7 +1314,7 @@ const S = {
   // ---- CT mode ----
   mode:'xray',                 // 'xray' | 'ct'
   ct:{
-    scanSound:'ctExposureS1',  // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1, default)
+    scanSound:'ctScan',        // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1) | 'ctScan' (scanner S2, made in audio/ctSounds.js, default)
     sliceThk:5,                // mm (station selector over discrete values)
     imgPerRotation:1,          // images reconstructed per gantry rotation
     pitch:1.0,                 // table travel per rotation / total collimation
@@ -4598,7 +4605,7 @@ function ctrstRenderRun(){
     if(p.kind==='nacl') na+=d*p.rate;
     left-=p.t;
   }
-  const inj = t!=null && t<tot;
+  const inj = t!=null && t<tot; Sound.ct.injector(inj && S.mode==='ct');
   $('ctrstPress').textContent = (inj ? injPressureBar(P.rate_ml_s,P.conc_mgi_ml) : 0).toFixed(1)+' bar';
   $('ctrstDeliv').innerHTML = Math.round(cm)+' ml CM &nbsp;·&nbsp; '+Math.round(na)+' ml NaCl delivered';
   const go=$('ctrstGo');

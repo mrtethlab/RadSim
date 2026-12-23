@@ -14,7 +14,7 @@ const has = (n) => new RegExp(`(^|[\\s{,])${n}(: |,\\s|:async|\\()`, 'm').test(t
 const named = (s) => [...s.matchAll(/data-(?:a|dbl)="([a-zA-Z]+)[:"$]/g), ...s.matchAll(/\bbigKey\('([a-z]+)'/g), ...s.matchAll(/\bbv\((?:`[^`]*`|'[^']*'|[\w.]+), ['`]([a-zA-Z]+)[:'`]/g)].map((m) => m[1]);
 
 test('every button on the console has something to do', () => {
-  const names = new Set([...named(screens), ...named(shell)]);
+  const names = new Set([...named(screens), ...named(shell), ...named(src('ctConsolePrep.js')), ...named(src('ctConsoleMonitor.js'))]);
   assert.ok(names.size > 50, `${names.size} names found`);
   for (const n of names) assert.ok(has(n), `no action "${n}"`);
 });
@@ -40,7 +40,7 @@ test('every button in a pop-up window has something to do', () => {
 
 test('while a scan is in progress the Confirm key gives way to Pause and Jump the Fence', () => {
   const page = block(screens, 'function progress() {', '\n  }\n');
-  assert.ok(page.includes('pauseKey(st.hold)') && page.includes("fenceKey(st.hold !== 'held')") && !page.includes('confirmKey('));
+  assert.ok(page.includes('pauseKey(st.hold,') && page.includes("fenceKey(st.hold !== 'held')") && !page.includes('confirmKey('));
   const prior = screens.match(/\$\{st\.edit \? act\('Prior<br>Series'[^}]*\}\) : act\('Select<br>New<br>Protocol', 'newproto'/);
   assert.ok(prior, 'Prior Series only while a protocol is being edited');
 });
@@ -50,4 +50,15 @@ test('the R/L center is lettered from the patient', () => {
   const scan = src('ct.js');
   assert.equal(screens.split("C.fmtSigned(-r.rl, 'R', 'L')").length - 1, 2); assert.equal(dialogs.split("dirs: ['R', 'L']").length - 1, 2);
   assert.ok(!/fmtSigned\(r\.rl/.test(screens) && !dialogs.includes("dirs: ['L', 'R']") && scan.includes("f(o.ml, 'L', 'R')"));
+});
+
+test('the progress screen stays after a scan until Next Series, and nothing opens the image monitor by itself', () => {
+  const over = block(shell, 'const over = (m) =>', '\n'); assert.ok(over.includes('st.after') && !/mon\.(show|toggle)\(|\bshow\(/.test(over));
+  assert.ok(/bv\('Next<br>Series', 'next'/.test(block(screens, 'function progress() {', '\n  }\n')));
+});
+
+test('from Confirm the gantry comes up to speed, and neither console lights Start before it has', () => {
+  assert.ok(/m\.kind === 'rx'\) \{ b\.gantry\(/.test(block(shell, 'function arm(m) {', '\n  }\n')), 'a scout is taken with the tube still');
+  assert.ok(shell.includes('k.start = here && b.spun()'));
+  const other = src('ctConsole2.js'); assert.ok(/!C\.isScano\(e\) && !b\.spun\(\) \? 'dark'/.test(other)); assert.ok(/!C\.isScano\(e\) && !st\.run\) \{ st\.spin = true; b\.gantry\(/.test(other));
 });

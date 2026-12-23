@@ -120,9 +120,8 @@ export const thickText = (v) => (isHelical(v) ? [num(v.thk), trunc2(speedRot(v))
 export const imageSpans = (counts) => { let n = 1; return counts.map((c) => { const s = n + '–' + (n + c - 1); n += c; return s; }); };
 
 // the warnings Confirm shows. rows: [{ v, eff, ctdi, nv, dlp, dlpNV }], peak = the CTDIvol gathered at one level
-export function confirmWarnings({ rows, prep = false, peak = 0, alert = 1000 }) {
+export function confirmWarnings({ rows, peak = 0, alert = 1000 }) {
   const out = [];
-  if (prep) out.push({ kind: 'plane', text: 'The Smart Prep baseline and monitor scans expose one location repeatedly.' });
   if (rows.some((r) => isCine(r.v))) out.push({ kind: 'plane', text: 'Cine scans expose one location repeatedly.' });
   if (rows.some((r) => isStepped(r.v) && !r.v.interval)) out.push({ kind: 'plane', text: 'These axial scans have no table increment: they expose one location repeatedly.' });
   if (rows.some((r) => r.v.shuttle)) out.push({ kind: 'plane', text: 'Shuttle passes expose the same range repeatedly.' });
@@ -151,7 +150,7 @@ export const zoneForKg = (kg) => { const z = PED_ZONES.findIndex((q) => (q.lb ? 
 export const DEFAULT_V = { type: 'Helical', cardiac: null, rotLen: 'Full', rot: 0.6, cov: 40, thk: 2.5, pitch: 63 / 64, start: 0, end: 200, interval: 2.5, tilt: 0, sfov: 'Large Body', kv: 120, gsi: false, hiRes: false, mar: false, shuttle: false, passes: 2, hr: 70, prep: 0, isd: 1, hold: 0, breathe: 0, cineDur: 2, voice: { msg: 1, lights: true, countdown: true } };
 export const DEFAULT_MA = { auto: true, smart: false, ni: 12, ref: 12, min: 100, max: 500, manual: 200 };
 export const DEFAULT_R = { dfov: 36, rl: 0, ap: 0, kernel: 'Stnd', matrix: 512, mode: 'Full', iq: false, asir: 0, ww: 400, wl: 40, thk: 2.5, interval: 2.5, film: { auto: false, camera: 'film1', format: '12', ww: 400, wl: 40 } };
-export const DEFAULT_PREP = { on: false, dynamic: true, loc: 0, ma: 40, delay: 8, isd: 2, threshold: 120, diag: 4.1, localizer: false, voice: false, msg: 1, minDelay: false };
+export const DEFAULT_PREP = { on: false, dynamic: true, loc: 0, ma: 40, delay: 8, isd: 2, threshold: 120, diag: 4.1, localizer: true, voice: false, msg: 1, minDelay: false };
 export const copy = (o) => JSON.parse(JSON.stringify(o));
 export const mkGroup = (o = {}) => { const { ma, ...v } = o; return settle({ ...copy(DEFAULT_V), ...copy(v), ma: { ...DEFAULT_MA, ...ma } }, true); };
 /* R1 has a field of view and a centre of its own. Every later recon says D for each of them, and has
@@ -343,4 +342,12 @@ export function volumeFor(recons, sfovMM) {
   const a = recons[0]; let fov = a.dfov * 10;
   for (const r of recons) fov = Math.max(fov, 2 * Math.hypot(r.rl - a.rl, r.ap - a.ap) + r.dfov * 10);
   return { fov: Math.min(fov, sfovMM), rl: a.rl, ap: a.ap };
+}
+
+/* A side handle of the scan box dragged by d (low = the left or top one): both sides move about the centre, or
+   with `one` only the side that is held. min and most limit half of the width. Returns the two sides. */
+export function crossResize(l, r, low, d, { one = false, centre = (l + r) / 2, min = 0, most = Infinity } = {}) {
+  const w = (r - l) / 2, clip = (h) => Math.max(min, Math.min(most, h));
+  if (one) { const h = clip(w + (low ? -d : d) / 2); return low ? [r - 2 * h, r] : [l, l + 2 * h]; }
+  const h = clip(low ? centre - (l + d) : r + d - centre); return [centre - h, centre + h];
 }

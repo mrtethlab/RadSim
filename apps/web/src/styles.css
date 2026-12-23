@@ -1394,6 +1394,15 @@ body.tut-on .tut{display:block}
 .tut-x{font-family:var(--seg); font-size:10px; letter-spacing:1.5px; color:#93a3b2;
   background:transparent; border:1px solid #39454f; border-radius:5px; padding:3px 9px; cursor:pointer}
 .tut-x:hover{color:#eaf3fa; border-color:#6b8aa4}
+/* which scanner's walkthrough */
+.tut-ask{padding:0; border:1px solid #4d6a86; border-radius:8px; background:#141c24; color:var(--txt,#dfe8ef); width:380px; max-width:calc(100vw - 32px)}
+.tut-ask::backdrop{background:rgba(0,0,0,.62)}
+.tut-ask .ta{padding:20px 22px; display:flex; flex-direction:column; gap:12px; align-items:flex-start}
+.tut-ask h2{margin:0; font:600 20px var(--disp)}.tut-ask p{margin:0; font-size:14.5px}
+.tut-ask .ta div{display:flex; flex-direction:column; gap:9px; width:100%}
+.tut-ask .ta div button{font:600 15px var(--disp); letter-spacing:.6px; color:#eaf3fa; background:#2a3a4a; border:1px solid #4d6a86; border-radius:5px; padding:12px 14px; cursor:pointer; text-align:left}
+.tut-ask .ta div button:hover,.tut-ask .ta div button:focus-visible{background:#34495d; border-color:#7fa3c2}
+.tut-ask .tut-x{align-self:flex-end}
 .tut-fold{display:none; margin-left:auto; margin-right:8px}
 body.mobile .tut-fold{display:block}
 .tut-t{font-family:var(--disp); font-weight:700; font-size:20px; color:#eef3f8; line-height:1.2}

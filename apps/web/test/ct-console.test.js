@@ -40,7 +40,7 @@ test('the greyed rules', () => {
 });
 test('Confirm: same-plane scans, Dose Check and the dose efficiency', () => {
   const row = { v: cta, eff: 92, ctdi: 11, nv: 50, dlp: 300, dlpNV: null }, kinds = (o) => C.confirmWarnings(o).map((w) => w.kind);
-  assert.deepEqual(kinds({ rows: [row] }), []); assert.deepEqual(kinds({ rows: [row], prep: true }), ['plane']);
+  assert.deepEqual(kinds({ rows: [row] }), []);
   assert.deepEqual(kinds({ rows: [{ ...row, ctdi: 60 }] }), ['notify']); assert.deepEqual(kinds({ rows: [{ ...row, eff: 60 }] }), ['eff']); assert.deepEqual(kinds({ rows: [row], peak: 1200 }), ['alert']);
 });
 test('locations, retro numbers, ages and pediatric zones', () => {
@@ -113,4 +113,10 @@ test('the progress screen: a minute at most, moving on with a longer scan; the b
   assert.deepEqual(C.progressAxis([{ prep: 4, scan: 4 }]), { total: 10, span: 10, from: 0 }); assert.equal(C.progressAxis([{ prep: 20, scan: 13 }]).span, 40);
   assert.deepEqual([0, 49, 60, 67].map((t) => C.progressAxis([r], t).from), [0, 0, 10, 10]);
   assert.deepEqual([['wait', 9], ['delay', 20], ['delay', 99], ['breath', 1], ['breath', 99], ['scan', 2.5], ['scan', 99], ['done', 0]].map(([s, t]) => C.progressAt(r, s, t)), [0, 20, 53, 54, 57, 62, 67, 67]);
+});
+test('a side handle of the scan box moves both sides, and with Shift only its own', () => {
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`));
+  near(C.crossResize(0.2, 0.8, false, 0.1), [0.1, 0.9]); near(C.crossResize(0.2, 0.8, true, 0.1), [0.3, 0.7]);
+  near(C.crossResize(0.2, 0.8, false, 0.1, { one: true }), [0.2, 0.9]); near(C.crossResize(0.2, 0.8, true, -0.1, { one: true }), [0.1, 0.8]);
+  near(C.crossResize(0.2, 0.8, false, 0.9, { one: true, most: 0.35 }), [0.2, 0.9]); near(C.crossResize(0.2, 0.8, true, 0.9, { one: true, min: 0.05 }), [0.7, 0.8]);     // the limits, the far side still where it was
 });

@@ -54,3 +54,9 @@ test('the page itself swaps the planners for the console button, whichever conso
   const page = src('styles.css');
   assert.match(page, /body\.ct-viface #ctSettings[^}]*display:none/); assert.match(page, /body:not\(\.ct-viface\) #ctConsoleGrp\{display:none/);
 });
+
+test('the end of an exam: no window, but Stop Rotate and then Next Patient', async () => {
+  const { readFileSync } = await import('node:fs'), f = (n) => readFileSync(new URL(`../src/${n}`, import.meta.url), 'utf8'), main = f('ctConsole2.js'), scr = f('ctConsole2Screens.js');
+  assert.ok(!/dlg\.finished|D\.finished|Exam finished/.test(main + f('ctConsole2Dialogs.js')));
+  assert.ok(main.includes('if (st.exam) quitExam(); st.pt')); assert.ok(scr.includes("!!st.exam && (!A.complete() || st.spin))"), 'Next Patient waits for the gantry');
+});

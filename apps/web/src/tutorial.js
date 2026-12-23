@@ -45,7 +45,7 @@ export function initTutorial(context) {
     });
   }
   document.querySelectorAll('#homeScreen .hc-tut').forEach((b) => {
-    b.addEventListener('click', (e) => { e.stopPropagation(); startTutorial(b.dataset.tut); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.tut === 'vendor') askVendor(b); else startTutorial(b.dataset.tut); });
   });
   $('tutNext').addEventListener('click', () => go(T ? T.i + 1 : 0));
   $('tutPrev').addEventListener('click', () => go(T ? T.i - 1 : 0));
@@ -92,6 +92,18 @@ const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct', console2: 'ct'
 const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor', console2: 'vendor' };
 // and each vendor console belongs to one scanner
 const TUT_VENDOR = { console: 'electrons', console2: 'cannon' };
+
+// The vendor interface has a walkthrough for each scanner: ask which one
+function askVendor(from) {
+  const d = document.createElement('dialog'); d.className = 'tut-ask'; d.setAttribute('aria-labelledby', 'tutAskT');
+  d.innerHTML = '<div class="ta"><h2 id="tutAskT">Vendor Interface Tutorial</h2><p>Which scanner?</p><div>'
+    + Object.entries(TUT_VENDOR).map(([k, v]) => `<button data-go="${k}">${document.querySelector(`#ctVendorSeg [data-vendor="${v}"]`).textContent}</button>`).join('')
+    + '</div><button class="tut-x" data-go="">Cancel</button></div>';
+  let go = '';
+  d.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go = b.dataset.go; if (b || e.target === d) d.close(); });
+  d.addEventListener('close', () => { d.remove(); if (go) startTutorial(go); else from.focus(); });
+  document.body.append(d); d.showModal();
+}
 
 export async function startTutorial(mode) {
   const steps = STEPS[mode];

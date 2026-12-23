@@ -76,7 +76,8 @@ export function initConsole(b) {
   const armedEl = () => (st.armed ? st.exam?.els[next()] : null);
   function keyNow() {
     const e = armedEl(); if (st.sys.run && !st.sys.run.going) return 'lit';
-    return C.keyState({ armed: !!e, zeroed: b.ct.isocentred, here: !!e && b.near(targetOf(e)), busy: !!st.run || !!st.sys.run || !!st.busy || b.moving() || !!st.dialogs.length });
+    const k = C.keyState({ armed: !!e, zeroed: b.ct.isocentred, here: !!e && b.near(targetOf(e)), busy: !!st.run || !!st.sys.run || !!st.busy || b.moving() || !!st.dialogs.length });
+    return k === 'lit' && !C.isScano(e) && !b.spun() ? 'dark' : k;                             // not before the gantry is up to speed
   }
   function message() {
     if (st.busy) return st.busy; if (st.sys.run?.going) return `${st.sys.run.name}  ${Math.round(st.sys.run.f * 100)} %`;
@@ -85,7 +86,7 @@ export function initConsole(b) {
     if (st.exam && !st.edit && !b.ct.isocentred) return `Set the couch zero: ${st.exam.protocol.ref}.`;
     if (st.mon) { const m = st.mon; return m.fired ? 'Trigger. The main scan is starting.' : m.full ? 'Maximum time reached. Select Next Scan.' : m.t0 == null ? `Monitoring starts in ${Math.ceil(m.left)} s` : ''; }
     if (st.run) return st.hint || (st.run.el && !st.run.t0 && els().indexOf(st.run.el) > 0 ? 'The next scan starts automatically.' : 'Wait until the scan start key lights.');
-    if (st.notice) return st.notice; if (st.exam && st.view === 'gantry' && scanosDone() && !st.edit) return 'Scanograms complete. Select ScanPlan.';
+    if (st.notice) return st.notice; if (complete()) return st.spin ? 'Every scan is finished. Select Stop Rotate.' : 'Select Next Patient.'; if (st.exam && st.view === 'gantry' && scanosDone() && !st.edit) return 'Scanograms complete. Select ScanPlan.';
     return st.armed ? 'Wait until the scan start key lights.' : '';
   }
   function key(k) {
@@ -95,9 +96,11 @@ export function initConsole(b) {
     if (n === 'blink') glideTo(targetOf(armedEl())); else start(next());
   }
   const glideTo = (mm) => { st.notice = ''; const p = b.glide(mm); dirty(); return p.then(() => { idleSpin(); dirty(); }); };
-  // once the couch is there the gantry turns, ready for the scan
-  const idleSpin = () => { const e = armedEl(); if (e && !C.isScano(e) && b.near(targetOf(e)) && !st.run) { st.spin = true; b.spin(e.rot); } };
-  const stopSpin = () => { if (st.spin) { st.spin = false; b.spin(0); } };
+  // from Confirm the gantry turns, ready for the scan (not for a scanogram)
+  const idleSpin = () => { const e = armedEl(); if (e && !C.isScano(e) && !st.run) { st.spin = true; b.gantry(e.rot, 5); setTimeout(dirty, 5050); } };
+  const stopSpin = () => { b.keepTurning(false); if (st.spin) { st.spin = false; b.gantry(0); } };
+  // every element scanned: Stop Rotate, then Next Patient, which closes the exam
+  const complete = () => !!st.exam && !st.edit && !st.run && next() < 0;
   function stopAll() {
     const was = !!st.run || b.moving() || st.sys.run?.going; if (st.sys.run?.going) A.dlg.abort(); st.mon?.end('abort'); st.run = null; st.mon = null; b.stop(); A.voice.hush(); stopSpin(); st.armed = false; st.xray = false; st.hint = ''; st.busy = '';
     if (was) { st.notice = 'Aborted. Select Confirm to continue.'; if (st.exam && ['mon', 'main'].includes(st.view)) { const e = st.exam.els[next()]; st.view = e?.mode === 'SureStart' && st.sv ? 'sure' : 'plan'; } } reload(); dirty();
@@ -121,18 +124,18 @@ export function initConsole(b) {
 
   /* ---------------------------------------------------------------- running it */
   async function start(i) {
-    const E = st.exam.els, idx = C.runOf(E, i), run = { idx, el: E[i], t0: null, s: 1 }; st.run = run; st.notice = ''; st.hint = ''; stopSpin(); st.sel = i; const hhmm = new Date().toTimeString().slice(0, 8); E[i].startTime = hhmm; dirty();
+    const E = st.exam.els, idx = C.runOf(E, i), run = { idx, el: E[i], t0: null, s: 1 }; st.run = run; st.notice = ''; st.hint = ''; st.sel = i; if (!C.isScano(E[i])) { st.spin = true; b.keepTurning(true); } const hhmm = new Date().toTimeString().slice(0, 8); E[i].startTime = hhmm; dirty();
     const ce = E[i].flags.ce, inject = () => { const x = b.ctx(); if (st.exam.ce?.sync && b.contrast.on && !x.contrastRunning?.()) x.contrastStart?.(); };
     let good = false;
     try {
       if (C.isScano(E[i])) good = await scanos(run); else if (E[i].mode === 'S&V') good = await viewSlice(run); else { if (ce) inject(); good = await scans(run); }
     } catch (err) { console.error(err); }
     if (st.run !== run) return; st.run = null; st.xray = false; st.hint = ''; st.mon = null; if (!good) { st.armed = false; reload(); dirty(); return; }
-    const n = next(); if (n < 0) { st.armed = false; st.view = 'main'; dirty(); A.dlg.finished(); return; }
+    const n = next(); if (n < 0) { st.armed = false; st.view = 'main'; dirty(); return; }
     const e = st.exam.els[n]; st.sel = n;
     if (C.isScano(E[i])) { st.armed = false; if (C.isScano(e)) st.armed = true; else { reload(); st.exam.from = 0; } }
     else if (E[i].mode === 'S&V' && e.mode === 'SureStart') { st.armed = false; st.view = 'sure'; reload(); }
-    else { reload(); if (e.mode === 'SureStart' && !st.sv) st.armed = false; if (st.armed && e.start === 'A') { await glideTo(targetOf(e)); if (st.armed && !st.run && keyNow() === 'lit') start(n); return; } idleSpin(); }
+    else { reload(); if (e.mode === 'SureStart' && !st.sv) st.armed = false; if (st.armed && e.start === 'A') { await glideTo(targetOf(e)); idleSpin(); while (st.armed && !st.run && !b.spun()) await wait(100); if (st.armed && !st.run && keyNow() === 'lit') start(n); return; } idleSpin(); }
     dirty();
   }
   async function scanos(run) {
@@ -248,7 +251,7 @@ export function initConsole(b) {
     if (x.els.length && st.main.summary && st.env.autoTransfer) st.xfer.push({ id: ++jobId, t: 'Exposure summary', exam: x.no, name: x.name, total: 1, done: 0, dest: st.env.dest, state: 'wait' });
     st.last = x; st.exam = null; st.armed = false; st.sv = null; st.mon = null; stopSpin(); b.ctx().contrastReset?.(); inject(false); mute = true; b.newExam(); mute = false; b.gantryName(''); st.dialogs = []; st.screen = 'reg'; st.quit = true; dirty();
   }
-  const nextPatient = () => { st.pt = newPatient(); st.study = newStudy(); st.quit = false; st.badId = false; st.screen = 'reg'; st.last = null; A.views.reset(); dirty(); };
+  const nextPatient = () => { if (st.exam) quitExam(); st.pt = newPatient(); st.study = newStudy(); st.quit = false; st.badId = false; st.screen = 'reg'; st.last = null; A.views.reset(); dirty(); };
 
   /* ---------------------------------------------------------------- drawing it */
   let queued = false, pressed = false, late = false;
@@ -291,9 +294,10 @@ export function initConsole(b) {
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; if (el.tagName === 'SELECT') { draw.sel = null; if (e.type === 'input') return; } const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') { if (el.tagName === 'SELECT') el.blur(); dirty(); } };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { els, cur, rows, book, next, mains, slotOf, edited, select, reload, doseOf, maOf, totals, targetOf, armedEl, keyNow, message, key, glideTo, stopAll, stopSpin, confirm, start, protocols, openExam, quitExam, nextPatient, newStudy, inject, program, canEnhance, scanosDone, enqueue, send, film, dirty, push, drop, ask, open, vOf, age: (iso) => ageYears(iso, new Date()), LANGUAGES,
+  Object.assign(A, { els, cur, rows, book, next, mains, slotOf, edited, select, reload, doseOf, maOf, totals, targetOf, armedEl, keyNow, message, key, glideTo, stopAll, stopSpin, complete, confirm, start, protocols, openExam, quitExam, nextPatient, newStudy, inject, program, canEnhance, scanosDone, enqueue, send, film, dirty, push, drop, ask, open, vOf, age: (iso) => ageYears(iso, new Date()), LANGUAGES,
     close: () => { close(); b.ctx().setContent('3d'); }, toPlan: () => { if (!scanosDone()) return; st.view = 'plan'; const f = els().findIndex((e) => !C.isScano(e)); st.exam.from = f < 0 ? 0 : f; const n = els().findIndex((e) => !e.done && C.isMain(e)); st.sel = n < 0 ? f : n; st.notice = ''; reload(); dirty(); },
     bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, actions: {}, inputs: {} });
+  import('./ctConsole2Figure.js').then((m) => m.poses()).then((p) => { A.poses = p; dirty(); }).catch((e) => console.warn(e));      // the pictures of the patient on the couch
   A.views = makeViews(A); A.screens = makeScreens(A); A.dlg = makeDialogs(A);
   // the scan room's own keys: Start works from there only for a scan set to start at the gantry (GantrySW)
   const fromRoom = (k) => { if (k === 'move') { if (keyNow() === 'blink') key('start'); else if (!st.open) open(); } else if (k === 'start') { if (st.open || armedEl()?.flags.gantry) key('start'); else open(); } else key('stop'); };

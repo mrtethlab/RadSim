@@ -97,7 +97,8 @@ export function makeViews(A) {
   V.still = (i, n, size) => { const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d'); g.scale(size / 520, size / 520); g.fillStyle = '#000'; g.fillRect(0, 0, 520, 520); g.font = '14px Arial'; const k0 = offKey; paintSlice(g, 520, 520, i, n, { ww: i.r.ww, wl: i.r.wl, zoom: 1, px: 0, py: 0 }, 'film'); offKey = k0 === offKey ? offKey : ''; return cv; };
 
   /* ---- the monitored slice and its ROIs */
-  V.startROIs = () => ({ start: [{ x: 0, y: 0 }, { x: 25, y: 0 }], hold: { x: 0, y: -40 }, voice: { x: -25, y: 0 } });   // mm from the middle of the image
+  // mm from the middle of the image, the first one on the vessel this protocol watches
+  V.startROIs = () => { const s = st.sv?.mono.spot(st.exam.protocol.vessel), F = st.sv?.fov, x = s ? (s.x - 0.5) * F : 0, y = s ? (s.y - 0.5) * F : 0; return { start: [{ x, y }, { x: x + 25, y }], hold: { x, y: y - 40 }, voice: { x: x - 25, y } }; };
   const list = () => { const q = st.sure, R = st.roi; if (!q || !R) return []; return [...R.start.slice(0, q.rois).map((r, i) => ({ r, name: `${i + 1}`, col: '#fff' })), ...(q.hold ? [{ r: R.hold, name: 'H', col: CYAN }] : []), ...(q.voiceRoi ? [{ r: R.voice, name: 'V', col: '#ffb347' }] : [])]; };
   let flat = null, flatOf = null; const svIm = () => { if (flatOf !== st.sv.img) { flatOf = st.sv.img; flat = flipMu(st.sv.img, st.sv.mono.N); } return flat; };
   function stats(im, muW, mmPx, test, box) { let n = 0, s = 0, s2 = 0; for (let y = Math.max(0, Math.floor(box[1])); y <= Math.min(im.h - 1, box[3]); y++) for (let x = Math.max(0, Math.floor(box[0])); x <= Math.min(im.w - 1, box[2]); x++) { if (!test(x, y)) continue; const q = im.data[y * im.w + x]; if (Number.isNaN(q)) continue; const hu = 1000 * (q - muW) / muW; n++; s += hu; s2 += hu * hu; } return n ? { mean: s / n, sd: Math.sqrt(Math.max(0, s2 / n - s * s / n / n)), n } : null; }

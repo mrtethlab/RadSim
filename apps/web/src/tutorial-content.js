@@ -650,7 +650,7 @@ export const CONSOLE_STEPS = [
     title: 'The scanner\'s own console',
     text: 'This is how a CT scanner is run in a department. The large screen is where you enter the '
       + 'patient and prescribe the scan. The strip on the right is the desk: the three keys that stop, '
-      + 'start and move the table, the table position, and a small live picture. Nothing on the '
+      + 'start and move the table, the table position, a live picture from the tube\'s side, and the scouts. Nothing on the '
       + 'large screen can expose the patient. Only the keys can.',
     before: () => ccOpen(),
   },
@@ -741,14 +741,21 @@ export const CONSOLE_STEPS = [
     goal: { label: 'Take the scouts', done: () => !!ccScouts()?.scanned },
   },
   {
-    sel: '.cc-mon',
-    title: 'The second monitor',
-    text: 'The scouts are on the image monitor, with the scan box over them. Drag the box, or one of '
-      + 'its handles: it covers the lungs from above the apices to below the bases. The numbers on '
-      + 'the console follow. <b>Back to console</b> and <b>Image monitor</b> swap the two screens, and '
-      + '<b>Pop out</b> floats this one so you can see both.',
+    sel: '.cc [data-a="next"]',
+    title: 'Next Series',
+    text: 'The scouts appear on the desk, and this screen stays until you leave it. Check that they show all of the '
+      + 'chest while you can still repeat them, then go on to the scan.',
     needs: 'The scouts have not been taken yet.',
-    before: async () => { await ccExam(1)(); if (ccScouts()?.scanned) CC().app.mon.show('loc', true); },
+    goal: { label: 'Press Next Series', done: () => ccx()?.cur === 1 },
+  },
+  {
+    sel: '.cc-dl',
+    title: 'Place the scan on the scouts',
+    text: 'The box is the scan. Drag it, or one of its handles, so that it covers the lungs from above the apices to '
+      + 'below the bases. The numbers on the console follow. A side handle moves both sides at once. Hold <b>Shift</b> '
+      + 'to move only that one. <b>Image monitor</b> shows the same scouts on a full screen.',
+    needs: 'The scouts have not been taken yet.',
+    before: ccExam(1),
     goal: { label: 'Move an edge of the scan box', arm: () => { const v = ccScan()?.groups[0]; return v && v.start + '/' + v.end; }, done: (a) => { const v = ccScan()?.groups[0]; return !!v && v.start + '/' + v.end !== a; } },
   },
   {
@@ -810,7 +817,8 @@ export const CONSOLE_STEPS = [
     sel: ['.cc-desk .ky', '.cc-desk .msg'],
     title: 'Move to Scan, then Start',
     text: 'For the scan itself the table waits for you. Watch the patient, the lines and the gantry '
-      + 'while it moves. When it is in place Start flashes.',
+      + 'while it moves. The gantry has been speeding up since Confirm, and you can hear it. Start flashes when it is up '
+      + 'to speed and the table is in place.',
     needs: 'Go back and confirm the scan first.',
     goal: { label: 'Run the scan', done: () => !!ccScan()?.scanned },
   },
@@ -843,7 +851,8 @@ export const CONSOLE_STEPS = [
 export const CONSOLE_END = {
   title: 'That is a whole CT exam',
   text: 'The other protocols go the same way. <b>Pulmonary Embolism CTA</b> adds contrast and Smart Prep, '
-    + 'which watches a vessel and starts the scan when the contrast arrives. <b>Daily Prep</b> warms the '
+    + 'which watches a vessel and starts the scan when the contrast arrives: after the first slice press <b>Monitor Phase</b>, click '
+    + 'the vessel on the picture beside it, then Start. <b>Scan Phase</b> starts the scan early. <b>Daily Prep</b> warms the '
     + 'tube up at the start of the day, and <b>Protocol Management</b> is where you keep your own protocols.',
 };
 
@@ -998,7 +1007,7 @@ export const CONSOLE2_STEPS = [
   {
     sel: ['.c2 .str .mid', '.c2 .msg', '.c2 [data-c="slice"]'],
     title: 'Move, then scan',
-    text: 'Blinking: press to move the couch. Lit: press to scan. The patient is told to breathe in and hold, '
+    text: 'Blinking: press to move the couch. The key lights once the gantry, which started turning at Confirm, is up to speed. Lit: press to scan. The patient is told to breathe in and hold, '
       + 'and the first pictures appear while the couch is still moving. They are marked <b>Not for Diagnosis</b>.',
     needs: 'Go back and confirm the scan first.',
     goal: { label: 'Run the scan', done: () => !!cxMain()?.done },
@@ -1013,17 +1022,27 @@ export const CONSOLE2_STEPS = [
     before: cxOpen(),
   },
   {
-    sel: '.c2 [data-a="quit"]',
-    title: 'Quit Exam',
-    text: 'Check the images before you press it, while the patient is still on the couch. Quitting '
-      + 'closes the exam, sends the dose summary with the images, and lights up <b>Next Patient</b>.',
+    sel: '.c2 [data-a="stoprot"]',
+    title: 'Stop the gantry',
+    text: 'The gantry keeps turning after the last scan, ready for another. Check the images while the patient is still '
+      + 'on the couch. If nothing has to be repeated, press <b>Stop Rotate</b>.',
+    needs: 'The chest has not been scanned yet.',
     before: cxOpen(),
-    goal: { label: 'Quit the exam', done: () => !!CC() && !ccx(), leaves: true },
+    goal: { label: 'Press Stop Rotate', done: () => !!cxMain()?.done && !CC().state.spin },
+  },
+  {
+    sel: '.c2 [data-a="next"]',
+    title: 'Next Patient',
+    text: 'This closes the exam, sends the dose summary with the images and clears the console for the next patient. '
+      + '<b>Quit Exam</b> is for an exam that ends before every scan is done.',
+    needs: 'Go back and stop the gantry first.',
+    before: cxOpen(),
+    goal: { label: 'Press Next Patient', done: () => !!CC() && !ccx(), leaves: true },
   },
 ];
 export const CONSOLE2_END = {
   title: 'That is a whole CT exam',
-  text: 'Next, try a protocol with contrast. <b>98 Chest +C SureStart</b> takes one slice, asks you to put a circle on the aorta, '
+  text: 'Next, try a protocol with contrast. <b>98 Chest +C SureStart</b> takes one slice, puts a circle on the pulmonary artery for you to check, '
     + 'then watches it fill and starts the scan by itself. The stroke set under <b>Head, Group B</b> scans '
     + 'the brain without moving the couch at all. <b>Utility</b> is where you warm the tube up and edit the protocols.',
 };

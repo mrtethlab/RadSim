@@ -114,3 +114,10 @@ test('the new features each have their step', () => {
   assert.match(titles('US_STEPS'), /Spectral Doppler/);
   assert.match(titles('MRI_STEPS'), /The safety form.*Run the localizer.*Plan the slices.*End the exam/);
 });
+
+test('one button for the vendor tutorials, which asks for the scanner', async () => {
+  const { readFileSync } = await import('node:fs'), f = (p) => readFileSync(new URL(p, import.meta.url), 'utf8'), html = f('../index.html'), js = f('../src/tutorial.js');
+  assert.equal(html.split('data-tut="vendor"').length - 1, 1); assert.ok(!/data-tut="console2?"/.test(html));
+  assert.ok(js.includes("b.dataset.tut === 'vendor') askVendor(b)"));
+  for (const v of ['electrons', 'cannon']) assert.ok(html.includes(`data-vendor="${v}"`) && new RegExp(`TUT_VENDOR = .*'${v}'`).test(js), v);
+});

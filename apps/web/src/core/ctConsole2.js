@@ -50,7 +50,7 @@ export const IQS = {
 export const FCS = ['FC03', 'FC05', 'FC12', 'FC14', 'FC18', 'FC26', 'FC30', 'FC43', 'FC52', 'FC56', 'FC81'];
 export const RECON_TABS = [['a1', 'Axial-1'], ['a2', 'Axial-2'], ['a3', 'Axial-3'], ['a4', 'Axial-4'], ['mv', 'Multi View'], ['vol', 'Volume']];
 export const PRE = [[1, 'Breathe In & Hold'], [2, 'Breathe Out & Hold'], [3, 'Do Not Swallow'], [0, 'OFF']], POST = [[1, 'Breathe Normally'], [0, 'OFF']];
-export const POSES = [['SU', 'Supine'], ['RL', 'Right Lateral'], ['PR', 'Prone'], ['LL', 'Left Lateral']];
+export const POSES = [['SU', 'Supine'], ['LL', 'Left Lateral'], ['PR', 'Prone'], ['RL', 'Right Lateral']];
 export const REGIONS = ['Head', 'Neck', 'Chest', 'Abdomen', 'Pelvis', 'Lower Extremity', 'Upper Extremity', 'Whole', 'Chest-Pelvis'];
 export const POPS = ['Adult', 'Child', 'Trauma'], GROUPS = ['A', 'B', 'C'];
 export const SURE = { max: 40, minDelay: 3, every: 0.083, limit: 100 };
@@ -201,7 +201,7 @@ const H = (s, e, o = {}) => ({ mode: 'Helical', start: 'P', s, e, ...o }), V = (
 const R = (name, thk, int = thk, o = {}) => ({ iq: name, thk, int, ...o });
 const aec = (min, max, sd = 12.5) => { const n = SD_LEVELS.find(([, v]) => v === sd); return { on: true, preset: n ? n[0] : 'Other', sd, min, max }; }, fixed = (ma) => ({ ma, exp: { on: false, preset: 'OFF' } });
 // view slice, monitor: at `at` mm, to start the scan at `thr` HU
-const monitor = (at, thr, o = {}) => [{ mode: 'S&V', start: 'P', s: at, e: at, note: 'Level of the monitor', flags: { ce: true }, ...o }, { mode: 'SureStart', start: 'P', wait: 8, s: at, e: at, thr, note: `Trigger at ${thr} HU`, voice: { on: true, pre: 0, post: 0 }, flags: { ce: true }, ...o }];
+const monitor = (at, thr, o = {}, wait = 8) => [{ mode: 'S&V', start: 'P', s: at, e: at, note: 'Level of the monitor', flags: { ce: true }, ...o }, { mode: 'SureStart', start: 'P', wait, s: at, e: at, thr, note: `Trigger at ${thr} HU`, voice: { on: true, pre: 0, post: 0 }, flags: { ce: true }, ...o }];
 const body = { a1: R('Body Std.', 5), vol: R('Body Std.', 0.5, 0.5), mv: { iq: 'Body Std.', thk: 4, int: 4 } }, chest = { a1: R('Body Std.', 5), a2: R('Lung Std.', 5), vol: R('Body Std.', 0.5, 0.5) }, cta = { a1: R('CTA', 1, 0.8), a3: R('Body Std.', 3), vol: R('CTA', 0.5, 0.5) }, brain = { a1: R('Head Brain', 5), a2: R('Bone Sharp', 5), vol: R('Head Brain', 0.5, 0.5) }, boneR = { a1: R('Bone Sharp', 2), a2: R('Body Std.', 2), mv: { iq: 'Bone Sharp', thk: 2, int: 2 } };
 const headVoice = { voice: { on: true, pre: 3, post: 0 } }, CE = { flags: { ce: true } }, A = (wait = 0) => ({ start: 'A', wait });
 const headAxial = { cfov: 'S', rot: 0.75, dfov: 240, recons: brain, ...fixed(300), ...headVoice }, headHel = { cfov: 'S', rot: 0.75, rows: 32, pfName: 'Detail', dfov: 240, recons: brain, ...fixed(200), ...headVoice };
@@ -226,11 +226,11 @@ export const LIBRARY = [
   P(64, 'C-Spine', 'Neck', 4, 'headneck', 'Sternal notch', [...scano(...N1), H(200, -30, { cfov: 'M', dfov: 180, rows: 80, pfName: 'Detail', exp: aec(100, 500, 10), recons: boneR })]),
   P(96, 'Chest C-', 'Chest', 1, 'chest', 'Sternal notch', [...scano(...C1), H(30, -260, { pfName: 'Fast', exp: aec(80, 500), recons: chest })]),
   P(97, 'Chest C+', 'Chest', 2, 'chest', 'Sternal notch', [...scano(...C1), H(30, -260, { pfName: 'Fast', wait: 50, exp: aec(80, 500), recons: chest, ...CE })], contrast(80, 2.5)),
-  P(98, 'Chest +C SureStart', 'Chest', 3, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-70, 180), H(30, -260, { pfName: 'Fast', exp: aec(80, 500), recons: chest, ...CE, ...A() })], contrast(80, 3)),
+  P(98, 'Chest +C SureStart', 'Chest', 3, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-75, 180, {}, 1), H(30, -260, { pfName: 'Fast', exp: aec(80, 500), recons: chest, ...CE, ...A() })], { ...contrast(80, 3), vessel: 'PA' }),
   P(99, 'HRCT', 'Chest', 4, 'chest', 'Sternal notch', [...scano(...C1), H(30, -260, { exp: aec(80, 500, 15), recons: { a1: R('Lung Sharp', 1), a2: R('Body Std.', 5), vol: R('Lung Sharp', 0.5) } })]),
   P(100, 'CT Bronchoscopy', 'Chest', 5, 'chest', 'Sternal notch', [...scano(...C1), H(30, -200, { exp: aec(40, 250, 15), recons: { a1: R('Lung Std.', 1, 0.8), mv: { iq: 'Lung Std.', thk: 2, int: 2 }, vol: R('Lung Std.', 0.5) } })]),
   P(101, 'CT Fluoroscopy', 'Chest', 6, 'chest', 'Sternal notch', [...scano(...C1), { mode: 'S&S', start: 'P', s: -90, e: -106, rows: 4, rowMM: 4, rot: 0.5, recons: { a1: R('Body Std.', 4) }, note: 'Three slices at the needle', ...fixed(30) }]),
-  P(102, 'Pulmonary CTA', 'Chest', 7, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-70, 150), H(-220, 10, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], contrast(70, 4)),
+  P(102, 'Pulmonary CTA', 'Chest', 7, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-75, 150, {}, 1), H(-220, 10, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], { ...contrast(70, 4), vessel: 'PA' }),
   P(103, 'T-Aorta CTA', 'Chest', 8, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-90, 180), H(20, -260, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], contrast(90, 4)),
   P(104, 'Ca Score', 'Chest', 9, 'chest', 'Sternal notch', [...scano(...C1), V(-95, -235, { ...gated, cfov: 'M', flags: { ecg: true }, exp: { on: false, preset: 'OFF' }, ma: 150, recons: { a1: R('Ca Score', 3) } })]),
   P(105, 'Cardiac CTA/CFA', 'Chest', 10, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-150, 180), V(-95, -235, { ...gated, ...A() })], { notify: { ctdi: 50, dlp: null }, ...contrast(70, 5) }),
