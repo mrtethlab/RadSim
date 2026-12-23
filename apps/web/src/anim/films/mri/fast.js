@@ -9,17 +9,23 @@ import { title } from './hires.js';
 const PIX = { view: 'pixel' };
 const clock = (K, t) => { if (t <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (t < K[i][0]) { const [a, u] = K[i - 1], [b, v] = K[i]; return u + (v - u) * (t - a) / (b - a); } return K[K.length - 1][1]; };
 
+/* Where the diagram (sb) and k-space (kb) go: side by side where both have the width, or else the diagram
+   above. css: page pixels to a unit. The words go beside k-space where they fit, or else under it. */
+export function fastPlaces(W, H, css) {
+  const side = Math.min(122, H - 78, W - 216);
+  if (side >= 80) return { wide: true, kb: [W - side - 22, 20, side, side], sb: [78, 20, W - side - 126, side] };
+  const dh = Math.min(88, Math.round(H * 0.36)), top = dh + 30, most = Math.min(108, W - 60, H - top - 18);
+  const z = (W - most) / 2 * css >= 300 ? most : Math.max(68, Math.min(most, H - top - Math.min(92, Math.round(190 / css))));
+  return { wide: false, kb: [Math.round((W - z) / 2), top, z, z], sb: [44, 12, W - 54, dh] };
+}
+
 export function fastSteps(api, S, KLcv, imgCv) {
   const { px, span, sfx } = api, H = S.H;
-  // the diagram beside k-space, or above it on a tall screen
-  const places = () => {
-    const W = px.W, Hh = px.H, wide = W > Hh * 1.1, z = wide ? Math.min(122, Hh - 78) : Math.min(108, Hh - 210);
-    return { wide, kb: wide ? [W - z - 22, 20, z, z] : [(W - z) / 2, 118, z, z], sb: wide ? [78, 20, W - z - 22 - 78 - 26, z] : [44, 12, W - 54, 88] };
-  };
+  const places = () => fastPlaces(px.W, px.H, px.css);
   // the image k-space gives, in the diagram's place once the lines are all in
   function result(t, t0, { wide, kb, sb }) {
     const a = span(t, t0, t0 + 1); if (a <= 0) return 0;
-    const z = wide ? kb[2] : 86, ib = wide ? [sb[0] + (sb[2] - z) / 2 - 20, kb[1], z, z] : [(px.W - z) / 2, 14, z, z];
+    const z = wide ? kb[2] : sb[3] - 2, ib = wide ? [sb[0] + (sb[2] - z) / 2 - 20, kb[1], z, z] : [(px.W - z) / 2, 14, z, z];
     px.g.globalAlpha = a; px.g.clearRect(...ib.map(Math.round)); px.g.globalAlpha = 1;
     H.image('fastimg', imgCv, ib, { a }); title(px, ib, 'IMAGE', 'white', a);
     return a;

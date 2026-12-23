@@ -3,6 +3,7 @@
 .ask i{position:absolute;border:2px dashed #ffd84a;border-radius:5px;pointer-events:none;box-sizing:border-box}
 .ask i.sel{border-style:solid;box-shadow:0 0 0 2px #0008,0 0 16px #ffd84a88}
 .ask-card{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(340px,calc(100% - 24px));box-sizing:border-box;background:#fffdf2;color:#17202a;border-radius:8px;padding:11px 14px 12px;box-shadow:0 10px 34px #000a;border-top:4px solid #ffb52e;cursor:default}
+.ask-card.first{top:50%;bottom:auto;transform:translate(-50%,-50%);pointer-events:none}   /* the opening words: off the keys along the bottom, and what is under them can be pressed */
 .ask-card b{display:block;font-size:16px;margin-bottom:4px}
 .ask-card p{margin:0;font-size:14.5px;line-height:1.42}
 /* over a console: the whole window, however far it is scrolled */

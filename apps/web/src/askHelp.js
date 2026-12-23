@@ -26,12 +26,12 @@ export function makeAsk({ host, button, text, shown = () => {} }) {
   }
   const put = (box, q) => { const h = sheet.getBoundingClientRect(), k = h.width / sheet.offsetWidth || 1, r = q.el.getBoundingClientRect(); Object.assign(box.style, { left: (r.left - h.left) / k - 3 + 'px', top: (r.top - h.top) / k - 3 + 'px', width: r.width / k + 6 + 'px', height: r.height / k + 6 + 'px' }); box.hidden = false; };
   function on() {
-    if (sheet) return; sheet = document.createElement('div'); sheet.className = 'ask'; sheet.innerHTML = '<i hidden></i><i class="sel" hidden></i><div class="ask-card" role="status"><b>Help</b><p>Press any button or setting to see what it does. Press ? again to finish.</p></div>'; host.append(sheet);
+    if (sheet) return; sheet = document.createElement('div'); sheet.className = 'ask'; sheet.innerHTML = '<i hidden></i><i class="sel" hidden></i><div class="ask-card first" role="status"><b>Help</b><p>Press any button or setting to see what it does. Press ? again to finish.</p></div>'; host.append(sheet);
     const [over, sel] = sheet.querySelectorAll('i'), card = sheet.querySelector('.ask-card');
     sheet.addEventListener('pointermove', (e) => { if (e.target.closest('.ask-card')) return; const q = find(e.clientX, e.clientY); sheet.style.cursor = q ? 'help' : 'default'; if (q?.el) put(over, q); else over.hidden = true; });
     sheet.addEventListener('click', (e) => {
       e.stopPropagation(); if (e.target.closest('.ask-card')) return; const q = find(e.clientX, e.clientY); if (!q) return; if (q.key) { off(); return; }
-      put(sel, q); card.querySelector('b').textContent = q.title || label(q.el) || 'This'; card.querySelector('p').textContent = q.body;
+      put(sel, q); card.classList.remove('first'); card.querySelector('b').textContent = q.title || label(q.el) || 'This'; card.querySelector('p').textContent = q.body;
       // beside what was pressed, never over it
       const h = sheet.getBoundingClientRect(), k = h.width / sheet.offsetWidth || 1, r = q.el.getBoundingClientRect(), W = sheet.offsetWidth, H = sheet.offsetHeight, w = card.offsetWidth, c = card.offsetHeight, b = { l: (r.left - h.left) / k, t: (r.top - h.top) / k, r: (r.right - h.left) / k, b: (r.bottom - h.top) / k };
       const x = Math.max(8, Math.min(W - w - 8, (b.l + b.r) / 2 - w / 2)), y = Math.max(8, Math.min(H - c - 8, (b.t + b.b) / 2 - c / 2));

@@ -6,6 +6,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { mz, spinEcho, tissueSignal, toK, fromK, kLog, wave, inversion, nullTI, relax, rowsBack, colsBack } from '../src/anim/films/mri/signal.js';
 import { SEQ, trapAt, areaTo, readPhase, blipPhase, ahead, scanMs, mmss, slicesIn, TSE, tseLine, pushFor, tsePhase, tseTwist, EPI, epiAt } from '../src/anim/films/mri/seq.js';
 import { hires } from '../src/anim/films/mri/hires.js';
+import { fastPlaces } from '../src/anim/films/mri/fast.js';
+import { tallPair } from '../src/anim/films/mri/kspace.js';
 import { TISSUES } from '../src/core/mrTissue.js';
 import { LESIONS, LESION_CODE, register } from '../../../scripts/build-anim-mri-lesions.mjs';
 
@@ -185,4 +187,16 @@ test('a picture never flashes: a pass that only plans a caption draws none, and 
     assert.equal(kids.length, 1);
     assert.equal(frame(['b']), 1, 'the old picture is gone in the frame the new one comes');
   } finally { delete globalThis.document; }
+});
+
+test('turbo, echo-planar and the inverse transform have room for their pictures in every shape of window', () => {
+  for (let w = 340; w <= 2000; w += 20) for (let h = 360; h <= 1400; h += 20) {
+    if (h / w > 2.3 || w / h > 2.4) continue;
+    const H = Math.max(200, Math.ceil(170 * h / w)), W = Math.round(H * w / h), css = h / H, { wide, kb, sb } = fastPlaces(W, H, css), at = `${w}x${h}: ${kb} ${sb}`;
+    assert.ok(kb[2] >= 65 && kb[2] === kb[3], 'k-space is large enough to read: ' + at);
+    assert.ok(sb[2] >= 85 && sb[3] >= 70, 'and so is the diagram: ' + at);
+    assert.ok(kb[0] >= 0 && kb[0] + kb[2] <= W && kb[1] + kb[3] <= H - 14, 'k-space is on the screen: ' + at);
+    assert.ok(wide ? sb[0] + sb[2] + 20 <= kb[0] : sb[1] + sb[3] + 16 <= kb[1], 'and clear of the diagram: ' + at);
+    if (W <= H * 1.1) { const z = tallPair(W, H, 38, css); assert.ok(z >= 60 && 14 + 2 * z + 38 <= H - 14, `the pair: ${z} at ${w}x${h}`); }
+  }
 });

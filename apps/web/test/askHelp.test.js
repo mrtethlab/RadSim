@@ -42,3 +42,10 @@ test('the nearest thing with help answers, and a label answers for its box', () 
   const text = [['.b', 'B', 'x.'], ['.box', 'Box', 'y.'], ['.card', 'Card', 'z.']];
   assert.equal(lookUp(i, text, host).title, 'B'); assert.equal(lookUp(lab, text, host).title, 'Box'); assert.equal(lookUp(card, text, host).title, 'Card'); assert.equal(lookUp(host, text, host), null);
 });
+
+test('the opening card is off the keys, and what is under it can be pressed', () => {
+  const css = readFileSync(new URL('../src/askHelp.css', import.meta.url), 'utf8'), js = readFileSync(new URL('../src/askHelp.js', import.meta.url), 'utf8');
+  const first = css.match(/\.ask-card\.first\{([^}]*)\}/)[1];
+  assert.match(first, /top:50%/); assert.match(first, /pointer-events:none/);
+  assert.match(js, /class="ask-card first"/); assert.match(js, /classList\.remove\('first'\)/);
+});

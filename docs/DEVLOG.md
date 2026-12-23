@@ -8,6 +8,11 @@ handoff document and is not committed.)
 
 ## 2026-12-23
 
+### MRI animation and Help: tall and square windows
+- **Turbo spin echo and echo-planar imaging** left k-space almost no room in a square window or on a tablet, either way up. The diagram and k-space now sit side by side only where both have the width, or else one above the other with k-space as large as fits (`fastPlaces` in `films/mri/fast.js`). The inverse transform's two pictures are larger there too.
+- **Help's opening card** covered three keys along the bottom of the second console. It opens in the middle now, and what is under it can be pressed.
+- Found on the live site. The sizes are tested over every window shape from phone to desktop; the old sums fail it.
+
 ### CT: contrast that flows, a new injector, and a Help key on the consoles
 - **The bolus is solved in the browser** (`core/hemo.js`, in `hemo-worker.js`), so any rate, volume, delay, saline or patient works on the web; there used to be a few saved recipes. A change is solved again in about a second, with a live picture and curve beside it.
 - **Contrast moves along and inside each vessel** (`core/contrastFlow.js`): a bright core that leads and mixes to the wall, the right heart before the left, chambers apart from the muscle, the renal cortex before the medulla. Each voxel holds one byte, and each slice is drawn at its own moment. The compute service still draws one value across a vessel.

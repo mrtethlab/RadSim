@@ -14,6 +14,13 @@ import { gaussian } from '../../../core/mrRecon.js';
 const PIX = { view: 'pixel' };
 const N = 256;
 
+/* Two pictures one above the other, mid between them: their size. The words go beside them where they
+   fit (css: page pixels to a unit), or else under them. */
+export function tallPair(W, H, mid, css) {
+  const most = Math.min(W - 40, (H - mid - 32) / 2);
+  return (W - most) / 2 * css >= 300 ? most : Math.max(60, Math.min(most, (H - mid - 14 - Math.min(86, 190 / css)) / 2));
+}
+
 export function kspace(api, S) {
   const { px, span, sfx } = api, H = S.H, T2 = S.T2;
   const K = S.K || (S.K = toK(T2, N)), KL = kLog(K), KLcv = greyCanvas(KL, N, N);
@@ -69,7 +76,7 @@ export function kspace(api, S) {
      each column. Both stages are the arithmetic's own. */
   const rb = rowsBack(K), rbCv = greyCanvas(kLog(rb), N, N);
   function inverse(t) {
-    const W = px.W, Hh = px.H, wide = W > Hh * 1.1, mid = wide ? 84 : 38, z = Math.floor(wide ? Math.min(Hh - 78, (W - mid - 40) / 2) : Math.min(W - 40, (Hh - 100 - mid) / 2));
+    const W = px.W, Hh = px.H, wide = W > Hh * 1.1, mid = wide ? 84 : 38, z = Math.floor(wide ? Math.min(Hh - 78, (W - mid - 40) / 2) : tallPair(W, Hh, mid, px.css));
     const L = wide ? [(W - 2 * z - mid) / 2, 16, z, z] : [(W - z) / 2, 14, z, z], R = wide ? [L[0] + z + mid, 16, z, z] : [L[0], 14 + z + mid, z, z];
     const a = span(t, 2.5, 7), b = span(t, 8, 12.5), back = span(t, 16.5, 17.5);
     backdrop(px, [L, R]);
