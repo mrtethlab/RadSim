@@ -10,6 +10,8 @@ import './ctConsole.css';
 import * as C from './core/ctConsole.js';
 import { landDepth } from './core/ctLand.js';
 import { fits } from './ctConsoleShared.js';
+import { makeAsk } from './askHelp.js';
+import { HELP } from './ctConsoleHelp.js';
 import { makeScreens } from './ctConsoleScreens.js';
 import { makeDialogs } from './ctConsoleDialogs.js';
 import { makeMonitor } from './ctConsoleMonitor.js';
@@ -94,7 +96,7 @@ export function initConsole(b) {
 <canvas id="ccLive" width="256" height="256"></canvas>
 <div class="msg ${st.xray ? 'wr2' : ''}">${st.busy || (st.xray ? 'X-RAY ON' : '') || st.hint || (st.hold === 'held' ? 'Scan paused' : '') || (examOpen() && !c.isocentred ? 'Set the landmark in the scan room' : st.armed ? (k.move ? 'Press Move to Scan' : k.start ? 'Press Start Scan' : '') : '') || ({ baseline: 'Baseline', rois: st.sp?.go ? 'Place an ROI on the vessel' : 'Press Monitor Phase', monitor: 'Monitoring', full: 'Press Scan Phase' }[st.sp?.stage]) || (examOpen() && A.cur()?.stage !== 'done' ? 'Prescribing' : 'Ready')}</div>
 ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock != null ? 'on' : ''}" data-a="inject">${clock != null ? 'Reset injector' : 'Start injector'}</button>` : ''}`;
-    deskEnd.innerHTML = `<div class="rw"><button class="db ${examOpen() && !c.isocentred ? 'on' : ''}" data-a="close">Scan room</button></div>`;
+    deskEnd.innerHTML = `<div class="rw"><button class="db ask-key" data-a="ask" aria-label="Help" aria-pressed="${help.on()}">?</button><button class="db" data-a="pump" ${canEnhance() ? '' : 'disabled title="This patient model has no vessels"'}>Injector</button><button class="db ${examOpen() && !c.isocentred ? 'on' : ''}" data-a="close">Scan room</button></div>`;
     live();
   }
   // the live picture: from the tube, from above or from the side for a lateral scout
@@ -301,7 +303,9 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     scr.style.transform = `scale(${k})`; fit.style.width = 1280 * k + 'px'; fit.style.height = 1024 * k + 'px'; A.k = k; A.mon.layout();
   }
   function open() { st.open = true; root.classList.add('show'); document.body.classList.add('cc-open'); document.getElementById('ctConsoleOpen')?.classList.remove('flash'); size(); draw(); }
-  function close() { st.open = false; b.feed(null); A.mon.dock(); A.mon.away(); root.classList.remove('show'); document.body.classList.remove('cc-open'); }
+  // the Help key: what any button or setting does (askHelp.js)
+  const help = makeAsk({ host: root, button: () => deskEnd.querySelector('.ask-key'), text: HELP, shown: () => drawDesk() });
+  function close() { help.off(); st.open = false; b.feed(null); A.mon.dock(); A.mon.away(); root.classList.remove('show'); document.body.classList.remove('cc-open'); }
   addEventListener('resize', size);
   addEventListener('keydown', (e) => {
     if (!st.open || e.repeat) return; if (e.target.closest?.('input,textarea,select')) { const d = e.target.id === 'ccEnt' && st.dialogs.at(-1); if (d && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') d.act.enter('', d, e.target); else pop(); dirty(); } else if (e.key === 'Enter') e.target.blur(); return; }
@@ -319,8 +323,8 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') dirty(); };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { pause, fence, finished, closePartial, newLocalizers, close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm = landDepth(b.S.subject, (st.exam?.part || st.exam?.protocol)?.ref) ?? 0) => b.layAt(mm), clearTable: () => { if (!st.exam) { mute = true; b.newExam(); mute = false; dirty(); } }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
-    actions: { close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
+  Object.assign(A, { help, pause, fence, finished, closePartial, newLocalizers, close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm = landDepth(b.S.subject, (st.exam?.part || st.exam?.protocol)?.ref) ?? 0) => b.layAt(mm), clearTable: () => { if (!st.exam) { mute = true; b.newExam(); mute = false; dirty(); } }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
+    actions: { ask: () => help.toggle(), pump: () => b.ctx().injectorOpen(true), close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
   makePrep(A); A.mpr = makeMPR(A); A.dlg = makeDialogs(A); A.mon = makeMonitor(A); A.screens = makeScreens(A);
   return { key, open, state: st, app: A, start() { b.attach(hook, A.voice); }, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = st.after = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };
 }

@@ -258,7 +258,7 @@ function rings(boxes) {
 
 /* What has to stay in sight: the room and the pictures over it, the film in the console, the graphs
    that follow the sliders. A vendor console covers the room, so its own pictures count instead. */
-const VIEWS = '.bay, .monitor, .scr2mon, .histcanvas';
+const VIEWS = '.bay, .monitor, .scr2mon, .histcanvas, .pump canvas';
 const CONSOLES = '#ccRoot.show, #c2Root.show';
 function pictures() {
   const con = document.querySelector(CONSOLES);
@@ -332,7 +332,8 @@ function target(s) {
 }
 
 /* A control in a closed side panel still has a rect, past the edge of the window. */
-const shut = (e) => !!e.closest('.ctrst:not(.open) .ctrst-body');
+// (and the injector's terminal has pages, of which one shows)
+const shut = (e) => !!e.closest('.ctrst:not(.open) .ctrst-body') || (!!e.closest('.pump') && !e.getClientRects().length);
 
 function unionRect(els) {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;

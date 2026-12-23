@@ -11,7 +11,8 @@
 import { Spectrum } from './core/spectrum.js';
 import { Materials, BodyMaterials } from './core/materials.js';
 import { muOverBins, muAtEnergy } from './core/voxelPhantom.js';
-import { buildConcLUT, NS as CONTRAST_NS, groupFireTime, afterGroupTime } from './core/contrast.js';
+import { BOTTLES } from './core/injector.js';
+import { NS as CONTRAST_NS, groupFireTime, afterGroupTime } from './core/contrast.js';
 import { Sound } from './audio/sound.js';
 import { ctdiVol, phantomFor, groupDose, monitorDose, axialDose, effectiveMAs, effectiveDose, ssdeFactor, waterEqDiameterCm, doseCheck, DOSE_CHECK, CTDIW_REF } from './core/ctDose.js';
 import { AXIAL_COVERAGE_MM, AXIAL_SCOUT_S, axialCollimationMM, axialRows, axialExposureS, axialScoutRange, axialWindow, fitAxialRange } from './core/ctAxial.js';
@@ -494,19 +495,15 @@ function needRoom() {
     ctSyncScene();
   }).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
 }
-// The injector on its stand does what the contrast panel's does: its display, its pump, and the bottles
-// going down by what has been given.
+// The injector on its stand does what its terminal's does: its display, its pump, and the bottles going
+// down by what has been given.
 let injAt = 0;
 function injectorFrame(inj) {
   const C = ctx.S.contrast, P = C.params, t = ctx.contrastClock?.() ?? null, now = performance.now(), dt = Math.min(0.1, (now - injAt) / 1000); injAt = now;
   if (!C.on) { inj.sync({ on: false }); return; }
-  let left = t ?? 0, rate = 0; const given = { cm: 0, cm2: 0, nacl: 0 };
-  for (const [k, ml, q] of [['delay', P.delay_s, 1], ['cm', P.volume_ml, P.rate_ml_s], ['cm2', P.volume2_ml, P.rate2_ml_s], ['nacl', P.saline_ml, P.saline_rate_ml_s]]) {
-    const T = ml / Math.max(q, 0.1), d = Math.max(0, Math.min(left, T)); if (k !== 'delay') { given[k] = d * q; if (t != null && left > 0 && left < T) rate = q; } left -= T;
-  }
-  const all = given.cm + given.cm2 + given.nacl;
-  inj.sync({ on: true, turning: rate, dt, left: [1 - given.cm / 200, 1 - given.nacl / 100, 1 - given.cm2 / 200],
-    text: rate ? rate.toFixed(1) + ' ml/s' : t == null ? 'READY' : 'COMPLETE', sub: t == null ? P.volume_ml + ' ml + ' + P.saline_ml + ' ml NaCl' : Math.round(all) + ' ml given' });
+  const n = ctx.contrastNow(), B = ctx.contrastBottles(), all = n.given.cm + n.given.cm2 + n.given.nacl;
+  inj.sync({ on: true, turning: n.rate, dt, left: [B.cm / BOTTLES.cm, B.nacl / BOTTLES.nacl, B.cm2 / BOTTLES.cm2],
+    text: n.rate ? n.rate.toFixed(1) + ' ml/s' : t == null ? 'READY' : n.over ? 'COMPLETE' : 'DELAY', sub: t == null ? P.volume_ml + ' ml + ' + P.saline_ml + ' ml NaCl' : Math.round(all) + ' ml given' });
 }
 // The ECG monitor: its screen, the cable to the scanner, and the pads and leads on the patient (only a
 // model with a trunk can wear them).
@@ -4066,10 +4063,7 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
      times correctly too (|z - z0| rather than a signed offset). */
   const mmPerSec = couchSpeedMMps(g);
   const tOfSlice = (i) => (setup.times ? ctx.S.contrast.scanTime + setup.times[i] : sliceTime(g, positions, i, ctx.S.contrast.scanTime));
-  const contrastAt = (t) => {
-    const C = ctx.S.contrast;
-    return (C.on && C.timeline && C.sVol) ? buildConcLUT(C.timeline, t) : null;
-  };
+  const contrastAt = (t, plain) => ctx.contrastLUT(t, plain);
   if (ctx.S.contrast.on && ctx.S.contrast.timeline) {
     meta.contrast = { tStart: +tOfSlice(0).toFixed(1), tEnd: +tOfSlice(nz - 1).toFixed(1),
                       mmPerSec: +mmPerSec.toFixed(1) };
@@ -4100,7 +4094,7 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
         // ~0.3 s of couch travel at a typical 75 mm/s, which is well inside the timeline's
         // 1 s temporal resolution — so this is not a compromise, it is below the resolution
         // of the data underneath it. Sending a table per slice would be ~96 KB of JSON each.
-        const bl = contrastAt(tOfSlice(Math.min(s0 + (zs.length >> 1), nz - 1)));
+        const bl = contrastAt(tOfSlice(Math.min(s0 + (zs.length >> 1), nz - 1)), true);
         const batch = await ctx.compute.ctSlices({ ...base, z0List: zs,
           concLUT: bl ? Array.from(bl) : null,
           iodineCol: bl ? BodyMaterials.IODINE_COL : null });

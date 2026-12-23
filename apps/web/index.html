@@ -538,87 +538,99 @@
       </div>
     </div>
 
-    <!-- ============ CONTRAST INJECTOR (pull-out, left edge of the bay) ============ -->
+    <!-- ============ CONTRAST INJECTOR (its terminal: a window, src/injector.js; opened from the tab or a scanner's console) ============ -->
     <div class="ctrst" id="ctrstPanel">
       <button class="ctrst-tab" id="ctrstTab" title="Contrast injector"><span>CONTRAST</span></button>
-      <div class="ctrst-body">
-        <div class="ctrst-hdr">
-          <div class="t"><b>CONTRAST</b> / INJECTOR</div>
-          <button class="ctrst-pow" id="ctrstOn">OFF</button>
-        </div>
-        <div class="ctrst-pad">
-
-          <div class="ctrst-lock" id="ctrstLock" style="display:none"></div>
-          <div class="inj-total"><span id="ctrstTotal">140 ml total</span><span id="ctrstDur">00:00</span></div>
-
-          <!-- programmed phases, drawn to scale in time. Tap a phase to program it. -->
-          <div class="inj-bar" id="ctrstBar"></div>
-          <div class="inj-prog"><div class="inj-progfill" id="ctrstProg"></div></div>
-
-          <!-- injector readouts -->
-          <div class="inj-ro">
-            <div><div class="k">Elapsed</div><div class="v" id="ctrstElapsed">00:00</div></div>
-            <div><div class="k">Pressure</div><div class="v" id="ctrstPress">0 bar</div></div>
-          </div>
-          <div class="inj-deliv" id="ctrstDeliv">0 ml CM &nbsp;·&nbsp; 0 ml NaCl delivered</div>
-
-          <!-- transport -->
-          <div class="inj-tx">
-            <button class="inj-go" id="ctrstGo" title="Start the injection">▶</button>
-            <button class="inj-rst" id="ctrstReset" title="Reset the injector">■</button>
+      <!-- (injector.js moves it to the page itself, so that it can lie over a console) -->
+      <div class="pump" id="pump" role="dialog" aria-label="Contrast injector">
+        <div class="pm-glass" data-page="inject">
+          <div class="pm-top" id="pumpBar">
+            <button class="pm-ic" data-to="list" id="pumpList" title="Programs"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/></svg></button>
+            <button class="pm-ic" data-to="inject" id="pumpInject" title="Injection"><svg viewBox="0 0 24 24"><path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3a2.4 2.4 0 0 1-3.4 0l-.6-.6a2.4 2.4 0 0 1 0-3.4L15 5M9 11l4 4M5 19l-3 3M14 4l6 6"/></svg></button>
+            <button class="pm-ic" data-to="setup" id="pumpSetup" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button>
+            <span class="pm-name" id="pumpName"></span>
+            <span class="pm-tot"><b id="ctrstTotal">140 ml</b><b id="ctrstDur">00:00</b></span>
+            <button class="pm-ic" id="pumpAsk" title="What is this?" aria-pressed="false"><b>?</b></button>
+            <button class="pm-ic" id="pumpShut" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           </div>
 
-          <div class="grp">
-            <div class="lab">Access</div>
-            <div class="bod">
-              <div class="row"><div class="rl">Injection site</div></div>
-              <select id="ctrstSite" class="slsel" style="width:100%; margin-top:5px">
-                <option value="basilic" selected>Basilic vein</option>
-                <option value="central">Central line</option>
-                <option value="radial">Radial artery</option>
-                <option value="femoral">Femoral artery</option>
-              </select>
-              <div class="ctrst-note" id="ctrstSiteNote">&mdash;</div>
-            </div>
-          </div>
-
-          <div class="grp">
-            <div class="lab">Agent</div>
-            <div class="bod">
-              <div class="row"><div class="rl">Concentration</div><div class="valchip" id="ctrstConcV">350 mgI/mL</div></div>
-              <input type="range" id="ctrstConc" min="240" max="400" value="350" step="10">
-              <div class="ctrst-note" id="ctrstInjNote">—</div>
-            </div>
-          </div>
-
-          <div class="grp">
-            <div class="lab">Patient</div>
-            <div class="bod">
-              <div class="row"><div class="rl">Heart rate</div><div class="valchip" id="ctrstHrV">72 bpm</div></div>
-              <input type="range" id="ctrstHr" min="40" max="140" value="72" step="2">
-              <div class="row" style="margin-top:8px"><div class="rl">Stroke volume</div><div class="valchip" id="ctrstSvV">70 mL</div></div>
-              <input type="range" id="ctrstSv" min="40" max="110" value="70" step="5">
-              <div class="row" style="margin-top:8px"><div class="rl">Vessel calibre</div><div class="valchip" id="ctrstCalV">1.00×</div></div>
-              <input type="range" id="ctrstCal" min="0.7" max="1.4" value="1" step="0.05">
-              <div class="row" style="margin-top:8px"><div class="rl">Organ perfusion</div><div class="valchip" id="ctrstPerfV">1.00×</div></div>
-              <input type="range" id="ctrstPerf" min="0.4" max="2" value="1" step="0.05">
-              <div class="ctrst-note" id="ctrstCoNote">—</div>
-            </div>
-          </div>
-
-          <div class="grp">
-            <div class="lab">Predicted enhancement</div>
-            <div class="bod">
-              <canvas id="ctrstCurve" width="330" height="120"></canvas>
-              <div class="ctrst-key">
-                <span style="color:#ff7d7d">aorta</span><span style="color:#7dc4ff">pulm art</span>
-                <span style="color:#c79bff">liver</span><span style="color:#8fe08f">kidney</span>
+          <div class="pm-page" data-is="inject">
+            <div class="pm-phases" id="ctrstBar"></div>
+            <div class="pm-prog"><i id="ctrstProg"></i></div>
+            <div class="pm-mid">
+              <div class="pm-col">
+                <div class="pm-given"><div class="na"><b id="pumpNa">0</b> ml <small>NaCl</small></div><div class="cm"><b id="pumpCm">0</b> ml <small>CM</small></div></div>
+                <button class="pm-tile" data-kp="delay"><small>Delay</small><b id="pumpDelay">00:00</b></button>
+                <button class="pm-tile" data-kp="limit"><small>Pressure</small><b id="ctrstPress">0.0 bar</b><i id="pumpLimit">max 17</i></button>
+              </div>
+              <div class="pm-graph">
+                <div class="pm-tabs"><button data-graph="enh" class="on">Enhancement</button><button data-graph="bar">Pressure</button></div>
+                <canvas id="ctrstCurve" width="760" height="380"></canvas>
+                <div class="pm-key" id="pumpKey"></div>
+              </div>
+              <div class="pm-col">
+                <div class="pm-times"><div><small>Elaps. time</small><b id="pumpInj">00:00</b></div><div><small>Stopwatch</small><b id="ctrstElapsed">00:00</b></div></div>
+                <canvas id="pumpView" width="150" height="150"></canvas>
               </div>
             </div>
+            <div class="pm-foot">
+              <div class="pm-bottles" id="pumpBottles"></div>
+              <button class="pm-go" id="ctrstGo"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span>START</span></button>
+              <button class="pm-stop" id="ctrstReset"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg><span>STOP</span></button>
+            </div>
           </div>
 
-          <div class="ctrst-status" id="ctrstStatus">Contrast off.</div>
+          <div class="pm-page" data-is="list">
+            <div class="pm-list" id="pumpPrograms"></div>
+            <div class="pm-save"><input id="pumpSaveAs" maxlength="28" placeholder="Name" aria-label="Program name"><button class="pm-b" id="pumpSave">Save this injection</button></div>
+          </div>
+
+          <div class="pm-page pm-set" data-is="setup">
+            <div class="grp"><div class="lab">Contrast</div><div class="bod">
+              <div class="row"><div class="rl">Concentration</div><div class="valchip" id="ctrstConcV">350 mgI/ml</div></div>
+              <input type="range" id="ctrstConc" min="240" max="400" value="350" step="10" aria-label="Concentration">
+              <div class="row"><div class="rl">Iodine</div><div class="valchip" id="pumpIodine">35 g</div></div>
+              <div class="row"><div class="rl">Iodine a second</div><div class="valchip" id="pumpIdr">1.4 g/s</div></div>
+            </div></div>
+            <div class="grp"><div class="lab">Access</div><div class="bod">
+              <select id="ctrstSite" class="slsel" aria-label="Injection site">
+                <option value="basilic" selected>Basilic vein (arm)</option><option value="central">Central line</option>
+                <option value="radial">Radial artery</option><option value="femoral">Femoral artery</option>
+              </select>
+              <div class="row"><div class="rl">Cannula</div></div>
+              <div class="pm-seg" id="pumpGauge"><button data-g="18">18 G</button><button data-g="20">20 G</button><button data-g="22">22 G</button><button data-g="24">24 G</button></div>
+              <div class="row"><div class="rl">Highest pressure</div><div class="valchip" id="pumpPeak">7.4 bar</div></div>
+            </div></div>
+            <div class="grp"><div class="lab">Patient</div><div class="bod">
+              <div class="row"><div class="rl">Heart rate</div><div class="valchip" id="ctrstHrV">72 bpm</div></div>
+              <input type="range" id="ctrstHr" min="40" max="140" value="72" step="2" aria-label="Heart rate">
+              <div class="row"><div class="rl">Stroke volume</div><div class="valchip" id="ctrstSvV">70 ml</div></div>
+              <input type="range" id="ctrstSv" min="30" max="110" value="70" step="5" aria-label="Stroke volume">
+              <div class="row"><div class="rl">Cardiac output</div><div class="valchip" id="pumpCo">5.0 L/min</div></div>
+              <div class="row"><div class="rl">Vessel calibre</div><div class="valchip" id="ctrstCalV">1.00×</div></div>
+              <input type="range" id="ctrstCal" min="0.7" max="1.4" value="1" step="0.05" aria-label="Vessel calibre">
+              <div class="row"><div class="rl">Organ perfusion</div><div class="valchip" id="ctrstPerfV">1.00×</div></div>
+              <input type="range" id="ctrstPerf" min="0.4" max="2" value="1" step="0.05" aria-label="Organ perfusion">
+            </div></div>
+            <canvas id="pumpSmall" width="760" height="200"></canvas>
+          </div>
+
+          <!-- a phase, or a value, typed on the keypad -->
+          <div class="kpad" id="kpad"><div class="kpad-win">
+            <div class="kpad-hdr"><span id="kpadTitle">CM</span></div>
+            <div class="kpad-body">
+              <div class="kpad-fields" id="kpadFields"></div>
+              <div class="kpad-keys" id="kpadKeys">
+                <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+                <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+                <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+                <button data-k=".">.</button><button data-k="0">0</button><button data-k="bs" title="Clear">C</button>
+              </div>
+            </div>
+            <div class="kpad-btns"><button id="kpadDel">Delete</button><button id="kpadOk" class="ok">OK</button><button id="kpadCancel">Cancel</button></div>
+          </div></div>
         </div>
+        <div class="pm-chin" id="pumpChin"><span class="pm-logo">allrich</span><span class="pm-status" id="ctrstStatus" role="status"></span><button class="pm-pow" id="ctrstOn" title="Injector on or off"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.5 6.8a8 8 0 1 0 11 0"/></svg><span>OFF</span></button></div>
       </div>
     </div>
 
@@ -2110,27 +2122,6 @@
         </div>
       </div>
     </div>
-    </div>
-  </div>
-</div>
-
-<!-- Injector phase editor: tap a phase on the bar, type the value on the keypad -->
-<div class="kpad" id="kpad">
-  <div class="kpad-win">
-    <div class="kpad-hdr"><span id="kpadTitle">CM</span><div class="kpad-rule"></div></div>
-    <div class="kpad-body">
-      <div class="kpad-fields" id="kpadFields"></div>
-      <div class="kpad-keys" id="kpadKeys">
-        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
-        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
-        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
-        <button data-k=".">.</button><button data-k="0">0</button><button data-k="bs" title="Clear">C</button>
-      </div>
-    </div>
-    <div class="kpad-btns">
-      <button id="kpadDel">Delete</button>
-      <button id="kpadOk" class="ok">OK</button>
-      <button id="kpadCancel">Cancel</button>
     </div>
   </div>
 </div>

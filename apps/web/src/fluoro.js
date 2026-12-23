@@ -1508,12 +1508,12 @@ async function wireGeometry() {
   if (gwGeom && gwGeom.for === S.subject) return gwGeom;
   if (!vm?.data || !vm.loadArclen || !vm.hasVessels || vm.vesselsFrom) return null;
   const C = S.contrast;
-  let sVol = C && C.sVol && C.sVolFor === S.subject ? C.sVol : null;
+  let sVol = C && C.arcVol && C.arcFor === S.subject ? C.arcVol : null;
   if (!sVol) {
     const arclen = await vm.loadArclen();
     if (!arclen) return null;
     sVol = buildSVolume(vm.data, arclen);
-    if (C) { C.sVol = sVol; C.sVolFor = S.subject; }   // share it back
+    if (C) { C.arcVol = sVol; C.arcFor = S.subject; }   // share it back (the iodine's own map, C.sVol, is contrastFlow.js's)
   }
   const lines = vesselCentrelines(vm.data, sVol, vm.dims, vm.vs);
   return (gwGeom = { for: S.subject, lines, juncs: vesselJunctions(vm.data, vm.dims, vm.vs, lines) });

@@ -45,6 +45,8 @@ const drawer = (panel, tab, subject) => {
   };
 };
 const injectorOpen = drawer('ctrstPanel', 'ctrstTab', 'chest');
+// the injector's own screen, on the page a step is about
+const pumpOn = (page) => async () => { await injectorOpen(true)(); if ($('pumpAsk')?.getAttribute('aria-pressed') === 'true') $('pumpAsk').click(); $(page)?.click(); };
 const bariumOpen = drawer('giPanel', 'giTab', 'chestabdopelvis');
 const customCount = () => [...($('subjectSel')?.options || [])]
   .filter((o) => /^Custom:/.test(o.textContent)).length;
@@ -552,7 +554,7 @@ export const CT_STEPS = [
 const CC = () => window.radsimCT?.console();
 const ccx = () => CC()?.state.exam;
 const ccScouts = () => ccx()?.series[0], ccScan = () => ccx()?.series.find((s) => s.kind === 'rx');
-const ccOpen = async (at) => { if (!CC()) return; CC().open(); if (at != null && ccx()) { CC().state.over = []; CC().app.mon.toggle(false); if (ccx().cur !== at) CC().app.show(at); } CC().app.dirty(); };
+const ccOpen = async (at) => { if (!CC()) return; CC().open(); CC().app.help.off(); if (at != null && ccx()) { CC().state.over = []; CC().app.mon.toggle(false); if (ccx().cur !== at) CC().app.show(at); } CC().app.dirty(); };
 const ccExam = (at) => async () => { if (CC() && !ccx()) { const A = CC().app, r = CC().state.schedule.find((q) => q.id === '7002') || A.C.SCHEDULE[0]; await A.startExam(A.findProtocol(r.protocol), { ...A.C.NEW_PATIENT, ...r }, r.id); } await ccOpen(at); };
 export const CONSOLE_STEPS = [
   {
@@ -561,6 +563,15 @@ export const CONSOLE_STEPS = [
     text: 'This is how a CT scanner is run in a department. Plan the scan on the large screen. Use the strip '
       + 'on the right to run it. Only the keys on the strip can move the table or make x-rays.',
     before: async () => { await ccOpen(); CC()?.app.clearTable(); },          // a zero left from before would skip that step
+  },
+  {
+    sel: ['.cc-fit', '.cc [data-a="ask"]'],
+    title: 'Ask what a button does',
+    text: 'Press the <b>?</b> key, then press any button or setting to read what it does. Nothing is changed '
+      + 'while it is on. Press <b>?</b> again to finish.',
+    before: () => ccOpen(),
+    block: false,
+    goal: { label: 'Press ?, then press any button', done: () => !!document.querySelector('.cc .ask i.sel:not([hidden])') },
   },
   {
     sel: '.cc [data-a="nav:schedule"]',
@@ -739,7 +750,7 @@ export const CONSOLE_END = {
   title: 'That is a whole CT exam',
   text: 'The other protocols work the same way. Next, try <b>Pulmonary Embolism CTA</b>. It adds contrast and '
     + 'Smart Prep, which starts the scan when the contrast arrives. Press <b>Monitor Phase</b>, click the vessel, '
-    + 'then press Start.',
+    + 'then press Start. The <b>Injector</b> key shows the injection as it runs.',
 };
 
 // The other scanner's console (ctConsole2.js), on the same chest. Written for someone who has not
@@ -748,7 +759,7 @@ const cxEl = (f) => ccx()?.els?.find(f);
 const cxScano = () => cxEl((e) => e.mode === 'DualScano'), cxMain = () => cxEl((e) => e.mode === 'Helical');
 const cxScouted = () => !!ccx()?.els && ccx().els.filter((e) => e.mode === 'DualScano').every((e) => e.done);
 const cxOpen = (view) => async () => {
-  const c = CC(); if (!c) return; c.open(); if (!c.state.run) c.state.dialogs = [];      // nothing left open from the step before
+  const c = CC(); if (!c) return; c.open(); c.app.help.off(); if (!c.state.run) c.state.dialogs = [];      // nothing left open from the step before
   if (view && ccx()?.els && !c.state.run) { if (view === 'plan') { if (cxScouted() && c.state.view !== 'plan' && !cxMain()?.done) c.app.toPlan(); } c.app.dirty(); }
 };
 const cxExam = (view) => async () => {
@@ -764,6 +775,15 @@ export const CONSOLE2_STEPS = [
     text: 'Everything is on one screen. The top left shows the couch position and how hot the tube is. The '
       + 'keys along the bottom run the scanner. Only they can move the couch or make x-rays.',
     before: async () => { await cxOpen()(); CC()?.app.clearTable(); },
+  },
+  {
+    sel: ['.c2-fit', '.c2 [data-a="ask"]'],
+    title: 'Ask what a button does',
+    text: 'Press the <b>?</b> key, then press any button or setting to read what it does. Nothing is changed '
+      + 'while it is on. Press <b>?</b> again to finish.',
+    before: cxOpen(),
+    block: false,
+    goal: { label: 'Press ?, then press any button', done: () => !!document.querySelector('.c2 .ask i.sel:not([hidden])') },
   },
   {
     sel: '.c2 [data-a="appoint"]',
@@ -924,7 +944,8 @@ export const CONSOLE2_STEPS = [
 export const CONSOLE2_END = {
   title: 'That is a whole CT exam',
   text: 'The other protocols work the same way. Next, try <b>98 Chest +C SureStart</b>. It adds contrast. The '
-    + 'scanner puts a circle on the lung artery, watches it fill, and starts the scan by itself.',
+    + 'scanner puts a circle on the lung artery, watches it fill, and starts the scan by itself. The '
+    + '<b>Injector</b> key shows the injection as it runs.',
 };
 
 // ---------------------------------------------------------------- ECG GATING
@@ -1029,9 +1050,10 @@ export const CONTRAST_STEPS = [
     view: '3d',
     title: 'The contrast injector',
     before: injectorOpen(false),
-    text: 'This tab opens the injector. It pushes the contrast in at a steady speed.',
+    text: 'This tab opens the injector’s own screen. The injector pushes the contrast in at a steady speed. '
+      + 'Drag the screen by its top edge to move it.',
     goal: {
-      label: 'Open the contrast panel',
+      label: 'Open the injector',
       when: () => !$('ctrstPanel')?.classList.contains('blocked'),
       unless: 'Go back to the first step and load the chest.',
       done: () => $('ctrstPanel')?.classList.contains('open'),
@@ -1041,7 +1063,7 @@ export const CONTRAST_STEPS = [
     sel: '#ctrstOn',
     view: '3d',
     title: 'Power',
-    before: injectorOpen(true),
+    before: pumpOn('pumpInject'),
     text: 'Turn the injector on. Nothing is injected yet.',
     goal: {
       label: 'Turn the injector on',
@@ -1049,36 +1071,35 @@ export const CONTRAST_STEPS = [
     },
   },
   {
-    sel: '#ctrstBar',
+    sel: ['#ctrstBar', '#kpad.open .kpad-win'],
     view: '3d',
     title: 'Programming the injection',
-    before: injectorOpen(true),
-    text: 'The bar shows the injection over time: contrast in green, then saline in blue. A faster flow gives '
-      + 'a tighter bolus. The saline pushes the last of the contrast out of the arm.',
+    before: pumpOn('pumpInject'),
+    text: 'Contrast is green and saline is blue. A faster flow makes the vessels brighter. The saline pushes '
+      + 'the last of the contrast out of the arm.',
     goal: {
-      label: 'Click a part of the bar and change a value',
-      when: () => !!S().computeInfo && S().realistic === 'ct',
-      unless: 'The injection is fixed here. You can change it in Realistic CT.',
+      label: 'Press the green part and change a value',
+      when: () => S().contrast.on,
+      unless: 'Go back and turn the injector on first.',
       arm: () => JSON.stringify(S().contrast.params),
       done: (a) => JSON.stringify(S().contrast.params) !== a,
     },
   },
   {
-    sel: '.grp:has(#ctrstConc)',
+    sel: '.pump .grp:has(#ctrstConc)',
     view: '3d',
     title: 'The agent',
-    before: injectorOpen(true),
+    before: pumpOn('pumpSetup'),
     text: 'This is how much iodine is in each millilitre. More iodine per second makes the vessels brighter. '
       + 'A stronger contrast at a slower flow can do the same as a weaker one at a faster flow.',
   },
   {
-    sel: '.grp:has(#ctrstSite)',
+    sel: '.pump .grp:has(#ctrstSite)',
     view: '3d',
     title: 'Injection site',
-    before: injectorOpen(true),
-    text: 'The site changes when the contrast arrives. A <b>central line</b> is the fastest. The <b>basilic '
-      + 'vein</b> in the arm is the usual choice. A <b>hand vein</b> limits the flow to about 1.5 mL/s, '
-      + 'which is too slow for an artery scan.',
+    before: pumpOn('pumpSetup'),
+    text: 'The <b>basilic vein</b> in the arm is the usual choice. Through a <b>central line</b> the contrast '
+      + 'arrives sooner. A small cannula needs more pressure, so the injector may have to slow down.',
     goal: {
       label: 'Change the site and watch the graph',
       when: () => S().contrast.on,
@@ -1088,16 +1109,16 @@ export const CONTRAST_STEPS = [
     },
   },
   {
-    sel: '.grp:has(#ctrstHr)',
+    sel: '.pump .grp:has(#ctrstHr)',
     view: '3d',
     title: 'The patient',
-    before: injectorOpen(true),
+    before: pumpOn('pumpSetup'),
     text: 'A weak heart pumps the contrast round more slowly. It arrives later, and it is brighter when it '
       + 'gets there. A fixed delay would scan this patient too early.',
     goal: {
       label: 'Change the heart rate or stroke volume',
-      when: () => !!S().computeInfo && S().realistic === 'ct',
-      unless: 'The patient is fixed here. You can change them in Realistic CT.',
+      when: () => S().contrast.on,
+      unless: 'Go back and turn the injector on first.',
       arm: () => S().contrast.params.cardiac_output_l_min,
       done: (a) => S().contrast.params.cardiac_output_l_min !== a,
     },
@@ -1106,9 +1127,9 @@ export const CONTRAST_STEPS = [
     sel: '#ctrstCurve',
     view: '3d',
     title: 'Predicted enhancement',
-    before: injectorOpen(true),
+    before: pumpOn('pumpInject'),
     text: 'This graph shows how bright each vessel gets over time. The lung arteries fill first, then the '
-      + 'aorta. The vertical line is the clock. Scan when the vessel you want is at its peak.',
+      + 'aorta. Scan when the vessel you want is at its peak.',
   },
   {
     sel: '#ctScanGroups tr.sg-row:first-child td:last-child',
@@ -1128,10 +1149,25 @@ export const CONTRAST_STEPS = [
   {
     sel: ['#ctrstGo', '#ctrstReset'],
     view: '3d',
-    title: 'Start the injection',
-    before: injectorOpen(true),
-    text: '▶ starts the injection and its clock. With bolus tracking you do not need it, because the tracking '
-      + 'window starts the injection for you.',
+    title: 'Try an injection',
+    before: pumpOn('pumpInject'),
+    text: '<b>START</b> gives the injection. Watch the contrast reach the heart, then the lungs, then the '
+      + 'body. <b>STOP</b> ends it early, and <b>NEW</b> sets up the next one.',
+    goal: {
+      label: 'Press START',
+      when: () => S().contrast.on,
+      unless: 'Go back and turn the injector on first.',
+      done: () => S().contrast.run.t0 != null,
+    },
+  },
+  {
+    sel: ['#pump', '#pumpAsk'],
+    view: '3d',
+    title: 'What does this do?',
+    before: pumpOn('pumpInject'),
+    text: 'Press <b>?</b>, then press anything on the screen to read what it does. Press <b>?</b> again to '
+      + 'finish. Both vendor consoles have the same key.',
+    block: false,
   },
   {
     // MOVE TO SCAN has to be lit beside START: the console will not start away from the scan start
@@ -1139,9 +1175,9 @@ export const CONTRAST_STEPS = [
     view: 'image',
     title: 'Run the study',
     before: injectorOpen(false),
-    text: 'Press <b>MOVE TO SCAN</b>, then <b>START</b>. When the tracking window opens, put the circle on '
-      + 'the vessel and start tracking. The scan starts by itself when the contrast arrives. <b>SCANNING '
-      + 'PHASE</b> starts it early.',
+    text: 'Press <b>MOVE TO SCAN</b>, then <b>START</b>. In the tracking window, put the circle on the vessel '
+      + 'and start tracking. That gives the injection too. The scan starts by itself when the contrast arrives. '
+      + '<b>SCANNING PHASE</b> starts it early.',
     goal: {
       label: 'Run the scan',
       done: () => /complete/i.test($('ctHint')?.textContent || ''),

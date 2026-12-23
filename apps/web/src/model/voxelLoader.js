@@ -42,18 +42,11 @@ export async function loadVoxelModel(baseUrl, name) {
     hasVessels: !!hdr.arclen,
     // timed from another model's solution (app/borrow_vessels.py): nothing here for the solver to run on
     vesselsFrom: hdr.vesselsFrom || null,
-    // A timeline solved offline and shipped with the model, so contrast works without the
-    // Python service. Fixed protocol, but one file PER INJECTION SITE — switching the
-    // access route is the one injector control that still works on presets, because the
-    // route changes the topology of the solve, not a continuous parameter of it.
-    hasPresetContrast: !!hdr.contrast,
-    presetSites: hdr.contrastSites ? Object.keys(hdr.contrastSites) : (hdr.contrast ? ['basilic'] : []),
-    async loadPresetContrast(site = 'basilic') {
-      const fn = (hdr.contrastSites && hdr.contrastSites[site]) || hdr.contrast;
-      if (!fn) return null;
-      this._preset = this._preset || {};
-      if (!this._preset[fn]) this._preset[fn] = await (await fetch(`${baseUrl}/${fn}`)).json();
-      return this._preset[fn];
+    // the vessels as lines (length and area along each), which the bolus is solved on (core/hemo.js)
+    async loadVessels() {
+      const from = hdr.vesselsFrom;
+      if (!this._vessels) this._vessels = await (await fetch(from ? `${baseUrl}/../${from}/${from}.vessels.json` : `${baseUrl}/${name}.vessels.json`)).json();
+      return this._vessels;
     },
     // GI: models built with build_gi carry a transport coordinate for the gut, and may ship
     // a solved barium timeline. Same lazy contract as the vascular pair above — a model that

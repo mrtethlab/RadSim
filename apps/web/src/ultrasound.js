@@ -397,12 +397,12 @@ function ensureSVol() {
   if (!vm || !vm.loadArclen) return;
   // reuse whatever the contrast panel already built for this subject
   const C = ctx.S.contrast;
-  if (C && C.sVol && C.sVolFor === ctx.S.subject) { sVol = C.sVol; sVolFor = ctx.S.subject; return; }
+  if (C && C.arcVol && C.arcFor === ctx.S.subject) { sVol = C.arcVol; sVolFor = ctx.S.subject; return; }
   sVolLoading = true;
   vm.loadArclen().then((arclen) => {
     sVol = buildSVolume(vm.data, arclen);
     sVolFor = ctx.S.subject;
-    if (C) { C.sVol = sVol; C.sVolFor = ctx.S.subject; }   // share it back
+    if (C) { C.arcVol = sVol; C.arcFor = ctx.S.subject; }   // share it back
     sVolLoading = false;
     setStatus('Colour box armed — flow directions from the vessel tree.');
     if (aimPending) { aimPending = false; aimAndShow(); }

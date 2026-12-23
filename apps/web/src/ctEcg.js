@@ -57,7 +57,7 @@ export function makeEcgPanel({ $, state, rate, changed }) {
   const drop = (e) => { if (!drag) return; const d = drag; drag = null; if (d.moved) lay(d.id, ...toFig(e)); else { held = held === d.id ? null : d.id; render(); } };
   root.addEventListener('pointerup', drop); root.addEventListener('pointercancel', () => { drag = null; render(); });
   root.addEventListener('click', (e) => { const f = e.target.closest?.('[data-fresh]')?.dataset.fresh; if (f) { E.freshPad(state(), f); render(); changed(); } });
-  $('ecgTab').addEventListener('click', () => { root.classList.toggle('open'); document.body.classList.toggle('lflyout', !!document.querySelector('.ctrst.open')); });
+  $('ecgTab').addEventListener('click', () => { root.classList.toggle('open'); document.body.classList.toggle('lflyout', !!document.querySelector('.ctrst.open:not(#ctrstPanel)')); });
   $('ecgOn').addEventListener('click', () => { const s = state(); s.on = !s.on; s.z = null; testing = 0; held = null; render(); changed(); });
   $('ecgLink').addEventListener('click', () => { const s = state(); s.linked = !s.linked; render(); changed(); });
   $('ecgTest').addEventListener('click', () => { const s = state(); if (!s.on || testing) return; s.z = null; testing = now() + 1.6; render(); changed(); });

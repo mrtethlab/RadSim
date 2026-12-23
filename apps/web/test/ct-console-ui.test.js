@@ -9,7 +9,7 @@ import * as T from '../src/tutorial-content.js';
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const shell = src('ctConsole.js'), screens = src('ctConsoleScreens.js'), dialogs = src('ctConsoleDialogs.js'), mpr = src('ctConsoleMPR.js');
 const block = (s, from, to) => s.slice(s.indexOf(from), s.indexOf(to, s.indexOf(from)));
-const table = block(dialogs, 'Object.assign(A.actions, {', 'Object.assign(A.inputs, {') + block(shell, 'actions: { close', 'inputs: {}');
+const table = block(dialogs, 'Object.assign(A.actions, {', 'Object.assign(A.inputs, {') + block(shell, 'actions: { ask', 'inputs: {}');
 const has = (n) => new RegExp(`(^|[\\s{,])${n}(: |,\\s|:async|\\()`, 'm').test(table);
 const named = (s) => [...s.matchAll(/data-(?:a|dbl)="([a-zA-Z]+)[:"$]/g), ...s.matchAll(/\bbigKey\('([a-z]+)'/g), ...s.matchAll(/\bbv\((?:`[^`]*`|'[^']*'|[\w.]+), ['`]([a-zA-Z]+)[:'`]/g)].map((m) => m[1]);
 

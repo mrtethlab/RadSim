@@ -12,6 +12,8 @@ import * as C from './core/ctConsole2.js';
 import { copy, ageYears, LANGUAGES, SCHEDULE } from './core/ctConsole.js';
 import { landDepth } from './core/ctLand.js';
 import { fits, makeVoice } from './ctConsoleShared.js';
+import { makeAsk } from './askHelp.js';
+import { HELP } from './ctConsole2Help.js';
 import { trackShot } from './ctTrackShot.js';
 import { makeScreens } from './ctConsole2Screens.js';
 import { makeViews } from './ctConsole2Views.js';
@@ -35,6 +37,7 @@ export function initConsole(b) {
   const root = document.createElement('div'); root.className = 'c2'; root.id = 'c2Root'; root.innerHTML = '<div class="c2-fit"><div class="c2-scr"></div></div>'; document.body.append(root);
   const fit = root.querySelector('.c2-fit'), scr = root.querySelector('.c2-scr'), A = { st, b, C, root, scr, fit, save };
   A.voice = makeVoice(st.voice, b.Sound);
+  A.help = makeAsk({ host: root, button: () => scr.querySelector('.ask-key'), text: HELP, shown: () => dirty() });      // the Help key: what any button or setting does
 
   /* ---------------------------------------------------------------- the elements */
   const book = () => st.edit || st.exam, els = () => book()?.els || [], cur = () => els()[st.sel];
@@ -286,7 +289,7 @@ export function initConsole(b) {
   /* ---------------------------------------------------------------- opening, closing, keys */
   function size() { if (!st.open) return; const narrow = innerWidth <= 900, k = narrow ? Math.max(0.6, (innerWidth - 16) / 1280) : Math.min((innerWidth - 24) / 1280, (innerHeight - 24) / 1136); scr.style.transform = `scale(${k})`; fit.style.width = 1280 * k + 'px'; fit.style.height = 1136 * k + 'px'; A.k = k; A.views.paint(); }
   function open() { st.open = true; root.classList.add('show'); document.body.classList.add('cc-open'); document.getElementById('ctConsoleOpen')?.classList.remove('flash'); draw(); size(); }
-  function close() { st.open = false; root.classList.remove('show'); document.body.classList.remove('cc-open'); }
+  function close() { A.help.off(); st.open = false; root.classList.remove('show'); document.body.classList.remove('cc-open'); }
   addEventListener('resize', size);
   addEventListener('keydown', (e) => {
     if (!st.open || e.repeat) return; const top = st.dialogs.at(-1), typing = e.target.closest?.('input,textarea,select');
