@@ -5402,11 +5402,14 @@ const bridge = {
   },
   target_: (scan, r) => { const a = scan.recons[0]; return { dfov: Math.min(scan.fovMM, r.dfov * 10), offRL: r.rl - (a.rl || 0), offAP: r.ap - (a.ap || 0) }; },
 };
+// (one function each: `a ? import(x) : import(y)` is folded into a single import by the build, which then
+// fetches only the second one's style sheet)
+const LOAD = { electrons: () => import('./ctConsole.js'), cannon: () => import('./ctConsole2.js') };
 // the console of the scanner in the room: the other one's exam ends with it
 async function useConsole() {
   const kind = isElectrons() ? 'electrons' : 'cannon'; if (console_ && console_ === consoles[kind]) return;
   if (console_) { if (['scanning', 'scout', 'tracking'].includes(ctx.S.ct.phase)) bridge.stop(); console_.leave(); console_ = null; conHook = null; resetCTSession(true); setGantryTilt?.(0); }
-  if (!consoles[kind]) { const m = await (kind === 'electrons' ? import('./ctConsole.js') : import('./ctConsole2.js')); consoles[kind] ||= m.initConsole(bridge); }
+  if (!consoles[kind]) { const m = await LOAD[kind](); consoles[kind] ||= m.initConsole(bridge); }
   if (!vendorIface() || (isElectrons() ? 'electrons' : 'cannon') !== kind) return;      // changed again meanwhile
   console_ = consoles[kind]; console_.start();
 }
