@@ -8,6 +8,12 @@ handoff document and is not committed.)
 
 ## 2026-12-23
 
+### CT animation: contrast in detail, the heart, and two energies from one tube
+- **Contrast** has its own chapter (`films/ct/contrast.js`): saline before (tests the vein) and behind (nothing left in the arm), what a faster and a larger injection do to the aorta, bolus tracking, the test bolus, and the two on one clock. The curves come from a small model of the bolus (`bolus.js`).
+- **The heart** (`cardiac.js`): the beat in per cent, a fast rate and its lost rest, prospective and retrospective gating, an artery caught moving, and slabs from beats that did not match. One curve moves the heart and its arteries (`heart.js`), and the scans are simulated from that moving picture, so the crescents are real reconstructions.
+- **Two energies: GSI** (`gsi.js`): two tubes or one that flips its kV, the views dealt into two sinograms, why the detector must go dark at once, the picture at any keV, and the iodine map. Gemstone Spectral Imaging is a single tube switching kV, not dual source, and the film says so.
+- "Freezing the heart", "Two energies" and "Taking the contrast out" moved here from the exams.
+
 ### MRI animation: why phase needs its own gradient, and faster k-space
 - **Nothing flickers.** When a caption came in, the player ran later moments of the step to find it a place, and the pictures from those moments showed for a frame or two. That pass no longer touches them, and a picture not drawn is hidden in the same frame. Hard cuts between pictures are blended, and the turning arteries have 108 views instead of 36.
 - **Labels**: the diagrams say *frequency encoding* and *phase encoding*.

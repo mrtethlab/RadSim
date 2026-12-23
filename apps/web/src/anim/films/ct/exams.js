@@ -1,12 +1,9 @@
 /* CT FILM, chapter 7: the exams. One machine, many examinations: the head in an emergency and its
    perfusion, the lungs at high resolution, contrast timed to the pulmonary arteries and to the aorta,
-   projections and 3D renderings, a tumour through the phases, trauma, stones, two energies, the heart
-   frozen by its ECG; and what each exam costs in dose. The pictures are the shipped models in Hounsfield units, a disease painted into the
+   projections and 3D renderings, a tumour through the phases, trauma, stones; and what each exam costs in dose. The pictures are the shipped models in Hounsfield units, a disease painted into the
    tissue (scripts/build-anim-ct.mjs). */
-import { BodyMaterials } from '../../../core/materials.js';
 import { gallery, bars } from '../../kit/gallery.js';
 import { greyCanvas, layout, show, point } from '../../kit/picture.js';
-import { plot } from '../mri/draw.js';
 
 // a perfusion map's colours: black, blue, green, yellow, red
 const RAMP = [[0, 0, 0], [40, 20, 120], [20, 90, 220], [20, 190, 120], [240, 220, 60], [230, 50, 30]];
@@ -25,14 +22,7 @@ export function exams(api, S) {
   // the rendering's frames: a class and a shade in each byte
   const TINT = [[0, 0, 0], [240, 226, 196], [225, 60, 45], [205, 125, 85]];
   const vr = (k) => once('vr' + k, () => { const g = P.greys('vr', 'f' + k), t = T('vr', 'f' + k); return greyCanvas(Float32Array.from(g, (v) => Math.round(v * 255)), t.width, t.height, { lo: 0, hi: 255, rgb: (v) => { const q = Math.round(v * 255), c = TINT[q >> 6], s = (q & 63) / 63; return c.map((x) => x * s); } }); });
-  const iodine = () => once('iod', () => { const g = P.greys('abdomen', 'de.iodine'), t = T('abdomen', 'de.iodine'); return greyCanvas(g, t.width, t.height, { lo: 0.02, hi: 0.95, gamma: 0.75, rgb: (v) => [255 * Math.min(1, v * 1.7), 255 * Math.max(0, v * 1.5 - 0.35), 255 * Math.max(0, v * 3 - 2)] }); });
-  // the heart, sharp, and over a whole beat: its outline at several sizes on top of each other
-  const HEART = [116, 34, 150, 118];
-  const heart = (blur) => once('heart' + blur, () => {
-    const im = T('chest', 'aorta'), k = 3, cv = document.createElement('canvas'); cv.width = HEART[2] * k; cv.height = HEART[3] * k; const g = cv.getContext('2d'), n = blur ? 10 : 1;
-    for (let i = 0; i < n; i++) { const s = blur ? 1 + 0.13 * Math.sin(i / n * 2 * Math.PI) : 1, w = HEART[2] / s, h = HEART[3] / s; g.globalAlpha = 1 / (i + 1); g.drawImage(im, HEART[0] + (HEART[2] - w) / 2, HEART[1] + (HEART[3] - h) / 2, w, h, 0, 0, cv.width, cv.height); }
-    return cv;
-  });
+
 
   // ---------------------------------------------------------------- 3D: a slab's brightest, then a surface
   function render3d(t) {
@@ -44,31 +34,6 @@ export function exams(api, S) {
   }
   // the aneurysm, measured across: the picture is 1 mm a pixel
   const AAA = [130, 94, 192, 157];                      // its left, top, right and bottom edges on the tile (px = mm)
-  // ---------------------------------------------------------------- two energies: iodine and bone against kV
-  const muI = (E) => BodyMaterials.muIodinePerConc(E), muB = (E) => BodyMaterials.muById(18, E) - BodyMaterials.muWater(E), w70 = (E) => BodyMaterials.muWater(E);
-  // both scaled to 300 HU at 65 keV (about a 120 kV beam's mean)
-  const hu = (f) => (E) => 300 * (f(E) / w70(E)) / (f(65) / w70(65));
-  function energies(t) {
-    px.fillAll('ink');
-    const w = Math.min(210, px.W - 60), x = Math.round((px.W - w) / 2) - 4, y = 24, h = 100, E0 = 40, up = 40 + 100 * span(t, 0.6, 4, api.ease.linear);
-    const pl = plot(px, [x, y, w, h], [{ f: (e) => (e + E0 <= up ? hu(muI)(e + E0) : null), c: 'orange', label: 'IODINE' }, { f: (e) => (e + E0 <= up ? hu(muB)(e + E0) : null), c: 'bone', label: 'CALCIUM' }], { xmax: 100, lo: 0, hi: 900 });
-    px.text('HU', x - 3, y - 2, 'mid', 1, 1, 'right'); for (const e of [40, 80, 120]) px.text(String(e), pl.X(e - E0), y + h + 3, 'grey', 1, 1, 'center'); px.text('keV', x + w + 3, y + h + 3, 'mid');
-    if (t > 5) for (const [e, c, s] of [[52, 'cyan', '80 kV'], [82, 'pink', '140 kV + TIN']]) { const a = span(t, e < 60 ? 5 : 6, e < 60 ? 5.6 : 6.6); px.line(pl.X(e - E0), y, pl.X(e - E0), y + h, c, a, 2); px.text(s, pl.X(e - E0) + 3, y + 2, c, a); for (const [f, k] of [[muI, 'orange'], [muB, 'bone']]) px.circle(pl.X(e - E0), pl.Y(hu(f)(e)), 3, k, a); }
-    api.keepOut([x - 14, y - 6, w + 50, h + 18]);
-  }
-  // ---------------------------------------------------------------- the ECG and its window
-  const ecg = (u) => { const g = (c, s, a) => a * Math.exp(-(((u - c) / s) ** 2)); return g(0.16, 0.025, 0.12) + g(0.272, 0.008, -0.12) + g(0.29, 0.009, 1) + g(0.31, 0.009, -0.22) + g(0.52, 0.045, 0.24); };
-  function gating(t) {
-    px.fillAll('ink');
-    const W = px.W - 16, x0 = 8, y = 44, beats = px.W > 200 ? 4 : 2.6, on = t > 5.5;
-    if (on) for (let b = -1; b < beats; b++) { const c = (b + 0.29 + 0.74) / beats * W + x0, w = 0.16 / beats * W, a = span(t, 5.5, 6.3); if (c - w / 2 > x0 && c + w / 2 < x0 + W) { px.rect(c - w / 2, 16, w, 36, 'cyan', 0.3 * a); px.frame(c - w / 2, 16, w, 36, 'cyan', a); } }
-    else { const k = span(t, 1, 5, api.ease.linear); px.rect(x0, 50, W * k, 3, 'orange', 0.9); }
-    let last = null; for (let i = 0; i < W; i++) { const u = (i / W * beats) % 1, yy = y - 24 * ecg(u); if (last != null) px.line(x0 + i - 1, last, x0 + i, yy, 'lime'); last = yy; }
-    api.keepOut([0, 12, px.W, 44]);
-    const B = layout(px, 2, { ar: HEART[3] / HEART[2], top: 68, below: 56, cols: px.W > px.H ? 2 : null });
-    show(api, heart(1), B[0], { label: 'THE WHOLE BEAT', c: 'orange', a: span(t, 1, 2) });
-    if (on) show(api, heart(0), B[1], { label: 'DIASTOLE ONLY', c: 'cyan', a: span(t, 6.3, 7.2) });
-  }
 
   // typical effective doses, mSv
   const DOSE = [['LUNG SCREENING', 1.5, '1.5', 'lime'], ['HEAD', 2, '2', 'lime'], ['STONE, LOW DOSE', 3, '3', 'yellow'], ['CHEST', 6, '6', 'orange'], ['ABDOMEN, PELVIS', 8, '8', 'orange'], ['THREE PHASES', 20, '20', 'red'], ['BACKGROUND, 1 YEAR', 3, '3 mSv', 'blue']];
@@ -178,31 +143,6 @@ export function exams(api, S) {
         { from: 9, to: 15, text: 'Above the stone the urine backs up: the kidney’s middle is swollen and dark. Under 5 mm most pass by themselves.' },
       ],
     }),
-    {
-      title: 'Two energies', dur: 14, view: 'pixel', frame: energies,
-      caption: [
-        { from: 0.5, to: 5, text: 'At one kV, iodine and calcium can read exactly the same HU. But iodine’s K electrons make its attenuation climb much faster as the energy falls.', corner: true },
-        { from: 5, to: 14, text: 'So scan at <b>two energies</b>, with two tubes, a tube switching kV, or a detector that sorts the photons: the pair of numbers tells them apart.', corner: true },
-      ],
-    },
-    gallery(api, {
-      title: 'Taking the contrast out', dur: 17, scale: '10 cm',
-      pics: [{ src: T('abdomen', 'de.mix'), label: 'WITH CONTRAST' }, { src: iodine, label: 'IODINE ALONE', at: 3.5 }, { src: T('abdomen', 'de.water'), label: 'IODINE REMOVED', at: 9 }],
-      marks: [[4, 9, 1, [0.08, 0.1, 0.8, 0.72], 'orange'], [9.5, 17, 2, [0.08, 0.1, 0.8, 0.72], 'cyan']],
-      caption: [
-        { from: 0.4, to: 3.5, text: 'One scan, with contrast...' },
-        { from: 3.5, to: 9, text: '...yields a map of the <b>iodine</b> alone: which tissue is fed, and which is not.' },
-        { from: 9, to: 17, text: 'And the same slice with the iodine subtracted: a <b>virtual unenhanced</b> scan that never had to be made. The same trick names a stone’s mineral, finds gout, and calms metal streaks.' },
-      ],
-    }),
-    {
-      title: 'Freezing the heart', dur: 18, view: 'pixel', scale: null, frame: gating,
-      cues: [0.4, 1.6, 2.8, 4].map((s) => [s, () => sfx.blip(880)]),
-      caption: [
-        { from: 0.5, to: 5.5, text: 'Scanned right through its beat, the heart smears.', corner: true },
-        { from: 5.5, to: 18, text: 'Tied to the <b>ECG</b>, the beam is on only in mid-diastole, when it is nearly still, a slice of each beat: sharp enough for arteries 3 mm wide. A slow, steady pulse helps.', corner: true },
-      ],
-    },
     {
       title: 'What it costs', dur: 13, fadeOut: 1.2, view: 'pixel',
       frame(t) { px.fillAll('ink'); const w = Math.min(px.W - 12, 330); bars(api, [Math.round((px.W - w) / 2), 18, w, 112], DOSE, t, { max: 20, lab: 78, every: 0.6 }); },

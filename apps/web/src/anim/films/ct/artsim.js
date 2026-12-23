@@ -15,6 +15,7 @@
                    detector), and the true one */
 import { grids, project, paths, measure, fbp, toHU, polyP, MU70, STEEL, rng } from './simct.js';
 import { MUW70 } from './slice.js';
+import { scanHeart } from './heart.js';
 // the focal spot's distance from the isocentre, cm (rig.js F; not imported: this runs in a worker,
 // and the rig pulls in the app's scene code)
 const F = 57;
@@ -272,6 +273,9 @@ export const JOBS = {
   windmill: (I, sl) => { const r = windmill(sl, SLAB_TOP, WINDMILL); return { helical: r.helical, truth: r.truth }; },
   cone: (I, sl) => { const r = coneBeam(sl, SLAB_TOP, CONE); return { cone: r.cone, truth: r.truth }; },
 };
+// the beating heart scanned at each 5% of its beat, and a fast one at two moments of its own (the film's heart chapter)
+for (let p = 0; p < 100; p += 5) JOBS['heart' + p] = (I) => ({ img: scanHeart(I.heart.v, p) });
+for (const p of [75, 54]) JOBS['fast' + p] = (I) => ({ img: scanHeart(I.heart.v, p, { hr: 90 }) });
 /* The cone shown: the outermost row of a wide (160 mm: 320 rows of 0.5 mm) detector, 79.75 mm off
    the central plane; at this scanner's 40 mm the error is a quarter as large and hard to see. */
 export const CONE = { zc: 189, row: 79.75 };
