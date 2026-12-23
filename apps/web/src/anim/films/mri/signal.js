@@ -65,6 +65,22 @@ export function fromK(K, { keep = null, w = null, out = new Float32Array(K.n * K
   for (let i = 0; i < n * n; i++) out[i] = Math.hypot(re[i], im[i]) * s;
   return out;
 }
+/* Half way back: the inverse transform along each line only. Left to right it is a picture; up and down it
+   is still k-space. colsBack finishes the job, giving the picture. */
+export function rowsBack(K) {
+  const { n } = K, re = new Float32Array(K.re), im = new Float32Array(K.im);
+  for (let y = 0; y < n; y++) fft(re.subarray(y * n, (y + 1) * n), im.subarray(y * n, (y + 1) * n), true);
+  return { re, im, n };
+}
+export function colsBack({ re, im, n }) {
+  const r = new Float32Array(n), q = new Float32Array(n), out = new Float32Array(n * n);
+  for (let x = 0; x < n; x++) {
+    for (let y = 0; y < n; y++) { r[y] = re[y * n + x]; q[y] = im[y * n + x]; }
+    fft(r, q, true);
+    for (let y = 0; y < n; y++) out[y * n + x] = Math.hypot(r[y], q[y]) / (n * n);
+  }
+  return out;
+}
 export function fft2(re, im, n, inverse) {
   const r = new Float32Array(n), q = new Float32Array(n);
   for (let y = 0; y < n; y++) {

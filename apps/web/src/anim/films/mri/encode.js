@@ -5,12 +5,13 @@
    patient unmoved); frequency encoding (columns precessing at their own rates, the chord the coil
    hears, the Fourier transform splitting it into the picture's column sums); phase encoding (rows
    twisted by a brief gradient, a different twist every TR: each a stripe pattern laid over the
-   picture). */
+   picture); between them, why.js: why Y cannot be a second frequency, and why it takes a TR a line. */
 import * as THREE from 'three';
 import { backdrop, arrow, plot } from './draw.js';
 import { codeSignals, render, wave } from './signal.js';
 import { greyCanvas, layout } from './hires.js';
 import { encodeSteps } from './timeline.js';
+import { whySteps } from './why.js';
 
 const PIX = { view: 'pixel' };
 const N = 256;
@@ -139,10 +140,11 @@ export function encoding(api, S) {
     px.text(`TR ${k + 1}`, gx, gy + gs * n + 4, 'white');
     px.text(`TWIST ${ky}`, gx + gs * n, gy + gs * n + 4, 'yellow', 1, 1, 'right');
     api.keepOut([gx - 2, gy - 2, gs * n + 4, gs * n + 12]);
-    H.image('phase', stripe(ky), ib, { a: span(t, 1.5, 2.5) });
+    H.image('phase', stripe(k ? PH[k - 1] : ky), ib, { a: span(t, 1.5, 2.5), mix: k ? [stripe(ky), blip] : null });
     if (t > 9) api.mark(ib, 'yellow', t);
   }
 
+  const why = whySteps(api, S, T2cv);
   const steps = [
     {
       title: 'One signal from everywhere', dur: 12, ...PIX, scale: '10 cm', frame: oneSignal,
@@ -201,15 +203,17 @@ export function encoding(api, S) {
         { from: 9, to: 16, text: 'A <b>Fourier transform</b> splits the chord into its notes: how much signal each column holds.' },
       ],
     },
+    why.both,
     {
       title: 'Phase encoding', dur: 17, ...PIX, scale: '10 cm', frame: phase,
       cues: PH.map((_, k) => [1 + k * 2.2, () => sfx.thud()]),
       caption: [
-        { from: 0.5, to: 5, text: 'Up and down needs another trick. Before each echo a brief gradient twists every row a little further than the one below.' },
+        { from: 0.5, to: 5, text: 'So up and down is marked by phase. Before each echo a brief gradient twists every row a little further than the one below.' },
         { from: 5, to: 10, text: 'Each repetition (TR) uses a different twist, and so measures the picture laid over a different <b>stripe pattern</b>.' },
         { from: 10, to: 17, text: 'For 256 rows, 256 twists, one after another: that is why a scan takes minutes.' },
       ],
     },
+    why.rows, why.sweep,
   ];
   return { title: 'Locating the signal', steps: [...steps, ...encodeSteps(api, S)] };
 }

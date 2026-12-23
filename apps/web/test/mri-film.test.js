@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { mz, spinEcho, tissueSignal, toK, fromK, kLog, wave, inversion, nullTI, relax } from '../src/anim/films/mri/signal.js';
-import { SEQ, trapAt, areaTo, readPhase, blipPhase, ahead, scanMs, mmss, slicesIn } from '../src/anim/films/mri/seq.js';
+import { mz, spinEcho, tissueSignal, toK, fromK, kLog, wave, inversion, nullTI, relax, rowsBack, colsBack } from '../src/anim/films/mri/signal.js';
+import { SEQ, trapAt, areaTo, readPhase, blipPhase, ahead, scanMs, mmss, slicesIn, TSE, tseLine, pushFor, tsePhase, tseTwist, EPI, epiAt } from '../src/anim/films/mri/seq.js';
+import { hires } from '../src/anim/films/mri/hires.js';
 import { TISSUES } from '../src/core/mrTissue.js';
 import { LESIONS, LESION_CODE, register } from '../../../scripts/build-anim-mri-lesions.mjs';
 
@@ -134,4 +135,54 @@ test('TR, turbo factor, passes and slices: the times and counts the console step
   const s = (n, tr, te) => tissueSignal(n, { tr, te });
   assert.ok(s('wm', 500, 12) > s('gm', 500, 12) && s('gm', 500, 12) > s('csf', 500, 12));
   assert.ok(s('csf', 4000, 100) > s('gm', 4000, 100) && s('gm', 4000, 100) > s('wm', 4000, 100));
+});
+
+test('the inverse transform in two halves, lines then columns, is the picture', () => {
+  const back = colsBack(rowsBack(toK(img, N)));
+  for (let i = 0; i < N * N; i++) assert.ok(Math.abs(back[i] - img[i]) < 1e-4, `pixel ${i}`);
+});
+
+test('turbo spin echo: every push undone before the next 180, each echo on its own line, every line once', () => {
+  const lines = 64, seen = new Set();
+  for (let tr = 0; tr < lines / TSE.n; tr++) {
+    const own = TSE.rf180.map((_, e) => tseLine(tr, e, lines)), g = own.map((l) => pushFor(l, lines));
+    own.forEach((l) => seen.add(l));
+    assert.equal(new Set(own).size, TSE.n);
+    for (let e = 0; e < TSE.n; e++) {
+      assert.ok(Math.abs(tseTwist(TSE.rf180[e], g)) < 1e-9, `TR ${tr}: untwisted at 180 number ${e + 1}`);
+      assert.ok(Math.abs(tseTwist(TSE.echo[e], g) - g[e]) < 1e-9, `TR ${tr}: echo ${e + 1} has its own push`);
+      // the frequency gradient is on, and the phase gradient off, while the echo is read
+      for (const x of [TSE.read[e][0], TSE.echo[e], TSE.read[e][1]]) assert.equal(tsePhase(x, g), 0);
+    }
+  }
+  assert.equal(seen.size, lines); assert.ok(Math.min(...seen) === 0 && Math.max(...seen) === lines - 1);
+  assert.ok(TSE.undo.at(-1)[1] < 1);
+});
+
+test('echo-planar: to the corner, then a line each way in turn, a blip down between them', () => {
+  const [x0, y0] = epiAt(EPI.t0);
+  assert.ok(Math.abs(x0 + 0.5) < 1e-9 && Math.abs(y0) < 0.51, `starts at the corner: ${x0}, ${y0}`);
+  for (let i = 0; i < EPI.n; i++) {
+    const at = (f) => epiAt(EPI.t0 + (i + f) * EPI.L), [a, row] = at(0.5), dir = i % 2 ? -1 : 1;
+    assert.ok(Math.abs(a) < 1e-9, `line ${i}: the echo peaks as it crosses the middle`);
+    assert.ok(Math.abs(row - i) < 1e-6, `line ${i} is row ${row}`);
+    assert.ok((at(0.8)[0] - at(0.2)[0]) * dir > 0.5, `line ${i} runs ${dir > 0 ? 'right' : 'left'}`);
+  }
+});
+
+test('a picture never flashes: a pass that only plans a caption draws none, and one not drawn is hidden at once', () => {
+  const kids = [], host = { insertBefore: (c) => { c.parentElement = host; kids.push(c); } }, ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  globalThis.document = { createElement: () => ({ style: {}, getContext: () => ctx, remove() {} }) };
+  try {
+    const px = { cv: { parentElement: host, clientHeight: 400 }, H: 200, after: new Set(), unseen: false }, H = hires({ px, onDispose() {} });
+    const frame = (keys, planned = []) => {
+      if (planned.length) { px.unseen = true; planned.forEach((k) => H.panel(k, [0, 0, 9, 9], () => {})); px.unseen = false; }
+      keys.forEach((k) => H.panel(k, [0, 0, 9, 9], () => {})); for (const f of px.after) f();
+      return kids.filter((c) => c.style.display === 'block').length;
+    };
+    assert.equal(frame(['a']), 1);
+    assert.equal(frame(['a'], ['later']), 1, 'the moment looked ahead to does not show');
+    assert.equal(kids.length, 1);
+    assert.equal(frame(['b']), 1, 'the old picture is gone in the frame the new one comes');
+  } finally { delete globalThis.document; }
 });

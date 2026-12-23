@@ -459,10 +459,12 @@ function loopFrame() {
   let looked = false;
   if (st.caption && !(import.meta.env.DEV && window.__noPlan)) planCaption(p, st, t, (T, read) => {
     looked = true; const mosaic = p.mosaic, back = stateOf(p.scene);
-    return sfx.quietly(() => { stageAt(p, st, T, 0); const r = read(); back(); p.mosaic = mosaic; return r; });
+    p.px.unseen = true;                                        // (canvases over the view are not touched: they would show that other moment)
+    try { return sfx.quietly(() => { stageAt(p, st, T, 0); const r = read(); back(); p.mosaic = mosaic; return r; }); } finally { p.px.unseen = false; }
   });
   if (looked && !enter) sfx.quietly(() => stageAt(p, st, prevTl, 0));     // and what a step remembers from its last frame is that frame's again
   stageAt(p, st, t, p.playing ? dt * p.speed : 0);
+  for (const f of p.px.after) f();
   // the frame may move the camera itself; draw after it has
   if (st.view === 'pixel') {
     p.renderer.setClearColor(0x000000, 1);

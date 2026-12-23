@@ -208,7 +208,7 @@ function mra() {
   }
   // the scalp and skull cut away, as the block is cropped before it is projected
   const keep = (x, y, z) => (x / 64) ** 2 + ((y - 14) / 92) ** 2 < 1 && (z > -12 || (x / 42) ** 2 + ((y - 12) / 60) ** 2 < 1);    // below the circle, only the middle: no orbits, no temporal bones
-  const W = 176, H = 92, tiles = [], names = {}, views = 36, smp = []; for (let i = 0; i < V.length; i += 7) smp.push(V[i]);
+  const W = 176, H = 92, tiles = [], names = {}, views = 108, smp = []; for (let i = 0; i < V.length; i += 7) smp.push(V[i]);
   // the window's floor just above the brain itself, so that only what flows in is seen
   const hi = pct(smp, 0.9994), body = pct(smp.filter((q) => q > hi * 0.05), 0.75), look = { hi, lo: Math.min(hi * 0.4, body * 1.12), gamma: 0.9 };
   for (let q = 0; q < views; q++) {                                                          // round the head once, from the front first

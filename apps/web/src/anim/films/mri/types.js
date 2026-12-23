@@ -152,12 +152,12 @@ export function types(api, S) {
   }
   function mra(t) {
     if (t < 6) return inflow(t);
-    const e = P.man.mra, k = Math.floor((t - 6) * 6) % e.views, [w, h] = P.size('mra');
+    const e = P.man.mra, u = (t - 6) * e.views / 9, k = Math.floor(u) % e.views, [w, h] = P.size('mra');          // once round in nine seconds
     const bx = layout(px, 1, { ar: h / w, below: 56, top: 14 });
     backdrop(px, bx);
-    H.image('mra', P.tile('mra', `r${k}`), bx[0]);
+    H.image('mra', P.tile('mra', `r${k}`), bx[0], { mix: [P.tile('mra', `r${(k + 1) % e.views}`), u % 1] });
     // the aneurysm, where it turns to in this view (model mm: x -38.6, y -6, z -15.6)
-    const th = (k / e.views) * 2 * Math.PI, col = w / 2 - 0.5 - 38.6 * Math.cos(th) + 20 * Math.sin(th), row = 49.3;
+    const th = (u / e.views) * 2 * Math.PI, col = w / 2 - 0.5 - 38.6 * Math.cos(th) + 20 * Math.sin(th), row = 49.3;
     if (t > 9) api.mark([bx[0][0] + (col / w) * bx[0][2] - 5, bx[0][1] + (row / h) * bx[0][3] - 5, 10, 10], 'yellow', t, { live: true });
   }
   // ---------------------------------------------------------------- the dynamic liver
@@ -211,10 +211,10 @@ export function types(api, S) {
   }
   // ---------------------------------------------------------------- the heart
   function heart(t) {
-    const e = P.man.heart, beat = 1.0, f = Math.floor(((t % beat) / beat) * e.phases);
+    const e = P.man.heart, beat = 1.0, u = ((t % beat) / beat) * e.phases, f = Math.floor(u);
     const bx = layout(px, 1, { below: 82, top: 12 });
     backdrop(px, bx);
-    H.image('heart', P.tile('heart', `p${f}`), bx[0]);
+    H.image('heart', P.tile('heart', `p${f}`), bx[0], { mix: [P.tile('heart', `p${(f + 1) % e.phases}`), u % 1] });
     // the ECG under it, its R wave at the start of each beat
     const pb = [bx[0][0], bx[0][1] + bx[0][3] + 6, bx[0][2], 18];
     const ecg = (s) => { const u = ((s % beat) + beat) % beat / beat; return Math.exp(-(((u - 0.02) / 0.012) ** 2)) * 1 - Math.exp(-(((u - 0.05) / 0.01) ** 2)) * 0.3 + Math.exp(-(((u - 0.35) / 0.05) ** 2)) * 0.3 + Math.exp(-(((u - 0.9) / 0.03) ** 2)) * 0.15; };

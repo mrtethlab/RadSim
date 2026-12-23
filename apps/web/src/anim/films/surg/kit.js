@@ -187,9 +187,10 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
   K.frameOf = (o = K.carm.pose.orbital, t = K.carm.pose.tilt) => nearestFrame(SI.regions[K.region], o, t);
 
   // ---- the monitor
-  let last = null, inset = null, insetFrame = 0;
+  let last = null, inset = null, insetDrawn = false;
+  api.px.after.add(() => { if (inset && !insetDrawn) inset.style.display = 'none'; insetDrawn = false; });
   function crisp(px, L, x, y, size, a) {
-    const host = px.cv.parentElement; if (!host) return;
+    const host = px.cv.parentElement; if (!host || px.unseen) return;
     if (!inset || inset.parentElement !== host) {
       inset = document.createElement('canvas'); inset.className = 'surg-inset';
       host.insertBefore(inset, px.cv);
@@ -204,8 +205,7 @@ export async function buildKit(api, { patient = 'child', region = patient === 'a
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.drawImage(off, 0, 0, w, w);
     // hidden again on the first frame no step draws it
-    const f = ++insetFrame;
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (f === insetFrame && inset) inset.style.display = 'none'; }));
+    insetDrawn = true;
   }
   K.monitor = {
     show({ needles = [], blobs = [], seed = 1, label = null, orbital = K.carm.pose.orbital, tilt = K.carm.pose.tilt, region = K.region } = {}) {

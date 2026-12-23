@@ -60,18 +60,22 @@ export function plot(px, box, curves, { xmax = 1, lo = 0, hi = 1, cursor = null,
 }
 
 /* A pulse-sequence diagram: rows (RF, slice, phase, read, signal), time 0..T across the box, each a
-   function of t giving -1..1, drawn up to `upto`; a cursor. */
-export function sequence(px, box, rows, { T = 1, upto = T, cursor = null, a = 1 } = {}) {
+   function of t giving -1..1, drawn up to `upto`; what is still to come drawn faintly (ghost), so that
+   one repetition running into the next does not blink; a cursor. A label too long for the room left of
+   the box goes on two lines. */
+export function sequence(px, box, rows, { T = 1, upto = T, cursor = null, a = 1, ghost = 0 } = {}) {
   const [x, y, w, h] = box, rh = h / rows.length;
   rows.forEach((r, k) => {
     const y0 = y + k * rh + rh / 2;
-    px.text(r.label, x - 2, y0 - 2, r.c || 'grey', a, 1, 'right');
+    const two = r.label.length * 4 > x - 3 && r.label.includes(' '), at = r.label.indexOf(' ');
+    if (two) { px.text(r.label.slice(0, at), x - 2, y0 - 5.5, r.c || 'grey', a, 1, 'right'); px.text(r.label.slice(at + 1), x - 2, y0 + 0.8, r.c || 'grey', a, 1, 'right'); }
+    else px.text(r.label, x - 2, y0 - 2, r.c || 'grey', a, 1, 'right');
     px.line(x, y0, x + w - 1, y0, 'dkgrey', a);
     let last = null;
-    const end = Math.round(w * Math.min(1, upto / T));
-    for (let i = 0; i <= end; i++) {
-      const v = r.f((i / w) * T), q = [x + i, y0 - v * (rh / 2 - 1.5)];
-      if (last) px.line(last[0], last[1], q[0], q[1], r.c || 'yellow', a);
+    const end = Math.round(w * Math.min(1, upto / T)), M = Math.max(1, Math.ceil(px.k / 3));               // (finer than a unit where the canvas is)
+    for (let i = 0; i <= (ghost ? w : end) * M; i++) {
+      const v = r.f((i / M / w) * T), q = [x + i / M, y0 - v * (rh / 2 - 1.5)];
+      if (last) px.line(last[0], last[1], q[0], q[1], r.cAt?.((i / M / w) * T) || r.c || 'yellow', i / M <= end ? a : a * ghost);
       last = q;
     }
   });
