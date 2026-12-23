@@ -89,7 +89,7 @@ export class PixelLayer {
   // `rows` tall, or taller where that would leave it narrower than minW (finer detail, all of the picture)
   resize(cssW, cssH, minW = 0) {
     this.minW = minW; this.H = Math.max(this.rows, Math.ceil(minW * cssH / Math.max(1, cssW)));
-    this.W = Math.max(1, Math.round(this.H * cssW / Math.max(1, cssH)));
+    this.W = Math.max(1, Math.round(this.H * cssW / Math.max(1, cssH))); this.css = cssH / this.H;      // css: page pixels to a unit
     // k: a whole number of canvas pixels to a unit (so areas drawn a unit at a time have no seams), at or over the screen's own
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     this.k = Math.max(2, Math.min(12, Math.ceil(cssH * dpr * (dpr > 1.4 ? 1 : 1.6) / this.H)));
