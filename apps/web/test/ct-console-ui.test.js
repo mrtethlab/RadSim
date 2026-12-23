@@ -67,3 +67,10 @@ test('from the top of the gantry the head is at the top, in the room and on ever
   const app = src('app.js');
   assert.ok(app.includes("cam.up.set(0,0,S.ct.pov==='lat' ? 1 : -1)")); assert.ok(app.includes("povCam.up.set(0,0,v==='lat' ? 1 : -1)"));
 });
+
+test('Smart Prep\'s two keys take the places of Repeat Series and One More until the scan is over', () => {
+  const row = screens.slice(screens.indexOf('const phases ='), screens.indexOf('const hrText'));
+  assert.match(row, /const phases = [^\n]*!end \? `[^\n]*'monphase'[^\n]*'scanphase'/);
+  assert.match(row, /'next'[^\n]*\$\{phases \|\| key\('Repeat<br>Series', 'repeat', end\) \+ key\('One<br>More', 'onemore'[^\n]*'flag:priority'/);
+  assert.equal(screens.match(/'monphase'/g).length, 1, 'and stand nowhere else');
+});
