@@ -12,7 +12,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 // (mri.js writes its console column, consoleHtml)
 const RUNTIME = new Set(['tutGoal', 'mrName', 'mrStart', 'mrEnd', 'mrSarV', 'mrListen']);
 const mri = readFileSync(new URL('../src/mri.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/mriDesk.js', import.meta.url), 'utf8');
-const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
+const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', ECG_STEPS: 'ECG', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
   FLUORO_STEPS: 'fluoroscopy', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
 
 test('every tutorial step names controls the page has', () => {

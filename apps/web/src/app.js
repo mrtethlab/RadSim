@@ -1363,7 +1363,8 @@ const S = {
     autoDelete:true,           // auto-delete oldest scans past the cap so memory doesn't grow without bound
     storeCap:4,                // keep at most this many scan groups' worth of data when autoDelete is on
     nextScanId:1,              // running id for stored scans
-    viewer:{ scanId:null, slice:0, wl:60, ww:800 },   // cross-sectional (axial) viewer state (HU window/level)
+    shots:[], nextShotId:1,    // bolus tracking: the slice each scan was triggered from, with its curve
+    viewer:{ scanId:null, shot:null, slice:0, wl:60, ww:800 },   // cross-sectional (axial) viewer state (HU window/level)
     backend:'local',           // 'local' | 'python' — CT reconstruction engine
     // Vendor workflow: 'electrons' = off-centre DFOV by freely dragging the recon box (table never
     // moves A/P–L/R after scout); 'cannon' = box locked to isocentre + reposition chevrons that

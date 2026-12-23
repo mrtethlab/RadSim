@@ -18,7 +18,7 @@
 // ============================================================================
 
 import { XRAY_STEPS, CT_STEPS, EDITOR_STEPS, BARIUM_STEPS, CONTRAST_STEPS, FLUORO_STEPS,
-         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE2_STEPS, CONSOLE_END, CONSOLE2_END } from './tutorial-content.js';
+         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE2_STEPS, CONSOLE_END, CONSOLE2_END, ECG_STEPS, ECG_END } from './tutorial-content.js';
 
 let ctx = null;
 let T = null;            // the running tutorial, or null
@@ -79,25 +79,25 @@ export function initTutorial(context) {
 }
 
 const STEPS = { xray: XRAY_STEPS, ct: CT_STEPS, editor: EDITOR_STEPS, barium: BARIUM_STEPS,
-                contrast: CONTRAST_STEPS, console: CONSOLE_STEPS, console2: CONSOLE2_STEPS,
+                contrast: CONTRAST_STEPS, console: CONSOLE_STEPS, console2: CONSOLE2_STEPS, ecg: ECG_STEPS,
                 fluoro: FLUORO_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS,
                 mri: MRI_STEPS };
 // A tutorial does not have to be a mode of its own: the barium walkthrough is a set of
 // steps that happens to run inside x-ray mode, because fluoroscopy IS x-ray with a clock;
 // the contrast walkthrough likewise runs inside CT.
 // what the closing card says, where there is more to say than that every control has been shown
-const END = { mri: MRI_END, console: CONSOLE_END, console2: CONSOLE2_END };
-const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct', console2: 'ct' };
+const END = { mri: MRI_END, console: CONSOLE_END, console2: CONSOLE2_END, ecg: ECG_END };
+const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct', console2: 'ct', ecg: 'ct' };
 // the CT walkthroughs are each written for one interface; whichever was in use comes back afterwards
-const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor', console2: 'vendor' };
+const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor', console2: 'vendor', ecg: 'vendor' };
 // and each vendor console belongs to one scanner
-const TUT_VENDOR = { console: 'electrons', console2: 'cannon' };
+const TUT_VENDOR = { console: 'electrons', console2: 'cannon', ecg: 'electrons' };
 
 // The vendor interface has a walkthrough for each scanner: ask which one
 function askVendor(from) {
   const d = document.createElement('dialog'); d.className = 'tut-ask'; d.setAttribute('aria-labelledby', 'tutAskT');
   d.innerHTML = '<div class="ta"><h2 id="tutAskT">Vendor Interface Tutorial</h2><p>Which scanner?</p><div>'
-    + Object.entries(TUT_VENDOR).map(([k, v]) => `<button data-go="${k}">${document.querySelector(`#ctVendorSeg [data-vendor="${v}"]`).textContent}</button>`).join('')
+    + Object.entries(TUT_VENDOR).filter(([k]) => k !== 'ecg').map(([k, v]) => `<button data-go="${k}">${document.querySelector(`#ctVendorSeg [data-vendor="${v}"]`).textContent}</button>`).join('')
     + '</div><button class="tut-x" data-go="">Cancel</button></div>';
   let go = '';
   d.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go = b.dataset.go; if (b || e.target === d) d.close(); });

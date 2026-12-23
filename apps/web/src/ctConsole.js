@@ -29,7 +29,7 @@ export function initConsole(b) {
     lib: { tab: 'ref', pop: 'Adult', region: 'Chest', sel: null, zone: null, slot: null }, clip: null, defaults: load('defaults', {}), user: load('user', []), recent: [], edit: null,
     queue: [], paused: false, qsel: null, qpanel: null, retro: null, rsel: { exam: null, series: null }, autoView: true,
     sys: { warm: at(7, 42), cal: at(7, 50), boot: at(7, 30), qa: false, run: null, calRuns: 0 }, messages: [], notifyLog: load('doselog', []), alert: load('alert', 1000), notify: load('notify', {}),
-    voice: { lang: 'en', custom: [], delay: {}, rec: null }, ecg: { hr: 70, based: 'Live', tab: 'Live', rec: null, variation: 5, phases: '75', trace: true }, gantryInfo: true,
+    voice: { lang: 'en', custom: [], delay: {}, rec: null }, ecg: { based: 'Live', tab: 'Live', rec: null, variation: 5, phases: '75', trace: true }, gantryInfo: true,
     doseCols: { ctdi: true, dlp: true, eff: true, ph: true }, armed: null, scanning: false, xray: false, hint: '', prog: { scan: null, recon: null, t0: null, t: 0 }, sp: null, open: false, busy: '', hold: null, run: null, after: null, sessions: [],
   };
   const root = document.createElement('div'); root.className = 'cc'; root.id = 'ccRoot';
@@ -135,10 +135,12 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     st.busy = 'Loading patient…'; dirty(); mute = true;
     try { await b.prepare(!fits(p.subject, b.S.subject) && p.subject, p.ref); } finally { mute = false; st.busy = ''; }
     st.exam = { number: st.nextExam++, date: Date.now(), patient, protocol: p, from, series: seriesOf(p), cur: 0, dlp: 0, cardiac: p.series.some((s) => s.groups?.some((g) => g.type === 'Cardiac')) };
-    st.screen = 'rx'; st.over = []; st.armed = st.after = null; st.sel = 0; st.slot = 1; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
+    takeRate(); st.screen = 'rx'; st.over = []; st.armed = st.after = null; st.sel = 0; st.slot = 1; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
     if (!st.recent.some((q) => C.libKey(q) === C.libKey(p))) st.recent.unshift(C.copy(p)); st.recent.length = Math.min(st.recent.length, 12);
     log(`Exam ${st.exam.number} started: ${p.id} ${p.name}`);
   }
+  // the gated series still to be scanned follow the heart rate the ECG monitor sends
+  function takeRate() { const q = b.ecg.signal(); if (q && st.exam) for (const s of st.exam.series) if (s.kind === 'rx' && !s.scanned) for (const v of s.groups) if (v.type === 'Cardiac' && !v.done) v.hr = A.screens.hrNow(); }
   // an added protocol for another part of the body: its own patient model where it needs one, landmark and scouts
   async function newLocalizers(p) {
     const x = st.exam, s0 = x.series[0]; st.busy = 'Loading patient…'; dirty(); mute = true; const other = !fits(p.subject, b.S.subject); try { await b.prepare(other && p.subject, p.ref, other || s0.ref === p.ref); } finally { mute = false; st.busy = ''; }
@@ -181,7 +183,8 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     if (over.length && s.kind === 'rx') { if (await ask('Tube Warm-Up', `The tube has not been warmed up. Until it is, the mA is limited to ${cap}.`) === 'Cancel') return; over.forEach((v) => { v.ma.max = Math.min(cap, v.ma.max); v.ma.min = Math.min(cap, v.ma.min); v.ma.manual = Math.min(cap, v.ma.manual); }); b.sync(); }
     if (s.kind === 'scout') { arm({ kind: 'scout', s }); return; }
     if (!st.exam.series[0].scanned) { await ask('Confirm', 'The scouts have not been scanned.', ['Close']); return; }
-    const d = doseRows(s), warn = C.confirmWarnings({ rows: d.rows.filter((r) => !r.v.done), peak: d.peak, alert: st.alert });
+    if (s.groups.some((v) => v.type === 'Cardiac' && !v.done) && !b.ecg.signal() && !(st.ecg.based === 'Recorded' && st.ecg.rec) && await ask('ECG &amp; Gating', `There is no ECG signal. The series will be scanned at ${A.screens.hrNow()} BPM.`) === 'Cancel') return;
+    takeRate(); const d = doseRows(s), warn = C.confirmWarnings({ rows: d.rows.filter((r) => !r.v.done), peak: d.peak, alert: st.alert });
     for (const w of warn) {
       if (w.kind === 'alert') {
         const val = { why: '' };
@@ -267,10 +270,10 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   function endExam(mpps) {
     if (st.scanning || st.armed) stopAll(); closePartial();
     const e = st.exam, scans = e.series.filter((s) => s.kind === 'rx' && s.scanned);
-    e.mpps = mpps; e.ended = Date.now(); e.series.push({ kind: 'dose', number: 997, desc: 'Dose Report', scanned: true, rows: scans.map((s) => ({ s: s.number, desc: s.desc, d: s.dose })), dlp: e.dlp }, { kind: 'shot', number: 999, desc: 'Screen Save', scanned: true, html: scr.querySelector('.scrn')?.outerHTML || '' });
+    e.mpps = mpps; e.ended = Date.now(); e.series.push({ kind: 'dose', number: 997, desc: 'Dose Report', scanned: true, rows: scans.map((s) => ({ s: s.number, desc: s.desc, d: s.dose })), dlp: e.dlp });
     if (e.from) { const q = st.schedule.find((r) => r.id === e.from); if (q) q.status = mpps === 'DEFER' ? 'N' : 'C'; }
     st.exams.unshift(e); if (st.exams.length > 20) { const old = st.exams.pop(); st.sessions = st.sessions.filter((q) => q.exam !== old); for (const s of b.storage().filter((x) => x.exam === old.number && !x.reserved)) b.drop(s.id); }
-    st.exam = null; st.armed = st.after = null; st.screen = 'new'; st.over = []; st.dialogs = []; st.draft = null; mute = true; b.newExam(); mute = false; b.gantryName(''); setContrast(false); A.mon.show('img'); if (A.mon.shown && !A.mon.popped) A.mon.toggle(); log(`Exam ${e.number} ended${mpps ? ': ' + mpps : ''}`); dirty();
+    st.exam = null; st.armed = st.after = null; st.screen = 'new'; st.over = []; st.dialogs = []; st.draft = null; mute = true; b.newExam(); mute = false; b.ecg.clear(); b.gantryName(''); setContrast(false); A.mon.show('img'); if (A.mon.shown && !A.mon.popped) A.mon.toggle(); log(`Exam ${e.number} ended${mpps ? ': ' + mpps : ''}`); dirty();
   }
 
   /* ---------------------------------------------------------------- the scanner talking back */
@@ -279,6 +282,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     if (type === 'xray') { st.xray = d; dirty(); } else if (type === 'hint') { st.hint = st.scanning || st.exam ? String(d).replace(/^G(\d)/, 'Group $1') : ''; if (!st.scanning) st.hint = ''; }
     else if (type === 'scan') { st.prog.scan = 0; st.prog.s = d.s; st.prog.from = Date.now(); dirty(); }
     else if (type === 'progress') { const m = st.armed, r = st.run; if (!m || !r) return; const i = m.kind === 'scout' ? m.order?.[d.i] ?? d.i : d.i; if (d.stage === 'delay') r.delay[i] = d.s; Object.assign(r, { i, stage: d.stage, s: d.s || 0, t0: Date.now(), at: null }); if (d.stage === 'done' && m.kind === 'scout') m.s.scouts[i].taken = true; dirty(); }
+    else if (type === 'ecg') { if (st.exam && !st.armed && !st.scanning) { takeRate(); if (cur()?.kind === 'rx' && !cur().scanned) A.edited(); } dirty(); }
     else if (type === 'scout') A.shots.set(d.row, d.shot);
     else if (type === 'hold') { if (st.run) st.run.at = d ? (Date.now() - st.run.t0) / 1000 : null; if (d) st.hold = 'held'; dirty(); }
     else if (type === 'recon') { st.prog.scan = null; st.prog.recon = d.f; }

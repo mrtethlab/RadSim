@@ -122,6 +122,6 @@
 .cc-img .ov{position:absolute;font:13px/1.45 Consolas,monospace;color:#e8ecf6;text-shadow:0 0 3px #000,0 0 3px #000;white-space:pre;pointer-events:none}
 .cc-img .ct2{display:flex;gap:8px;align-items:center;padding:6px 8px;background:#1b1e2a;font-size:12px}.cc-img input[type=range]{flex:1;min-width:60px}
 .cc-tree{width:210px;flex:none;overflow:auto;background:#1b1e2a;padding:6px;font-size:12px}.cc-tree div{padding:5px 7px;cursor:pointer;border-radius:3px}.cc-tree div.on{background:#f4e7a8;color:#1b2152}.cc-tree b{display:block;padding:7px 4px 3px;color:#9aa6cc}
-.cc-rep{margin:auto;background:#fff;color:#111;padding:26px 32px;font-size:14px;max-height:100%;overflow:auto}.cc-rep table{border-collapse:collapse;margin-top:12px}.cc-rep td,.cc-rep th{padding:5px 14px;border-bottom:1px solid #ccc;text-align:right}
+.cc-rep.pic{padding:0;background:#000;overflow:hidden;display:flex}.cc-rep.pic canvas{max-width:100%;max-height:100%;object-fit:contain}.cc-rep{margin:auto;background:#fff;color:#111;padding:26px 32px;font-size:14px;max-height:100%;overflow:auto}.cc-rep table{border-collapse:collapse;margin-top:12px}.cc-rep td,.cc-rep th{padding:5px 14px;border-bottom:1px solid #ccc;text-align:right}
 @media (max-width:900px){.cc.show{flex-direction:column;overflow:auto;justify-content:flex-start;align-items:flex-start}.cc-desk{width:calc(100vw - 16px);position:sticky;left:0;align-self:auto;overflow:visible}.cc-dl{flex:none;height:620px}}
 body.cc-open #mtabs,body.cc-open #mdock{display:none!important}

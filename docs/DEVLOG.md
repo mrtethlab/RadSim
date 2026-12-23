@@ -56,6 +56,14 @@ handoff document and is not committed.)
   - Protocols can be edited, copied and simulated without a patient (eXam Plan). A copy goes to the next group when its own is full.
 - **Contrast in the head and neck model.** It stops above the heart, so the circulation cannot be solved in it. Its arteries and veins are timed from the chest's solved injection instead (`services/compute/app/borrow_vessels.py`). Only the vessels fill: the brain does not enhance, so a perfusion scan shows no perfusion.
 - **On either vendor console the couch stays where the scan ended** instead of jumping back to zero.
+- **ECG gating** (`core/ecg.js`, `ctEcg.js`, the machine and leads in `ctRoom.js`). An ECG monitor on a stand in the CT room, with a pull-out panel: on, connected to the scanner, four pads to drag onto the patient (white, black, green, red) and an impedance check.
+  - Each pad reads OK, HIGH, WRONG SITE or NO PAD. About one new pad in five does not stick and needs a new one. Changing a pad voids that pad's reading only.
+  - The scanner gets a signal only with the monitor on, connected and all four pads OK. The wave is then on the gantry display of both scanners, on the General Electrons scout and series pages, and under the Cannon's scan list, when the protocol is gated. The rate in the gating is the monitor's.
+  - The wave is written from left to right over the last one.
+  - Confirm on a gated scan without a signal asks before it goes on at the standard rate. The pads come off at the end of the exam.
+  - An ECG Tutorial on the CT card.
+- **A bolus-tracked scan keeps its trigger picture** (`ctTrackShot.js`): the slice at the trigger with its ROIs, and the HU curve with the threshold and trigger time. It is in the exam's images on both consoles and in Image Storage in the RadSim interface, where a test bolus keeps its peak.
+- **End Exam no longer saves the screen.** The dose report is still series 997.
 - **Two console tutorials** on the CT card, one for each scanner: a chest from the day's list to the end of the exam. Each sets its own scanner and puts the old one back afterwards.
 - **The planners and the Open console button no longer show together.** The rules that swap them were in the first console's style sheet, which is only loaded with that console; they are in `styles.css` now.
 - **The first console tutorial could not be finished.** It lit the wrong element for a pop-up, so the End Exam window was dimmed and could not be clicked.

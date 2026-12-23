@@ -12,6 +12,7 @@ import * as C from './core/ctConsole2.js';
 import { copy, ageYears, LANGUAGES, SCHEDULE } from './core/ctConsole.js';
 import { landDepth } from './core/ctLand.js';
 import { fits, makeVoice } from './ctConsoleShared.js';
+import { trackShot } from './ctTrackShot.js';
 import { makeScreens } from './ctConsole2Screens.js';
 import { makeViews } from './ctConsole2Views.js';
 import { makeDialogs } from './ctConsole2Dialogs.js';
@@ -173,8 +174,14 @@ export function initConsole(b) {
       const q = st.sure, m = { pts: [], t0: null, turns: 0, fired: null, full: false, auto: q.auto, base: null, now: null, left: +e.wait || 0, spoke: false }; let timer = null; st.mon = m; st.view = 'mon'; const from = performance.now(), run = st.run, first0 = st.exam.els.find((x) => C.isMain(x) && !x.done);
       const say = () => { if (m.spoke || !first.v.voice) return; m.spoke = true; setTimeout(() => A.voice.play(first.v.voice, 'pre'), (q.voiceDelay || 0) * 1000); m.said = performance.now() + (q.voiceDelay || 0) * 1000; };
       m.t = () => (m.t0 == null ? 0 : Math.min(q.max, ((m.stopped || performance.now()) - m.t0) / 1000));
+      // kept with the study: the slice the scan was started from, its ROIs, and their curves
+      const keep = () => {
+        const x = st.exam, F = st.sv.fov, at = m.pts.at(-1); if (!x || !at) return; const L = A.views.trackROIs(), auto = C.trips({ ...q, auto: m.auto }, at.v, m.base);
+        (x.shots ||= []).push({ t: new Date().toTimeString().slice(0, 8), cv: trackShot({ img: st.sv.img, N: mono.N, muW: mono.muW, ww: 400, wl: 40, rois: L.map(({ r, name, col }) => ({ x: 0.5 + r.x / F, y: 0.5 - r.y / F, r: q.size / 2 / F, square: q.shape !== 'Circle', col, name })), curves: L.map(({ of, col }) => ({ col, pts: m.pts.filter((p) => of(p.v) != null).map((p) => [p.t, of(p.v)]) })), thr: m.auto ? q.thr.slice(0, q.rois) : [], fired: m.fired ?? m.t(), how: auto ? 'Trigger' : 'Manual',
+          tl: [`${x.pt.id} ${(x.study.desc || '').toUpperCase()}`, x.name], tr: [C.FN.sure, `S:(${st.sv.pos})`], bl: [`${e.kv}kV/ ${e.ma}mA`], br: ['WW= 400', 'WL= 40'] }) }); st.disk.img--;
+      };
       m.end = (how) => {
-        if (m.over) return; m.over = true; clearTimeout(timer); clearInterval(beat); expose(false); run.turns = m.turns; heat(e, e.ma, m.turns * e.rot);
+        if (m.over) return; m.over = true; if (how === 'scan') keep(); clearTimeout(timer); clearInterval(beat); expose(false); run.turns = m.turns; heat(e, e.ma, m.turns * e.rot);
         if (how === 'scan') {                                // from the trigger: the couch travels, the voice speaks, and at least the set delay passes
           const travel = Math.max(0.7, Math.abs(targetOf(first0) - C.mm(e.s)) / b.moveSpeed()), V = first.v.voice, spoken = m.spoke ? Math.max(0, (m.said - performance.now()) / 1000) + A.voice.seconds(V, 'pre') : 0;
           if (m.spoke) first.v.voice = { ...V, pre: false }; first.delay = Math.ceil(Math.max(0, Math.max(q.delay, spoken) - travel - 0.7 - (m.spoke ? 0 : A.voice.seconds(V, 'pre'))));
@@ -202,6 +209,7 @@ export function initConsole(b) {
       if (!st.run) return; const t = String(d), n = t.match(/starting in (\d+)/);
       st.hint = n ? `The next scan starts in ${n[1]} s.` : /breathe in and hold/.test(t) ? (st.run.el?.voice.on && st.run.el.voice.pre ? C.PRE.find(([k]) => k === st.run.el.voice.pre)[1] : 'Wait until the scan start key lights.') : /acquiring|scanning/.test(t) ? 'Scanning' : /reconstructing/.test(t) ? 'Reconstructing' : ''; A.live?.();
     } else if (type === 'scan') { const r = st.run; if (r?.elOf) { r.el = r.elOf(d.g); r.t0 = Date.now(); r.s = d.s; r.plan = r.plans.get(r.el); A.views.follow(); dirty(); } }
+    else if (type === 'ecg') { const q = b.ecg.signal(); if (q && st.exam && !st.run) { st.hr = q.rate; reload(); } dirty(); }
     else if (type === 'stored') stored(d);
     else if (type === 'table') { if (!st.run && st.open) A.live(); if (b.ct.isocentred && st.exam) document.getElementById('ctConsoleOpen')?.classList.add('flash'); }
     else if (((type === 'reset' && !mute) || type === 'rezero') && st.exam) {          // another patient, or another zero, in the room: the scanograms go with it
@@ -237,7 +245,7 @@ export function initConsole(b) {
   async function openExam(p) {
     st.busy = 'Loading the exam plan.'; mute = true; dirty();
     try { await b.prepare(!fits(p.subject, b.S.subject) && p.subject, p.ref); } finally { mute = false; st.busy = ''; }
-    const pt = st.pt, name = [pt.last, pt.first].filter(Boolean).join(', ') || pt.id; Object.assign(st.voice, { lang: pt.lang }); if (p.hr) st.hr = p.hr; else st.hr = 62;
+    const pt = st.pt, name = [pt.last, pt.first].filter(Boolean).join(', ') || pt.id; Object.assign(st.voice, { lang: pt.lang }); st.hr = b.ecg.signal()?.rate ?? p.hr ?? 62;
     st.exam = { no: st.nextStudy++, date: Date.now(), name, pt, study: { ...st.study, pos: st.study.pos, ins: st.study.ins, desc: st.study.desc || p.name }, protocol: p, els: p.els.map((e) => C.mkElement(e)), ce: p.ce && { sync: true, conc: 350, ...p.ce }, from: 0, shots: [], scans: [] };
     Object.assign(st, { screen: 'scan', view: 'gantry', sel: 0, tab: 'Protocol', rtab: 'a1', armed: false, run: null, mon: null, sv: null, roi: null, sure: null, notice: '', edit: null }); st.main.mpr = null; A.views.reset();
     const s = st.exam.els.find(C.isScano); if (s) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); b.gantryName(st.env.name ? name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '', { name: p.name, ref: p.ref });
@@ -251,7 +259,7 @@ export function initConsole(b) {
     if (st.run) stopAll(); const x = st.exam; x.els = x.els.filter((e) => e.done); x.ended = Date.now(); x.total = x.els.reduce((a, e) => ({ ctdi: a.ctdi + e.dose.ctdi, dlp: a.dlp + e.dose.dlp }), { ctdi: 0, dlp: 0 });
     const r = st.schedule.find((q) => q.id === x.pt.id); if (r && x.els.length) r.status = 'C'; if (x.els.length) st.exams.unshift(x); if (st.exams.length > 20) st.exams.pop();
     if (x.els.length && st.main.summary && st.env.autoTransfer) st.xfer.push({ id: ++jobId, t: 'Exposure summary', exam: x.no, name: x.name, total: 1, done: 0, dest: st.env.dest, state: 'wait' });
-    st.last = x; st.exam = null; st.armed = false; st.sv = null; st.mon = null; stopSpin(); b.ctx().contrastReset?.(); inject(false); mute = true; b.newExam(); mute = false; b.gantryName(''); st.dialogs = []; st.screen = 'reg'; st.quit = true; dirty();
+    st.last = x; st.exam = null; st.armed = false; st.sv = null; st.mon = null; stopSpin(); b.ctx().contrastReset?.(); inject(false); mute = true; b.newExam(); mute = false; b.ecg.clear(); b.gantryName(''); st.dialogs = []; st.screen = 'reg'; st.quit = true; dirty();
   }
   const nextPatient = () => { if (st.exam) quitExam(); st.pt = newPatient(); st.study = newStudy(); st.quit = false; st.badId = false; st.screen = 'reg'; st.last = null; A.views.reset(); dirty(); };
 

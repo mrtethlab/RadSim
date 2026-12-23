@@ -48,11 +48,13 @@ export function makeMonitor(A) {
   const exams = () => [...(st.exam ? [st.exam] : []), ...st.exams];
   const job = (e, r) => st.queue.find((j) => j.scan === e.id && j.recon === r);
   function items(x) {
-    const out = []; for (const s of x.series) {
-      if (s.kind === 'dose' || s.kind === 'shot') { out.push({ key: `${x.number}/${s.number}`, t: `${s.number} ${s.desc}`, x, s }); continue; }
+    const out = []; for (const s of [...x.series.filter((q) => q.kind !== 'dose'), { kind: 'tracks' }, ...x.series.filter((q) => q.kind === 'dose')]) {
+      if (s.kind === 'tracks') { (x.tracks || []).forEach((q, i) => out.push({ key: `${x.number}/track${i}`, t: `${q.n} Smart Prep`, x, s, pic: q.cv })); continue; }
+      if (s.kind === 'dose') { out.push({ key: `${x.number}/${s.number}`, t: `${s.number} ${s.desc}`, x, s }); continue; }
       (s.scouts || []).forEach((q, i) => { const d = A.shots.get(q); if (d) out.push({ key: `${x.number}/scout${i}`, t: `${s.number} Scout <small>${d.lat ? 'LAT' : 'AP'}</small>`, x, s, d, q }); });
       for (const id of s.scans || []) { const e = b.scanOf(id); if (e) for (const r of e.recons) { const n = r.series || s.number; out.push({ key: `${id}/${r.id}`, t: `${n} ${r.series ? r.name.replace(/^\d+ /, '') : s.desc} <small>${s.groups.length > 1 && !r.mpr ? `G${e.group} ` : ''}${r.mpr ? 'RFMT' : r.series ? 'Retro' : 'R' + (r.slot || 1)}</small>`, x, s, e, r }); } }
-    } return out.sort((p, q) => (p.r?.series || 0) - (q.r?.series || 0));   // the series made from the scans come after them
+    }
+    return out.sort((p, q) => (p.r?.series || 0) - (q.r?.series || 0));   // the series made from the scans come after them
   }
   const have = (i) => { const n = b.reconSpan(i.e, i.r).count, j = job(i.e, i.r); return j && j.status !== 'Done' ? Math.floor(j.done) : n; };
   const list = () => exams().flatMap(items);
@@ -61,7 +63,7 @@ export function makeMonitor(A) {
   function drawImg() {
     drawTree(); const L = list(); let i = L.find((q) => q.key === sel); if (!i && L.length) { i = L.find((q) => q.r) || L[0]; k = 0; pick(i); drawTree(); }
     const rep = pane('img').querySelector('.cc-rep'), paper = i && !i.r && !i.d; if (!paper) rep?.remove(); imgBox.style.display = paper ? 'none' : '';
-    if (paper) { if (rep?.dataset.k !== i.key) { rep?.remove(); const d = document.createElement('div'); d.className = 'cc-rep'; d.dataset.k = i.key; if (i.s.kind === 'dose') d.innerHTML = report(i); else { d.style.cssText = 'padding:0;width:768px;height:614px;overflow:hidden;flex:none'; d.innerHTML = `<div class="cc-scr" style="position:static;transform:scale(.6);pointer-events:none">${i.s.html}</div>`; } pane('img').append(d); } return; }
+    if (paper) { if (rep?.dataset.k !== i.key) { rep?.remove(); const d = document.createElement('div'); d.className = 'cc-rep'; d.dataset.k = i.key; if (i.pic) { d.classList.add('pic'); d.append(i.pic); } else d.innerHTML = report(i); pane('img').append(d); } return; }
     const g = cv.getContext('2d'), ov = (q, t) => { $(`[data-o="${q}"]`).textContent = t; }, n = i?.r ? have(i) : 0, sl = $('[data-r="k"]');
     marks(i?.d ? i : null); if (i?.d) { b.paintScout(cv, i.d, ww, wl); sl.max = 0; if (!hold) { $('[data-r="ww"]').value = ww; $('[data-r="wl"]').value = wl; } ov('tl', `${i.x.patient.name}\nID ${i.x.patient.id}\nEx ${i.x.number}  Se ${i.s.number}\nIm ${i.s.scouts.indexOf(i.q) + 1}/${i.s.scouts.length}`); ov('tr', `${i.s.desc}\n${i.d.lat ? 'LAT' : 'AP'} ${i.q.plane}°`); ov('bl', `${i.q.kv} kV  ${i.q.ma} mA\n${C.fmtLoc(i.d.z0)} – ${C.fmtLoc(i.d.z0 + i.d.len)}`); ov('br', `WW ${Math.round(ww)}\nWL ${Math.round(wl)}`); return; }
     if (!n) { g.clearRect(0, 0, cv.width, cv.height); for (const q of ['tl', 'tr', 'bl', 'br']) ov(q, ''); sl.max = 0; return; }

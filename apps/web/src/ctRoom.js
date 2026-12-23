@@ -1,11 +1,12 @@
 /* ============================================================================
-   THE CT ROOM: the walls, the light and the power injector
+   THE CT ROOM: the walls, the light, the power injector and the ECG monitor
    ============================================================================
    A scan room of about 6.4 x 6.6 m round the scanner (ctModel.js): a welded floor with an inlaid field
    under the machine, a timber feature wall behind the gantry, the control room's lead-glass window and
    the staff door in the left wall, the patients' double door at the foot end, an X-RAY ON lamp over each,
-   handrails, and a ceiling of light panels with a lit sky over the couch. The one other piece of
-   equipment is the contrast injector on its own stand.
+   handrails, and a ceiling of light panels with a lit sky over the couch. The contrast
+   injector stands on the patient's right and the ECG monitor for gated scans on the left, each on its own
+   stand; the ECG's pads and leads are laid on the patient.
 
    Frame, as ct.js: cm, the bore along z with the couch at +z, the isocentre at (0, 6, 0), the floor at
    y = -94. The walls are seen only from inside, so the room can be looked into from anywhere, and what
@@ -19,6 +20,8 @@ export const FLOOR = -94;
 export const ROOM = { x0: -300, x1: 330, z0: -230, z1: 430, top: 192 };
 // where the injector stands: at the patient's right, by the couch's head end, turned to the room
 export const INJECTOR_AT = { x: -128, z: 118, turn: 0.72 };
+// and the ECG monitor: across the couch from it
+export const ECG_AT = { x: 124, z: 116, turn: -0.74 };
 const FONT = '"Barlow Condensed", Arial, sans-serif';
 
 function mats(renderer) {
@@ -107,8 +110,78 @@ export function buildInjector(renderer) {
   return { group: g, sync };
 }
 
+/* ---------------------------------------------------------------- the ECG monitor */
+/* A gating monitor on a roll stand: five feet on casters, a steel post with a basket, and the monitor, tilted
+   up a little, its screen (the canvas ctEcg.js draws) in a dark front over a row of keys, the lead socket on
+   its side. The cable to the scanner runs from its back along the floor. Its front is +z; the floor is y = 0. */
+const SOCKET = [-16.6, 119, 1.5];
+export function buildEcg(renderer, screen) {
+  const M = mats(renderer), g = new THREE.Group(); g.name = 'ctEcg'; const black = M.std(0x17191c, 0.6), hub = M.std(0xb7bdc2, 0.4, 0.1);
+  g.add(mesh(lathe([[0, 9], [6.2, 9], [6.8, 10], [6.4, 14.4], [3.6, 16.4], [0, 16.4]]), hub));
+  for (let i = 0; i < 5; i++) {
+    const l = new THREE.Group(); l.rotation.y = i / 5 * 2 * Math.PI + 0.2; g.add(l); l.add(mesh(slab([[4, 9.4, 1], [4, 13.6, 2], [24, 10.4, 2], [28.4, 10, 2], [28.4, 7.6, 1.4]], 4.6, 1).rotateY(-Math.PI / 2), hub));
+    const c = new THREE.Group(); c.position.set(0, 0, 26); c.rotation.y = 0.6 + i * 0.9; l.add(c); c.add(mesh(cyl(1.1, 1.1, 3, 'y', 18), M.steel, 0, 7.4, 0)); for (const s of [-1, 1]) c.add(mesh(cyl(3.4, 3.4, 1.7, 'x', 30), black, s * 1.5, 3.4, 1.4), mesh(cyl(2.1, 2.1, 0.3, 'x', 24), hub, s * 2.4, 3.4, 1.4));
+  }
+  g.add(mesh(cyl(1.7, 1.7, 92, 'y', 28), M.steel, 0, 60, 0), mesh(cyl(2.6, 2.6, 5, 'y', 28), black, 0, 64, 0), mesh(cyl(2.5, 2.9, 4, 'y', 28), hub, 0, 104.4, 0));
+  // the push handle, and the wire basket with a packet of pads in it
+  g.add(mesh(cord([[-13, 97, 7], [-13, 97, -1], [-8, 97, -3.4], [0, 97, -3.4], [8, 97, -3.4], [13, 97, -1], [13, 97, 7]], 1.05, false, 60), M.std(0x596269, 0.5)), mesh(rbox(6, 4, 6, 1), black, 0, 97, -1));
+  { const w = 26, d = 17, y0 = 72, h = 10, wire = (p, r = 0.22) => g.add(mesh(cord(p, r, false, 30), M.steel)), z = 9.6; for (const y of [y0, y0 + h / 2, y0 + h]) { wire([[-w / 2, y, z - d / 2], [w / 2, y, z - d / 2]]); wire([[-w / 2, y, z + d / 2], [w / 2, y, z + d / 2]]); for (const s of [-1, 1]) wire([[s * w / 2, y, z - d / 2], [s * w / 2, y, z + d / 2]]); }
+    for (let i = 0; i <= 8; i++) { const x = -w / 2 + i * w / 8; wire([[x, y0 + h, z - d / 2], [x, y0, z - d / 2], [x, y0, z + d / 2], [x, y0 + h, z + d / 2]], 0.16); } g.add(mesh(rbox(5, 3, 4, 0.8), black, 0, y0 + h, 0.6));
+    const pack = mesh(rbox(15, 11, 1.4, 0.5), M.std(0xe6ecef, 0.5), -3, 78, 9); pack.rotation.set(-0.3, 0.2, 0.06); g.add(pack); const roll = mesh(cyl(3.4, 3.4, 5, 'x', 30), M.white, 7.6, 76, 12); g.add(roll); }
+  // the monitor
+  const m = new THREE.Group(); m.position.set(0, 119, 1); m.rotation.x = -0.16; g.add(m);
+  m.add(mesh(rbox(33, 25, 13, 2.2), M.white), mesh(rbox(31, 23, 1.4, 1), M.std(0x20272c, 0.5), 0, 0, 6.5), mesh(rbox(12, 5, 8, 1), hub, 0, -13.6, -0.6));
+  const tex = new THREE.CanvasTexture(screen); tex.colorSpace = THREE.SRGBColorSpace; const scr = decal(tex, 26.4, 14.52, { transparent: false }); scr.position.set(0, 2.7, 7.26); m.add(scr);
+  for (let i = 0; i < 5; i++) m.add(mesh(rbox(3.6, 1.7, 0.6, 0.3), M.std(i === 4 ? 0x3f9f62 : 0x6d7880, 0.5), -9 + i * 4.5, -7.2, 7.2));
+  const led = mesh(cyl(0.5, 0.5, 0.4, 'z', 16), new THREE.MeshBasicMaterial({ color: 0x33413a }), 13, -7.2, 7.2); m.add(led);
+  const word = decal(canvasTex(512, 64, (c, w, h) => { c.fillStyle = '#e6edf0'; c.textBaseline = 'middle'; c.font = `700 46px ${FONT}`; c.fillText('ivorie', 6, h / 2); c.font = `600 34px ${FONT}`; c.textAlign = 'right'; c.fillText('CARDIAC TRIGGER 78', w - 6, h / 2 + 2); }), 25, 3.1); word.position.set(0, -10.1, 7.26); m.add(word);
+  m.add(mesh(cord([[-9, 12, -1], [-9, 16.4, -1], [-6, 17.6, -1], [6, 17.6, -1], [9, 16.4, -1], [9, 12, -1]], 0.95, false, 50), M.std(0x596269, 0.5)));
+  // the lead socket on its side, and the leads hung on their hook while nobody wears them
+  g.add(mesh(cyl(2.1, 2.1, 2.4, 'x', 26), M.std(0x2f8f55, 0.4), ...SOCKET), mesh(cyl(0.5, 0.5, 5, 'x', 14), M.steel, -4, 92, 2));
+  const wire = M.std(0x9aa5ac, 0.5), hung = new THREE.Group(); g.add(hung); hung.add(mesh(cord([[SOCKET[0] - 1, SOCKET[1], SOCKET[2]], [-22, 112, 3], [-19, 96, 3], [-7, 91.6, 2.4]], 0.42, false, 50), wire));
+  LEAD_HEX.forEach((c, i) => { const x = -6.4 - i * 0.7, y = 62 + i * 3.4, z = 2 + (i - 1.5) * 1.6; hung.add(mesh(cord([[-6.4, 92.4, 2], [x, 84, z], [x - 0.8, y + 6, z], [x, y, z]], 0.24, false, 40), wire), mesh(rbox(1.5, 3, 0.9, 0.4), M.std(c, 0.45), x, y - 1, z)); });
+  // the cable to the scanner, in the room's frame
+  const back = new THREE.Group(); back.position.set(ECG_AT.x, 0, ECG_AT.z); back.rotation.y = ECG_AT.turn; back.updateMatrix(); const P = (p) => new THREE.Vector3(...p).applyMatrix4(back.matrix).toArray();
+  const link = mesh(cord([P([3, 116, -6]), P([5, 104, -11]), P([3.6, 60, -7]), P([4, 8, -8]), P([6, 0.9, -14]), [118, 0.9, 84], [112, 0.9, 52], [103, 0.9, 30], [97, 4, 21], [94, 12, 14], [94, 12, -9]], 0.62, false, 180), black), plug = mesh(cyl(1.3, 1.5, 2.2, 'z', 20), black, 94, 12, 17); link.add(plug);   // (one base stands further forward)
+  g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) { o.receiveShadow = true; if (!o.material.transparent) o.castShadow = true; } });
+  return { group: g, hung, link, plug, tex, led };
+}
+/* The pads on the patient and their leads: each pad lies on the skin (a height map of the model that is on the
+   couch), its lead runs over the body to the block where the four join, and one cable goes on to the monitor. */
+const LEAD_HEX = [0xf4f6f7, 0x1a1d20, 0x2f9f52, 0xd4342c];
+export function buildLeads(renderer) {
+  const M = mats(renderer), g = new THREE.Group(), on = new THREE.Group(), wire = M.std(0x9aa5ac, 0.5), foam = M.std(0xf0f2f3, 0.7), caps = LEAD_HEX.map((c) => M.std(c, 0.4)), skins = new Map(); g.add(on); let key = '', run = null, runAt = '', yoke = null;
+  // the top of the body over each square centimetre, in the patient's own frame (cm)
+  function skinOf(body, name) {
+    if (skins.has(name)) return skins.get(name); const N = 56, L = 100, h = new Float32Array(N * L).fill(-1e3), v = new THREE.Vector3(), up = body.parent, m = new THREE.Matrix4(); up.updateWorldMatrix(true, true); const inv = up.matrixWorld.clone().invert();
+    body.traverse((o) => { if (!o.isMesh) return; let q = o, vis = true; for (; q && q !== up; q = q.parent) vis &&= q === body || q.visible; if (!vis) return; const p = o.geometry.attributes.position; m.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); const x = Math.round(v.x + N / 2), z = Math.round(v.z + L / 2); if (x >= 0 && z >= 0 && x < N && z < L && v.y > h[z * N + x]) h[z * N + x] = v.y; } });
+    const at = (x, z) => { let s = 0, w = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const a = Math.round(x + N / 2) + i, c = Math.round(z + L / 2) + j; if (a < 0 || c < 0 || a >= N || c >= L) continue; const q = h[c * N + a]; if (q > -999) { const k = 1 / (0.4 + i * i + j * j); s += k * q; w += k; } } return w ? s / w : null; };
+    skins.set(name, at); return at;
+  }
+  const drop = (grp) => { for (const c of [...grp.children]) { grp.remove(c); c.traverse((o) => o.geometry?.dispose()); } };
+  /* s = { pads: [{ i (which lead), x, z } in the patient's frame, cm], yoke: [x, z], body, name, pos (the patient's place), to: the socket, side (the couch's edge and top) } */
+  function sync(s) {
+    const k = s ? JSON.stringify([s.pads, s.name, s.look]) : ''; if (k !== key) {
+      key = k; drop(on); yoke = null; runAt = ''; if (s?.pads.length) {
+        const top = skinOf(s.body, s.name + s.look), Y = (x, z, up = 0.35) => (top(x, z) ?? 0) + up, up = new THREE.Vector3(0, 1, 0); yoke = [s.yoke[0], Y(...s.yoke, 0.9), s.yoke[1]];
+        on.add(mesh(rbox(3.6, 1.5, 5.4, 0.6), M.std(0x5c666d, 0.5), ...yoke));
+        for (const p of s.pads) {
+          const y = top(p.x, p.z); if (y == null) continue; const n = new THREE.Vector3((Y(p.x - 1.5, p.z) - Y(p.x + 1.5, p.z)) / 3, 1, (Y(p.x, p.z - 1.5) - Y(p.x, p.z + 1.5)) / 3).normalize(), d = new THREE.Group(); d.position.set(p.x, y + 0.1, p.z); d.quaternion.setFromUnitVectors(up, n); on.add(d);
+          d.add(mesh(lathe([[0, 0], [2.3, 0], [2.4, 0.1], [2.2, 0.3], [0, 0.36]]), foam), mesh(cyl(1, 1.1, 0.7, 'y', 24), caps[p.i], 0, 0.6, 0), mesh(cyl(0.45, 0.45, 0.25, 'y', 16), M.steel, 0, 1, 0));
+          const e = [yoke[0] + (p.x < 0 ? -1.6 : 0.6), yoke[2] + (p.z < yoke[2] ? -2.6 : 2.6)], L = [[p.x, y + 0.8, p.z]]; for (let i = 1; i < 8; i++) { const f = i / 8, x = p.x + (e[0] - p.x) * f, z = p.z + (e[1] - p.z) * f + Math.sin(f * Math.PI) * (p.i % 2 ? 1.4 : -1.6); L.push([x, Y(x, z, 0.5), z]); } L.push([e[0], yoke[1], e[1]]); on.add(mesh(cord(L, 0.2, false, 70), wire));
+        }
+        on.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+      }
+    }
+    g.visible = !!yoke; if (!yoke) return; on.position.set(...s.pos); const at = s.pos.map((v) => Math.round(v * 2)).join(); if (at === runAt) return; runAt = at;
+    if (run) { g.remove(run); run.geometry.dispose(); } const a = [yoke[0] + s.pos[0], yoke[1] + s.pos[1], yoke[2] + s.pos[2]], [ex, ey] = s.side, t = s.to, z = a[2] + 3;
+    run = mesh(cord([[a[0] + 1.6, a[1], a[2]], [ex - 7, Math.max(ey + 5, a[1] - 5), z], [ex + 1, ey + 1, z + 1], [ex + 5, ey - 14, z + 2], [(ex + t[0]) / 2 + 4, Math.min(ey, t[1]) - 34, (z + t[2]) / 2], [t[0] - 7, t[1] - 16, t[2] + 1], [t[0] - 4, t[1] - 1, t[2] + 1], t], 0.42, false, 120), wire); run.castShadow = true; g.add(run);
+  }
+  return { group: g, sync };
+}
+
 /* ---------------------------------------------------------------- the room */
-export function buildCTRoom(renderer, { frame } = {}) {
+export function buildCTRoom(renderer, { frame, ecgScreen } = {}) {
   const M = mats(renderer), g = new THREE.Group(), { x0, x1, z0, z1, top } = ROOM, W = x1 - x0, D = z1 - z0, H = top - FLOOR, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, ym = (top + FLOOR) / 2; g.name = 'ctRoom';
   let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   // the floor: welded vinyl, a darker border and a paler field under the scanner
@@ -180,6 +253,8 @@ export function buildCTRoom(renderer, { frame } = {}) {
   for (const [x, z] of [[-90, -160], [110, -160], [6, 356]]) { over.add(mesh(rbox(58, 1.6, 58, 0.6), M.white, x, top - 0.8, z)); for (let i = 0; i < 7; i++) over.add(mesh(rbox(50, 0.6, 2.4, 0.2), M.grey, x, top - 1.8, z - 21 + i * 7)); }
 
   const injector = buildInjector(renderer); injector.group.position.set(INJECTOR_AT.x, FLOOR, INJECTOR_AT.z); injector.group.rotation.y = INJECTOR_AT.turn; g.add(injector.group);
+  const ecg = buildEcg(renderer, ecgScreen), leads = buildLeads(renderer); ecg.group.position.set(ECG_AT.x, FLOOR, ECG_AT.z); ecg.group.rotation.y = ECG_AT.turn; ecg.link.position.y = FLOOR; g.add(ecg.group, ecg.link);   // (the leads go with the patient: ct.js puts them in the scene)
+  ecg.group.updateMatrixWorld(true); ecg.socket = new THREE.Vector3(SOCKET[0] - 1, SOCKET[1], SOCKET[2]).applyMatrix4(ecg.group.matrixWorld).toArray(); ecg.leads = leads;
 
   // light: soft from the ceiling, one from over the couch that casts
   const hemi = new THREE.HemisphereLight(0xf8fbff, 0x868d90, 0.8), sun = new THREE.DirectionalLight(0xfffdf8, 1.05); sun.position.set(150, 360, 260); sun.target.position.set(0, -40, 60); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -188,7 +263,7 @@ export function buildCTRoom(renderer, { frame } = {}) {
 
   // what hangs on a wall the camera is behind goes with it (and the ceiling, seen from above)
   floor.onBeforeRender = (r, sc, cam) => { const c = cam.matrixWorld.elements; for (const w of walls) w.at.visible = (c[12] - w.p[0]) * w.n[0] + (c[14] - w.p[1]) * w.n[1] > 0; over.visible = c[13] < top - 8; frame?.(injector); };
-  return { group: g, injector, xray: (on) => { for (const [off, l] of lamps) { off.visible = !on; l.visible = !!on; } } };
+  return { group: g, injector, ecg, xray: (on) => { for (const [off, l] of lamps) { off.visible = !on; l.visible = !!on; } } };
 }
 /* The scanner's covers were drawn to carry their own light in a dark bay: in the room they take the
    room's, with something to reflect. */

@@ -19,6 +19,9 @@ import * as Con from './core/ctConsole.js';
 import { widest, WATCH } from './core/ctWatch.js';
 import { landDepth, restOf } from './core/ctLand.js';
 import { roiStats } from './core/ctRoi.js';
+import { trackShot } from './ctTrackShot.js';
+import { LEADS, makeEcg } from './core/ecg.js';
+import { makeEcgPanel } from './ctEcg.js';
 import { buildGantryModel, buildCouchModel, useThree } from './ctModel.js';
 
 let ctx = null;
@@ -149,6 +152,8 @@ export function initCT(context) {
   wireCTConsole();
   initScanBoxes();
   wireStorage();
+  ctx.S.ct.ecg = makeEcg(); ecg = makeEcgPanel({ $: ctx.$, state: () => ctx.S.ct.ecg, rate: () => +ctx.$('ctrstHr')?.value || 72, changed: () => { drawTopScreen(); emit('ecg'); } });
+  setInterval(() => { if (ctx.S.mode === 'ct' && ecg.tick() && ecg.ready() && ctx.S.ct.pov === 'orbit') drawTopScreen(); }, 30);
   wireSliceViewer();
   wireRecons();
   wireScoutZoom();
@@ -343,12 +348,14 @@ function drawTopScreen() {
     g.fillStyle = '#163e7c'; g.fillRect(0, 0, W, 24);
     g.fillStyle = '#b9d2f2'; g.font = '13px Arial'; g.textAlign = 'left'; g.fillText('GT1700V', 10, 17);
     // green = table height (mm) · orange = table position · white = gantry tilt (NYI)
-    g.font = 'bold 30px Arial';
-    g.fillStyle = '#9af5b2'; g.fillText((th > 0 ? '+' : '') + th + '.0', 14, 62);
-    g.fillStyle = '#ffcb7a'; g.fillText(fmtTablePos(S.ct.tablePos), 14, 100);
-    g.fillStyle = '#ffffff'; g.font = 'bold 22px Arial'; g.textAlign = 'right'; g.fillText((S.ct.gantryTilt || 0).toFixed(1) + '°', W - 12, 62);
-    g.fillStyle = '#a9c4e6'; g.font = '12px Arial'; g.fillText('mm', W - 12, 100);
-    g.textAlign = 'center'; g.font = '16px Arial'; g.fillStyle = '#e2eefc'; g.fillText(S.ct.gantryName ?? (vendorIface() ? '' : 'John Smith'), W / 2, 128);
+    const wave = ecg?.ready(), up = wave ? [54, 82, 102, -40] : [62, 100, 128, 0];       // (the lines close up to make room for the ECG)
+    g.font = `bold ${wave ? 26 : 30}px Arial`;
+    g.fillStyle = '#9af5b2'; g.fillText((th > 0 ? '+' : '') + th + '.0', 14, up[0]);
+    g.fillStyle = '#ffcb7a'; g.fillText(fmtTablePos(S.ct.tablePos), 14, up[1]);
+    g.fillStyle = '#ffffff'; g.font = 'bold 22px Arial'; g.textAlign = 'right'; g.fillText((S.ct.gantryTilt || 0).toFixed(1) + '°', W - 12, up[0]);
+    g.fillStyle = '#a9c4e6'; g.font = '12px Arial'; g.fillText('mm', W - 12, up[1]);
+    g.textAlign = 'center'; g.font = '16px Arial'; g.fillStyle = '#e2eefc'; g.fillText(S.ct.gantryName ?? (vendorIface() ? '' : 'John Smith'), W / 2, up[2]);
+    if (wave) gantryEcg(g, 0, 146, W, 54); g.save(); g.translate(0, up[3]);
     // bottom: the OM/XY/IC anatomic-zero pads — replaced by "protocol name + shorthand box" once
     // a protocol is selected
     const proto = vendorIface() ? S.ct.gantryProc : CT_PROTOCOLS.find(p => p.id === S.ct.protocol);
@@ -363,6 +370,7 @@ function drawTopScreen() {
         g.fillStyle = '#163e7c'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText(t, 58 + i * 70, 170);
       });
     }
+    g.restore();
   } else {
     // Cannon (ref): light-blue screen, dark band + white rule at the top, the "Precision
     // Aqualion" wordmark mid, and a small live height / position line at the bottom
@@ -371,7 +379,7 @@ function drawTopScreen() {
     g.fillStyle = '#22588c'; g.fillRect(0, 0, W, 34);
     g.fillStyle = '#ffffff'; g.fillRect(26, 20, W - 52, 5);
     g.textAlign = 'center'; g.fillStyle = '#ffffff';
-    const proc = vendorIface() && S.ct.gantryProc;
+    const proc = vendorIface() && S.ct.gantryProc, wave = ecg?.ready(); g.save(); if (wave) g.translate(0, -8);
     if (proc) {                                             // an exam is open: who, what, and the landmark to zero on
       g.font = '17px Arial'; g.fillText(S.ct.gantryName || '', W / 2, 66, W - 24);
       g.font = 'bold 22px Arial'; g.fillText(proc.name, W / 2, 98, W - 24);
@@ -381,10 +389,16 @@ function drawTopScreen() {
       g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
     }
     g.font = 'bold 18px "Courier New", monospace';
-    g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, 168);
-    g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, 168);
+    const y = wave ? 146 : 168; g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, y);
+    g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, y); g.restore();
+    if (wave) gantryEcg(g, 0, 148, W, 52);
   }
   liveScr.top.tex.needsUpdate = true;
+}
+// the ECG on the gantry's display, once the monitor sends the scanner a good signal
+function gantryEcg(g, x, y, w, h) {
+  g.fillStyle = '#06100b'; g.fillRect(x, y, w, h); ecg.trace(g, x, y, w - 58, h, { sec: 3, line: 2 });
+  g.textAlign = 'right'; g.fillStyle = '#55e38a'; g.font = 'bold 24px Arial'; g.fillText(Math.round(ecg.signal()?.hr || 0), x + w - 8, y + 30); g.font = '11px Arial'; g.fillText('BPM', x + w - 8, y + 44);
 }
 // General Electrons side-panel countdown: delay / scan durations tick down here, 0.0 when idle.
 function drawTimerScreen() {
@@ -473,7 +487,9 @@ let room = null, roomAsked = null, dressRig = null;
 function needRoom() {
   if (roomAsked || !ctx.three?.renderer) return;
   roomAsked = import('./ctRoom.js').then((m) => {
-    room = m.buildCTRoom(ctx.three.renderer, { frame: injectorFrame }); room.group.visible = false; ctx.three.scene.add(room.group);
+    room = m.buildCTRoom(ctx.three.renderer, { frame: injectorFrame, ecgScreen: ecg.canvas }); room.group.visible = false; ctx.three.scene.add(room.group, room.ecg.leads.group);
+    // the pads are seen from inside the bore too, where the room is not
+    ctx.three.scene.onBeforeRender = () => { if (ctx.S.mode === 'ct') ecgFrame(room.ecg); else room.ecg.leads.group.visible = false; };
     dressRig = () => m.dress(ctx.three.renderer, gantry, couch, couchBase); dressRig();
     ctSyncScene();
   }).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
@@ -491,6 +507,16 @@ function injectorFrame(inj) {
   const all = given.cm + given.cm2 + given.nacl;
   inj.sync({ on: true, turning: rate, dt, left: [1 - given.cm / 200, 1 - given.nacl / 100, 1 - given.cm2 / 200],
     text: rate ? rate.toFixed(1) + ' ml/s' : t == null ? 'READY' : 'COMPLETE', sub: t == null ? P.volume_ml + ' ml + ' + P.saline_ml + ' ml NaCl' : Math.round(all) + ' ml given' });
+}
+// The ECG monitor: its screen, the cable to the scanner, and the pads and leads on the patient (only a
+// model with a trunk can wear them).
+let ecg = null;
+function ecgFrame(m) {
+  const e = ctx.S.ct.ecg, land = landDepth(ctx.S.subject, 'SN'), vm = ctx.S.voxelModel, body = ctx.three.voxelMeshes?.[ctx.S.subject]; m.tex.needsUpdate = true;
+  m.link.visible = e.linked; m.plug.position.z = ctx.S.ct.vendor === 'cannon' ? -4.9 : 17.4; m.led.material.color.set(e.on ? 0x57f08f : 0x33413a);
+  const L = body?.visible && land != null ? LEADS.flatMap((q, i) => (e.pads[q.id] ? [{ i, id: q.id }] : [])) : [], p = ctx.three.handGroup.position, z0 = vm ? land / 10 - vm.extentMM[2] / 20 : 0, dx = ctx.S.ct.patient.x - p.x;
+  m.hung.visible = !L.length; const top = couch.position.y;
+  m.leads.sync({ pads: L.map(({ i, id }) => ({ i, x: +(e.pads[id].x / 10 + dx).toFixed(2), z: e.pads[id].y / 10 + z0 })), yoke: [11.5 + dx, 16.5 + z0], body, name: ctx.S.subject, look: `${body?.children.map((c) => +c.visible).join('') || ''}`, pos: [p.x, p.y, p.z], side: [couch.position.x + tableSpec().cradleWU / 2, top], to: m.socket });
 }
 // The room lights the scanner when it is shown; the planning views, inside the bore, keep the bay's lamps.
 function lightRoom() {
@@ -649,7 +675,7 @@ function applyMode(mode) {
   // Guarded on an actual change: re-entering the mode you are already in must not abort an
   // injection that is mid-run.
   if (ctx.S.mode !== mode) {
-    ctx.resetStudy?.();
+    ctx.resetStudy?.(); if (ecg) { Object.assign(ctx.S.ct.ecg, { on: false, linked: false }); ecg.clear(); }
     // Its side panel shuts with it. One left open is hidden in a room that does not have it, and
     // still made room for: the barium panel took CT's CONTRAST tab off a phone's screen.
     document.querySelectorAll('.ctrst.open').forEach((p) => p.classList.remove('open'));
@@ -3116,6 +3142,17 @@ function runBolusTracking(g, alive, enhanced){
     btrkWireROI();
 
     let timer=null, injTimer=null, raf=null;
+    const keep=(how)=>{
+      const st=btrkState, img=how==='measured' ? st?.peakImg : st?.img; if(!img || !st.pts.length) return;
+      const fired=how==='measured' ? st.peakAt : st.firedAt ?? st.t, c=S.ct, col='#35c6d6';
+      c.shots.push({ id:'t'+c.nextShotId++, ts:tstamp(), label:(how==='measured'?'Test bolus':'Bolus tracking')+' · Scan '+c.nextScanId,
+        note:Math.round(st.pts.find(p=>p.t===fired)?.hu ?? st.pts.at(-1).hu)+' HU at '+fired.toFixed(1)+' s',
+        cv:trackShot({ img, N, muW:setup.muW, ww:BTRK_WW, wl:BTRK_WL, rois:[{ x:st.roi.x, y:1-st.roi.y, r:st.roi.r, col, name:'' }],
+          curves:[{ col, pts:st.pts.map(p=>[p.t,p.hu]) }], thr:st.mode==='test'?[]:[st.thrHU], fired, how:how==='measured'?'Peak':st.firedAt!=null?'Trigger':'Manual',
+          tl:[how==='measured'?'TEST BOLUS':'BOLUS TRACKING'], tr:['slice '+fmtTablePos(setup.positions[0])], bl:[g.kv+' kV'], br:['WW '+BTRK_WW,'WL '+BTRK_WL] }) });
+      if(c.shots.length>c.storeCap) c.shots.shift();
+      renderStorage();
+    };
     const finish=(how)=>{
       // the baseline exposure plus one per sample while it ran: what the series cost (doseOf)
       if(btrkState){ btrkState.done=true; btrkLastPeak=btrkState.peakAt; g.monScans=1+btrkState.pts.length; }
@@ -3155,13 +3192,13 @@ function runBolusTracking(g, alive, enhanced){
           // A test bolus does not trigger. It watches the small dose come and go, and the
           // number it exists to produce is the time of the peak — the transit time from the
           // arm to the vessel, which is what a fixed delay is really trying to guess.
-          if(st.peakHU==null || hu>st.peakHU){ st.peakHU=hu; st.peakAt=st.t; }
+          if(st.peakHU==null || hu>st.peakHU){ st.peakHU=hu; st.peakAt=st.t; st.peakImg=img; }
           ctx.$('ctBtrkState').textContent='TEST BOLUS · '
             + (st.peakAt!=null ? 'peak '+st.peakAt.toFixed(1)+' s' : 'measuring');
-          if(st.t >= (bt.testDur||40)) finish('measured');
+          if(st.t >= (bt.testDur||40)){ keep('measured'); finish('measured'); }
         } else if(st.auto && st.firedAt==null && hu>=st.thrHU){
           st.firedAt=st.t;
-          ctx.$('ctBtrkState').textContent='TRIGGERED';
+          ctx.$('ctBtrkState').textContent='TRIGGERED'; keep('scan');
           setTimeout(()=>{ if(btrkState && !btrkState.done) finish('scan'); }, (bt.postDelay||4)*1000);
         }
       }
@@ -3218,6 +3255,7 @@ function runBolusTracking(g, alive, enhanced){
         timer=setInterval(frame, BTRK_PERIOD_MS);
         frame();
       } else {
+        if(st.firedAt==null || st.mode==='test') keep(st.mode==='test' ? 'measured' : 'scan');
         finish(st.mode==='test' ? 'measured' : 'scan');   // manual trigger / end the test early
       }
     };
@@ -3343,7 +3381,7 @@ async function runScan(opts = {}) {
   let acqT = ctx.contrastLatch ? ctx.contrastLatch() : null; holding = false;
   const breathHoldS = (g) => voiceS('pre', g.v?.voice) + 0.7;           // as scanGroupExposure waits
   const breathOutS = (g) => voiceS('post', g.v?.voice);
-  setBusy(true);
+  setBusy(true); S.ct.viewer.shot = null;
   setPhase('scanning');
   setConsoleEnabled(false);
   const abortBtn = ctx.$('ctAbort'); if (abortBtn) abortBtn.disabled = false;   // ABORT stays live during the scan
@@ -3402,7 +3440,7 @@ async function runScan(opts = {}) {
   setBusy(false);
   setPhase('done'); Sound.ct.done();
   if (!vendorIface()) resetToIsocentre();
-  if (lastEntry) { S.ct.viewer.scanId = lastEntry.id; S.ct.viewer.slice = 0; ctx.setContent('slices'); }
+  if (lastEntry) { S.ct.viewer.shot = null; S.ct.viewer.scanId = lastEntry.id; S.ct.viewer.slice = 0; ctx.setContent('slices'); }
   if (opts.groups) { showScanBoxes(true); setPhase('planning'); setConsoleEnabled(true); setHint(''); return !!lastEntry; }   // the console goes on to its next series
   setHint('Scan complete — ' + S.ct.storage.length + ' scan(s) stored. Scroll the slices; ABORT to plan a new scan.');
 }
@@ -4168,13 +4206,13 @@ function renderStorage() {
   const S = ctx.S;
   const cap = ctx.$('ctCapV'); if (cap) cap.textContent = S.ct.storeCap;
   const chk = ctx.$('ctAutoDel'); if (chk) chk.checked = S.ct.autoDelete;
-  if (!S.ct.storage.length) { el.innerHTML = '<div class="ctstore-empty">No scans stored yet.</div>'; return; }
+  if (!S.ct.storage.length && !S.ct.shots.length) { el.innerHTML = '<div class="ctstore-empty">No scans stored yet.</div>'; return; }
   el.innerHTML = S.ct.storage.map(s => {
-    const active = s.id === S.ct.viewer.scanId ? ' active' : '';
+    const active = !S.ct.viewer.shot && s.id === S.ct.viewer.scanId ? ' active' : '';
     return '<div class="ctstore-row' + active + '" data-id="' + s.id + '">'
       + '<span class="cs-open" data-id="' + s.id + '"><b>' + s.label + '</b><small>' + s.ts + ' · ' + s.slices.length + ' slices · ' + s.params.kv + ' kV ' + s.params.ma + ' mA</small></span>'
       + '<button class="cs-del" data-id="' + s.id + '" title="Delete this scan">✕</button></div>';
-  }).join('');
+  }).join('') + S.ct.shots.map((s) => '<div class="ctstore-row' + (s.id === S.ct.viewer.shot ? ' active' : '') + '" data-id="' + s.id + '"><span class="cs-open" data-id="' + s.id + '"><b>' + s.label + '</b><small>' + s.ts + ' · ' + s.note + '</small></span><button class="cs-del" data-id="' + s.id + '" title="Delete this image">✕</button></div>').join('');
 }
 
 // ---- cross-sectional viewer ----
@@ -4239,7 +4277,7 @@ function wireRoi() {
   const at = (e) => { const r = cv.getBoundingClientRect();
     return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
   cv.addEventListener('pointerdown', (e) => {
-    if (!currentScan()) return;
+    if (!currentScan() || ctx.S.ct.viewer.shot) return;
     const [x, y] = at(e); drag = { x, y, moved: false };
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -4294,8 +4332,13 @@ export function ctRenderViewer() {
   if (!ctx) return;
   const S = ctx.S, v = S.ct.viewer, cv = ctx.$('ctSliceCanvas'); if (!cv) return;
   populateScanSelect();
+  const slider = ctx.$('ctSliceSlider'), shot = S.ct.shots.find((s) => s.id === v.shot); ctx.$('ctSlices').classList.toggle('pic', !!shot);
+  if (shot) {                              // the slice a tracked scan was triggered from, and its curve
+    cv.width = shot.cv.width; cv.height = shot.cv.height; cv.getContext('2d').drawImage(shot.cv, 0, 0);
+    if (slider) { slider.max = 0; slider.value = 0; slider.disabled = true; }
+    updateViewerInfo(null, null); updateCtHistogram(null, null); return;
+  }
   const scan = currentScan();
-  const slider = ctx.$('ctSliceSlider');
   if (!scan || !scan.slices.length) {
     cv.width = 128; cv.height = 128;   // placeholder tile ("NO RECONSTRUCTION")
     const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
@@ -5154,20 +5197,22 @@ function wireStorage() {
     if (ctx.S.bayContent === 'slices') ctRenderViewer();
   });
   ctx.$('ctStorageClear')?.addEventListener('click', () => {
-    ctx.S.ct.storage.length = 0; ctx.S.ct.viewer.scanId = null;
+    ctx.S.ct.storage.length = ctx.S.ct.shots.length = 0; ctx.S.ct.viewer.scanId = ctx.S.ct.viewer.shot = null;
     renderStorage(); if (ctx.S.bayContent === 'slices') ctRenderViewer();
   });
   ctx.$('ctStorageList')?.addEventListener('click', (e) => {
     const del = e.target.closest('.cs-del');
     if (del) {
       const id = +del.dataset.id, S = ctx.S;
+      if (del.dataset.id[0] === 't') { S.ct.shots = S.ct.shots.filter((s) => s.id !== del.dataset.id); if (S.ct.viewer.shot === del.dataset.id) S.ct.viewer.shot = null; }
       const idx = S.ct.storage.findIndex(s => s.id === id);
       if (idx >= 0) { S.ct.storage.splice(idx, 1); if (S.ct.viewer.scanId === id) S.ct.viewer.scanId = null; }
       renderStorage(); if (S.bayContent === 'slices') ctRenderViewer();
       return;
     }
     const open = e.target.closest('.cs-open');
-    if (open) { ctx.S.ct.viewer.scanId = +open.dataset.id; ctx.S.ct.viewer.slice = 0; renderStorage(); ctx.setContent('slices'); }
+    if (open?.dataset.id[0] === 't') { ctx.S.ct.viewer.shot = open.dataset.id; renderStorage(); ctx.setContent('slices'); }
+    else if (open) { ctx.S.ct.viewer.shot = null; ctx.S.ct.viewer.scanId = +open.dataset.id; ctx.S.ct.viewer.slice = 0; renderStorage(); ctx.setContent('slices'); }
   });
   renderStorage();
 }
@@ -5240,7 +5285,10 @@ function consoleFromBox(g, edge) {
 }
 const offGroup = () => { const g = defaultGroups()[1]; g.on = false; return g; };
 const bridge = {
-  get S() { return ctx.S; }, get ct() { return ctx.S.ct; }, get contrast() { return ctx.S.contrast; }, $: (id) => ctx.$(id), ctx: () => ctx, Sound,
+  get S() { return ctx.S; }, get ct() { return ctx.S.ct; }, get contrast() { return ctx.S.contrast; },
+  // the ECG monitor: its signal (null: none), the trace of it, and the pads taken off with the patient
+  ecg: { signal: () => ecg.signal(), trace: (...a) => ecg.trace(...a), clear: () => ecg.clear() },
+  $: (id) => ctx.$(id), ctx: () => ctx, Sound,
   sym: SYM, get electrons() { return isElectrons(); },
   attach(hook, voice) { conHook = hook; conVoice = voice; },
   setSubject: async (s) => { if (ctx.S.subject === s) return; const sel = ctx.$('subjectSel'); if (sel) sel.value = s; await ctx.setSubject(s); },

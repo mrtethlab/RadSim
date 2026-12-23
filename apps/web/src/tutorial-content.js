@@ -842,7 +842,7 @@ export const CONSOLE_STEPS = [
   {
     sel: '.cc [data-a="end"]',
     title: 'End the exam',
-    text: 'The dose report is saved as series 997. Because this patient came from the list, the '
+    text: 'The dose report is saved as series 997, and a scan started by Smart Prep also keeps a picture of the slice, its ROI and the HU curve. Because this patient came from the list, the '
       + 'console asks how it went: <b>COMP</b> completed, <b>DISC</b> discontinued, <b>DEFER</b> not done today.',
     before: ccExam(0),
     goal: { label: 'End the exam', done: () => !!CC() && !ccx(), leaves: true },
@@ -1043,8 +1043,87 @@ export const CONSOLE2_STEPS = [
 export const CONSOLE2_END = {
   title: 'That is a whole CT exam',
   text: 'Next, try a protocol with contrast. <b>98 Chest +C SureStart</b> takes one slice, puts a circle on the pulmonary artery for you to check, '
-    + 'then watches it fill and starts the scan by itself. The stroke set under <b>Head, Group B</b> scans '
+    + 'then watches it fill and starts the scan by itself. The slice and the HU curve are saved with the exam. The stroke set under <b>Head, Group B</b> scans '
     + 'the brain without moving the couch at all. <b>Utility</b> is where you warm the tube up and edit the protocols.',
+};
+
+// ---------------------------------------------------------------- ECG GATING
+// The ECG monitor in the CT room, and what a gated scan takes from it. The console part is the General
+// Electrons one (TUT_IFACE and TUT_VENDOR in tutorial.js).
+const ecgOf = () => S().ct.ecg, ecgIs = (id) => ecgOf().z?.find((q) => q.id === id)?.is === 'ok';
+const ecgOpen = (open) => async () => {
+  CC()?.app.close(); while (S().subjectLoading) await new Promise((r) => setTimeout(r, 80));
+  if (!['chest', 'chestabdopelvis'].includes(S().subject)) { const sel = $('subjectSel'); sel.value = 'chest'; sel.dispatchEvent(new Event('change')); while (S().subjectLoading) await new Promise((r) => setTimeout(r, 80)); }
+  if (document.body.classList.contains('tut-on') && $('ecgPanel').classList.contains('open') !== open) $('ecgTab').click();
+};
+const gatedExam = async () => { if (!CC()) return; const A = CC().app, P = A.C.NEW_PATIENT; if (!ccx()) await A.startExam(A.findProtocol('5.12'), { ...P, name: 'WREN, ROBIN (GENERATED NAME)', id: '7012' }); await ccOpen(0); CC().state.ecg.tab = 'Live'; A.dirty(); };
+export const ECG_STEPS = [
+  {
+    sel: '#ecgTab',
+    title: 'Why a heart scan needs an ECG',
+    text: 'The heart moves with every beat, so its images are taken from the quiet part of the beat, usually '
+      + 'late in diastole. The scanner finds that moment by counting from the <b>R wave</b>. A monitor beside '
+      + 'the couch supplies the wave. Open its panel.',
+    before: ecgOpen(false),
+    goal: { label: 'Open the ECG panel', done: () => $('ecgPanel')?.classList.contains('open') },
+  },
+  {
+    sel: ['#ecgOn', '#ecgLink', '#ecgScreen'],
+    title: 'Turn it on and connect it',
+    text: 'Two separate things. The monitor can show a perfect wave that never reaches the scanner, '
+      + 'because the cable between them is not connected. Check both before the patient is on the couch.',
+    before: ecgOpen(true),
+    goal: { label: 'Turn it on and connect it to the scanner', done: () => ecgOf().on && ecgOf().linked },
+  },
+  {
+    sel: ['#ecgTray', '#ecgFig'],
+    title: 'Place the four pads',
+    text: 'Drag each pad to its place. <b>White</b> goes on the patient\'s right, below the collarbone, and '
+      + '<b>black</b> opposite it on the left. <b>Green</b> goes low on the right and <b>red</b> low on the left. '
+      + 'The patient faces you, so their left is on your right. The pads and leads sit clear of the heart, '
+      + 'where metal would streak the images. The skin should be clean, dry and free of hair.',
+    before: ecgOpen(true),
+    needs: 'Go back and turn the monitor on first.',
+    goal: { label: 'Place all four pads', done: () => Object.keys(ecgOf().pads).length === 4 },
+  },
+  {
+    sel: ['#ecgTest', '.ecg-z', '#ecgFig'],
+    title: 'Check the impedance',
+    text: 'This measures how well each pad is in contact with the skin. Under 50 kΩ is good. <b>HIGH</b> means the pad '
+      + 'is not sticking: put on a new one. <b>WRONG SITE</b> means it is not where its color belongs: move it. '
+      + 'Then check again, because a pad that has been changed has not been measured.',
+    before: ecgOpen(true),
+    needs: 'Go back and turn the monitor on first.',
+    goal: { label: 'Get OK on all four', done: () => ['RA', 'LA', 'RL', 'LL'].every(ecgIs) },
+  },
+  {
+    sel: '#ecgScreen',
+    title: 'Read the wave',
+    text: 'Look for a tall, upright R wave on a flat, quiet line. The white tick above each one shows that the monitor '
+      + 'has found it. If white and red change places the wave is upside down, and the scanner may count from the wrong '
+      + 'peak. The same wave is now on the gantry display.',
+    before: ecgOpen(true),
+  },
+  {
+    sel: '.cc canvas[data-draw="ecg"]',
+    title: 'The wave on the console',
+    text: 'A cardiac protocol shows the wave on the scout page and again on the series page. Look at it once more just before you '
+      + 'scan. With no signal the console says so, and asks before it goes on at a standard rate.',
+    before: gatedExam,
+  },
+  {
+    sel: '.cc [data-a="gate"]',
+    title: 'The rate sets the scan',
+    text: 'The rate comes from the monitor, and the table speed follows from it: a slow heart needs a slow table, so that '
+      + 'no part of the heart is missed between beats. Breath holding and nerves both change the rate, so practise the breath hold '
+      + 'and watch what the rate does.',
+    before: gatedExam,
+  },
+];
+export const ECG_END = {
+  title: 'Ready for a gated scan',
+  text: 'From here a gated scan runs like any other: scouts, box, Confirm, Start. Taking the patient off the couch at '
+    + 'the end takes the pads off too, so the next patient starts with new ones.',
 };
 
 // ---------------------------------------------------------------- CONTRAST

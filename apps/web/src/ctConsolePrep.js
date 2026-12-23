@@ -2,6 +2,8 @@
    the scouts' place beside the console, Monitor Phase readies the series, and regions are placed on it;
    Start Scan then gives the contrast and takes the same slice over and over until the first region reaches
    the threshold, or Scan Phase is pressed. The timeline and both keys are on the progress screen. */
+import { trackShot } from './ctTrackShot.js';
+
 export const PREP_ROT = 0.5;                             // one turn for each image
 const COL = ['#ff6b5e', '#5ec8ff', '#7be07a'], W = 380, GH = 190;
 
@@ -45,8 +47,14 @@ export function makePrep(A) {
   const settle = (R) => { if (['rois', 'ready'].includes(R.stage)) R.stage = R.go && R.rois.length ? 'ready' : 'rois'; A.dirty(); paint(); };
   A.prepRun = (s, mono, alive, first) => new Promise((resolve) => {
     const p = s.prep, R = { s, mono, stage: 'baseline', go: false, rois: [], base: null, img: null, pts: [], t0: null, n: 0 }, T = st.run.mon = { base: false, t0: null, times: [], end: null }; st.sp = R; let timer = null, busy = false, over = false;
+    // what the exam keeps of it: the slice the scan was started from, its regions, and their curve
+    const keep = () => {
+      const x = st.exam, img = R.img || R.base; if (!x || !img || !R.rois.length) return; const at = R.pts.at(-1), auto = p.dynamic && at && at.v[0] >= p.threshold;
+      (x.tracks ||= []).push({ n: s.number, cv: trackShot({ img, N: mono.N, muW: mono.muW, ww: 400, wl: 50, rois: R.rois.map((o, k) => ({ ...o, col: COL[k], name: `${k + 1}` })), curves: R.rois.map((_, k) => ({ col: COL[k], pts: [...(R.base ? [[0, hu(R, R.base, R.rois[k])]] : []), ...R.pts.map((o) => [o.t, o.v[k]])] })), thr: [p.threshold], fired: at && auto ? at.t : now(R), how: auto ? 'Trigger' : 'Scan Phase',
+        tl: [x.patient.name, `ID ${x.patient.id}`, `Ex ${x.number}  Se ${s.number}`], tr: ['Smart Prep', C.fmtLoc(p.loc, 1)], bl: [`${s.groups[0].kv} kV`, `Im ${R.n}`], br: ['WW 400', 'WL 50'] }) });
+    };
     const end = (how) => {
-      if (over) return; over = true; clearTimeout(timer); clearInterval(beat); T.end = R.t0 == null ? null : now(R); if (st.sp === R) st.sp = null;
+      if (over) return; over = true; if (how === 'scan') keep(); clearTimeout(timer); clearInterval(beat); T.end = R.t0 == null ? null : now(R); if (st.sp === R) st.sp = null;
       if (how === 'scan') { first.delay = Math.max(0, Math.round(p.diag - A.minDelay({ ...s, prep: { ...p, voice: false } }))); if (p.voice) A.voice.play({ msg: p.msg }, 'pre'); }   // what the travel and the breathing instruction leave of the delay
       A.dirty(); resolve(how);
     }; R.end = end;
