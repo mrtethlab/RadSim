@@ -204,7 +204,7 @@ function initScene(){
       // CT bore is centred at (0, ISO_Y=6) with hole radius BORE_R=35 (see ct.js). Sit
       // just inside the inner rim so the ring frames the patient without overhanging.
       if(cam.fov!==110){ cam.fov=110; cam.updateProjectionMatrix(); }  // wide (some distortion) for the full bore
-      cam.up.set(0,0,1);                        // +z (un-scanned anatomy) toward top of frame
+      cam.up.set(0,0,S.ct.pov==='lat' ? 1 : -1);          // from the top, the head is at the top of the frame
       if(S.ct.pov==='lat') cam.position.set(33, 6, 0);    // +x rim, looking toward -x (lateral)
       else                 cam.position.set(0, 39, 0);    // top rim, looking straight down (AP)
       cam.lookAt(0, 6, 0);
@@ -326,8 +326,8 @@ function initScene(){
   };
   const povCam=new THREE.PerspectiveCamera(132,1,1,1000);   // dedicated CT PoV camera for the monitor
   let feedN=0;
-  // headUp: from the top with the head at the top, as someone at the keys on the side of the gantry sees it
-  const povFrom=(v,headUp)=>{ povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,headUp && v!=='lat' ? -1 : 1);
+  // from the top the head is at the top, as someone at the keys on the side of the gantry sees it
+  const povFrom=(v)=>{ povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,v==='lat' ? 1 : -1);
     if(v==='lat') povCam.position.set(33,6,0); else povCam.position.set(0,39,0);
     povCam.lookAt(0,6,0); povCam.updateProjectionMatrix(); };
   (function loop(){
@@ -341,7 +341,7 @@ function initScene(){
     resize(); updateCamera();
     // the console's live picture: the tube's view, drawn first so that the bay's own view stays on the canvas
     if(S.mode==='ct' && S.ct.feed && ++feedN%(S.ct.feed.slow?20:2)===0){ const F=S.ct.feed, c=F.cv, h=canvas.height, w=Math.min(canvas.width,h);
-      povFrom(F.view, true); renderer.render(scene,povCam); c.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(h-w)/2,w,w,0,0,c.width,c.height); }
+      povFrom(F.view); renderer.render(scene,povCam); c.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(h-w)/2,w,w,0,0,c.width,c.height); }
     renderer.render(scene,cam);
     if(S.mode==='ct' && S.ct.liveView){
       blitToFilm();                    // scout build: mirror whatever CT PoV is active

@@ -62,3 +62,8 @@ test('from Confirm the gantry comes up to speed, and neither console lights Star
   assert.ok(shell.includes('k.start = here && b.spun()'));
   const other = src('ctConsole2.js'); assert.ok(/!C\.isScano\(e\) && !b\.spun\(\) \? 'dark'/.test(other)); assert.ok(/!C\.isScano\(e\) && !st\.run\) \{ st\.spin = true; b\.gantry\(/.test(other));
 });
+
+test('from the top of the gantry the head is at the top, in the room and on every live picture', () => {
+  const app = src('app.js');
+  assert.ok(app.includes("cam.up.set(0,0,S.ct.pov==='lat' ? 1 : -1)")); assert.ok(app.includes("povCam.up.set(0,0,v==='lat' ? 1 : -1)"));
+});

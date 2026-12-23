@@ -35,7 +35,7 @@ handoff document and is not committed.)
   - **The scouts are on the desk**, under the live picture, with the scan box to drag. They are also in the list on the Images tab. Moving the pointer over a scout reads out the table location (I/S). The Smart Prep line is drawn while it is being set, on the AP scout only.
   - **Shift on a side handle** moves that side alone; the opposite one stays.
   - **Smart Prep runs on the progress screen** (`ctConsolePrep.js`), with a row for the baseline and one for the monitoring images. Start takes the baseline, Monitor Phase readies the series, the ROI goes on the axial slice beside it, and Start gives the contrast. Scan Phase starts the scan by hand. The old planning window and the repeated-exposure warning are gone.
-  - The live picture is the tube's own view, with the head at the top from above. The anatomical reference is on the scout screen. The room's camera stays where it was when the interface changes.
+  - The live picture is the tube's own view. The anatomical reference is on the scout screen. The room's camera stays where it was when the interface changes.
 - **Sound for the CT room** (`audio/ctSounds.js`), made in the browser: the gantry speeding up, turning and slowing, the scan, the injector, the couch brake, the desk keys, a ready tone and a finished tone. What is in the room is heard through the control-room wall.
 - **The gantry speeds up from Confirm**, and Start lights when it is up to speed (5 s) and the couch is in place, on both consoles. Scouts are taken with the tube still, so they have neither.
 - **Cannon console, second round:**
@@ -43,6 +43,7 @@ handoff document and is not committed.)
   - The end of an exam: no window. The gantry keeps turning until Stop Rotate, then Next Patient closes the exam and clears the console.
 - **The contrast ROI starts on the vessel** (`core/ctWatch.js`): the middle of the widest part of the pulmonary artery or the aorta in that slice, whichever the protocol watches. It started at the middle of the picture, on no vessel.
 - **The tracking ROI read the wrong place.** Its HU came from the mirror image of where it was drawn, top to bottom, so a circle on the aorta could read lung and never trigger. This was in RadSim's own tracking panel too.
+- **The view from the top of the gantry has the head at the top** on both scanners and in both interfaces: in the room, during an AP scout and while the couch moves. The Cannon's four-way pad agrees with it now; it used to move the patient the opposite way to its arrows on that view.
 - **One Vendor Interface Tutorial button** on the CT card asks which scanner, in place of a button for each.
 - **Left and right were swapped** in the R/L center of the General Electrons console and in the RadSim interface's scan-centre readout. The image was never affected, only the letter.
 - **Automatic mA followed the couch.** With the couch away from the landmark, the patient was measured in the wrong place, so CTDIvol on the page changed (3.28 to 2.70) although the scan used the right value.
