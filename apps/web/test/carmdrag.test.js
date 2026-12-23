@@ -1,11 +1,17 @@
-// Fluoroscopy's Move equipment: which joint each handle moves, and that the hand is followed.
+// The C-arm moved by hand: which joint each handle moves, and that it goes by how far the pointer went.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { carmBeam, carmIso, partPoint } from '../src/core/carmPose.js';
-import { dragJoint, GRABS, LIMITS, onFloor, receptorSide } from '../src/core/carmDrag.js';
+import { dragBy, dragRate, GRABS, LIMITS, MIN_RATE, onFloor, receptorSide } from '../src/core/carmDrag.js';
 
 const base = [0, 6, 0], L = 125, near = (a, b, e = 1e-9) => a.every((v, i) => Math.abs(v - b[i]) < e);
-const ray = (o, p) => { const d = p.map((v, i) => v - o[i]), n = Math.hypot(...d); return { o, d: d.map((v) => v / n) }; };
+// a camera at `eye` looking at the isocentre: the room -> the screen, px
+const camera = (eye, f = 1100) => {
+  const n = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const w = n(base.map((v, i) => v - eye[i])), r = n(x(w, [0, 1, 0])), u = x(r, w);
+  return (p) => { const d = p.map((v, i) => v - eye[i]), z = dot(d, w); return [f * dot(d, r) / z, -f * dot(d, u) / z]; };
+};
+const EYES = [[190, 200, 240], [-260, 160, 220], [120, 90, -300]];
 
 test('the parts stand where the beam does: the focal spot and the receptor are on it', () => {
   for (const q of [{}, { orbital: 40, tilt: -20, wig: 7, ext: 5, lift: 12, long: -15 }, { orbital: -95, over: true, tilt: 30, long: 20 }]) {
@@ -20,17 +26,29 @@ test('long axis: the whole machine along the table, and nothing else', () => {
   assert.deepEqual(carmBeam({ long: 15 }), carmBeam({}));
 });
 
-test('every handle, taken from anywhere and moved, brings its own joint to where the hand went', () => {
-  for (const eye of [[190, 200, 240], [-260, 160, 220], [120, 90, -300]]) for (const g of GRABS) for (const from of [0, 0.3]) {
-    const [lo, hi] = LIMITS[g.key], q = { orbital: 0, tilt: 0, wig: 0, ext: 0, lift: 0, long: 0, [g.key]: lo + (hi - lo) * (0.4 + from) }, hold = { ...g, p: g.at };
-    const goal = Math.round(lo + (hi - lo) * 0.72); let v = q[g.key];
-    for (let k = 1; k <= 12; k++) { const t = q[g.key] + (goal - q[g.key]) * k / 12; v = dragJoint(hold, ray(eye, partPoint(g.part, g.at, { ...q, [g.key]: t }, base, L)), { ...q, [g.key]: v }, base, L); }
-    assert.ok(Math.abs(v - goal) <= 1, `${g.key} from ${eye}: ${v}, not ${goal}`);
+test('a drag starts from where the joint is: no pointer movement, no movement of the machine', () => {
+  for (const eye of EYES) for (const g of GRABS) for (const from of [-7, 0, 6.5]) {
+    const v = g.key === 'lift' ? Math.abs(from) : from, hold = { ...g, p: g.at }, rate = dragRate(hold, { [g.key]: v }, camera(eye), base, L);
+    assert.equal(dragBy(g.key, rate, v, 0, 0), v, g.key);
   }
 });
 
-test('a drag past the end of the travel stops there', () => {
-  for (const g of GRABS) { const [lo, hi] = LIMITS[g.key]; let v = (lo + hi) / 2; for (let k = 0; k < 20; k++) { const p = partPoint(g.part, g.at, { [g.key]: v }, base, L); v = dragJoint({ ...g, p: g.at }, ray([150, 220, 260], partPoint(g.part, g.at, { [g.key]: hi + (hi - lo) * 0.1 }, base, L)), { [g.key]: v }, base, L); assert.ok(p && v >= lo && v <= hi); } assert.ok(v >= hi - 1, `${g.key} ${v}`); }
+test('the joint goes in even steps with the pointer: no jump anywhere along a drag, and back again', () => {
+  for (const eye of EYES) for (const g of GRABS) {
+    const [lo, hi] = LIMITS[g.key], v0 = (lo + hi) / 2, rate = dragRate({ ...g, p: g.at }, { [g.key]: v0 }, camera(eye), base, L);
+    let was = v0;
+    for (let px = 0; px <= 400; px += 4) { const v = dragBy(g.key, rate, v0, px, px / 3); assert.ok(Math.abs(v - was) <= 4.3 / MIN_RATE + 0.5, `${g.key} from ${eye}: ${was} -> ${v}`); assert.ok(v >= lo && v <= hi); was = v; }
+    assert.equal(dragBy(g.key, rate, v0, 0, 0), v0);
+  }
+});
+
+test('the held point goes the way it is dragged', () => {
+  for (const eye of EYES) for (const g of GRABS) {
+    const [lo, hi] = LIMITS[g.key], v0 = (lo + hi) / 2, px = camera(eye), at = (v) => px(partPoint(g.part, g.at, { [g.key]: v }, base, L)), rate = dragRate({ ...g, p: g.at }, { [g.key]: v0 }, px, base, L);
+    if (Math.hypot(...rate) < MIN_RATE) continue;                 // (moving at the eye: slowed on purpose)
+    const a = at(v0), goal = v0 + 5, b = at(goal);
+    assert.ok(Math.abs(dragBy(g.key, rate, v0, b[0] - a[0], b[1] - a[1]) - goal) <= 1, `${g.key} from ${eye}`);
+  }
 });
 
 test('the side of the receptor taken hold of picks the joint: head or feet tilts, across the table orbits', () => {

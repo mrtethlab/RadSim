@@ -1414,13 +1414,12 @@ export const FLUORO_STEPS = [
     },
   },
   {
-    sel: '.bay',                       // (the whole room: the drag is in it, the buttons at its foot)
+    sel: '.bay',                       // (the whole room: the drag is in it)
     title: 'Take hold of it',
-    text: 'You can also move it by hand. Press <b>Move equipment</b>, at the bottom right of the room, and '
-      + 'the parts you can hold light up. Drag one of them. Press <b>Orbit</b> to go back to turning your '
-      + 'view.',
+    text: 'You can also move it by hand. The parts you can hold are marked with a faint blue ball. Drag one, '
+      + 'and only that joint moves. Drag anywhere else to turn your view.',
     goal: {
-      label: 'Press Move equipment, then drag a part that is lit',
+      label: 'Drag one of the blue balls',
       arm: () => armed(S().fluoro),
       done: (a) => armed(S().fluoro) !== a,
     },

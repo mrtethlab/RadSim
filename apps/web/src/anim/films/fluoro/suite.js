@@ -13,7 +13,8 @@ import { std, mesh, setOpacity } from '../../kit/stage.js';
 import { fanBeam, fieldOutline } from './util.js';
 import { capMeshFrame, wearShorts } from '../capFrame.js';
 import { buildStaff } from './staff.js';
-import { rbox, cord, limb, sheet } from '../../kit/form.js';
+import { buildShield, buildSkirt } from './shields.js';
+import { rbox, cord } from '../../kit/form.js';
 
 export const OEK = { SID: 99, SRC_ISO: 60, FIELD: 23 };      // fluoro.js's OEK geometry
 export const FLOOR_Y = -90;
@@ -53,16 +54,7 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     box(stand, 60, 3, 64, white, 0, FLOOR_Y + 1.5, -80);
   }
   // the table skirt: a lead drape hanging from the rail on the staff's side (the patient's right)
-  const skirt = new THREE.Group(); bed.add(skirt);
-  {
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
-    const c = cv.getContext('2d'); c.fillStyle = '#3c4a5c'; c.fillRect(0, 0, 64, 64);
-    c.fillStyle = '#334052'; for (let i = 0; i < 64; i += 8) c.fillRect(i, 0, 4, 64);         // its folds
-    const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.repeat.set(6, 1); t.colorSpace = THREE.SRGBColorSpace;
-    const dr = mesh(pleats(90, 62), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide }), 31.2, -34, -6);
-    dr.rotation.y = Math.PI / 2; skirt.add(dr);
-    skirt.add(mesh(rbox(1.4, 2, 92, 0.5), std(0x9aa1a8, 0.4, 0.4), 30.6, -3, -6));
-  }
+  const skirt = buildSkirt(); bed.add(skirt);
   skirt.visible = false;
 
   // ---- the patient: skin (seen through), bones, the gut, on the tabletop
@@ -182,24 +174,7 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
   staff.g.position.set(80, FLOOR_Y, -34); staff.g.rotation.y = -Math.PI / 2 - 0.3;
 
   // ---- the ceiling-suspended shield: an arm from the ceiling, a lead-acrylic pane
-  const ceiling = new THREE.Group(); g.add(ceiling);
-  {
-    const arm = std(0xd8dcdf, 0.45, 0.2, { emissive: 0x2a2d31 }), dark = std(0x3a4047, 0.55, 0.2);
-    // the ceiling column, a spring arm down to the yoke, its joints
-    ceiling.add(mesh(new THREE.CylinderGeometry(2.4, 2.4, 70, 24), arm, 26, 175, 0), mesh(new THREE.CylinderGeometry(3.6, 3.6, 5, 24), dark, 26, 139, 0));
-    ceiling.add(new THREE.Mesh(limb([[26, 139, 0], [13, 121, 0], [0, 103, 0]], (t) => 2.5 - 0.7 * t, { nu: 20, nv: 10 }), arm));
-    const knuckle = mesh(new THREE.CylinderGeometry(3, 3, 5, 24), dark, 0, 102, 0); knuckle.rotation.x = Math.PI / 2; ceiling.add(knuckle);
-    ceiling.add(mesh(new THREE.CylinderGeometry(1.4, 1.4, 12, 18), arm, 0, 96, 0), mesh(rbox(5, 4, 9, 1), arm, 0, 91.6, 0));
-    const pane = mesh(rbox(1.2, 61, 75, 0.4), new THREE.MeshPhysicalMaterial({ color: 0xc9a86a, transparent: true, opacity: 0.32,
-      roughness: 0.08, metalness: 0, clearcoat: 1, depthWrite: false }), 0, 58, 0);
-    ceiling.add(pane);
-    ceiling.add(new THREE.Mesh(cord([[-37.8, 27.5], [-37.8, 86], [-35, 89], [35, 89], [37.8, 86], [37.8, 27.5]].map(([z, y]) => [0, y, z]), 1.15, false, 160), arm));     // the frame
-    for (const s of [-1, 1]) ceiling.add(new THREE.Mesh(cord([[1.2, 52, s * 30], [6, 53, s * 30], [6, 63, s * 30], [1.2, 64, s * 30]], 0.7), dark));       // a handle each side
-    // the cut-out that fits round the patient: lead-rubber strips along its lower edge
-    ceiling.add(mesh(rbox(2.2, 3, 77, 0.8), dark, 0, 26.6, 0));
-    for (let i = 0; i < 9; i++) ceiling.add(mesh(rbox(0.9, 11, 8.5, 0.35), std(0x3c4a5c, 0.8, 0.0), (i % 2) * 1.05 - 0.5, 20.4, -33.6 + i * 8.4));
-    ceiling.userData.pane = pane;
-  }
+  const ceiling = buildShield(); g.add(ceiling);
   ceiling.position.set(40, 0, -22); ceiling.visible = false;
 
   return {
@@ -208,6 +183,3 @@ export async function buildSuite(api, { patient: withPatient = true } = {}) {
     tower, screens, pedal, pedals, press, staff, ceiling, skirt,
   };
 }
-
-// a lead drape hung in soft pleats: w across, h down, its middle the origin (facing +z)
-const pleats = (w, h) => sheet(150, 20, (u, v) => [(u - 0.5) * w, (v - 0.5) * h, (0.5 + 0.9 * (1 - v)) * Math.sin(u * Math.PI * 2 * 15 + 0.5 * Math.sin(u * 9))]);
