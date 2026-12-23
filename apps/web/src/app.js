@@ -41,7 +41,7 @@ import { boxBlurMasked, latitudeImage, equalisedSignal } from './core/equalise.j
 import { BodyMaterials } from './core/materials.js';
 import { ComputeClient } from './compute/client.js';
 import { initTutorial } from './tutorial.js';
-import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctApplyColorTheme, ctApplyMode } from './ct.js';
+import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctSetIface, ctOpenConsole, ctApplyMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
 import { initMobile } from './mobile.js';
 import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
@@ -185,7 +185,7 @@ function initScene(){
   const handGroup=new THREE.Group(); rig.add(handGroup);
 
   three={renderer,scene,cam,tube,cr,lf,lfFill,lfCross,beam,handGroup,det,detMarks,detArrow,detTilt,
-         amb,key,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
+         amb,key,rim,lamp,cookieCanvas,cookieTex,lampAngle,collLCD,aecGroup,aecCellMeshes,rig,room};
   // Observability: a same-stack render + readback for headless verification (the
   // Browser pane cannot screenshot when hidden; WebGL backbuffers do not persist).
   if (import.meta.env?.DEV) window.__view3d = { renderer, scene, cam };
@@ -204,7 +204,7 @@ function initScene(){
       // CT bore is centred at (0, ISO_Y=6) with hole radius BORE_R=35 (see ct.js). Sit
       // just inside the inner rim so the ring frames the patient without overhanging.
       if(cam.fov!==110){ cam.fov=110; cam.updateProjectionMatrix(); }  // wide (some distortion) for the full bore
-      cam.up.set(0,0,1);                        // +z (un-scanned anatomy) toward top of frame
+      cam.up.set(0,0,S.ct.pov==='lat' ? 1 : -1);          // from the top, the head is at the top of the frame
       if(S.ct.pov==='lat') cam.position.set(33, 6, 0);    // +x rim, looking toward -x (lateral)
       else                 cam.position.set(0, 39, 0);    // top rim, looking straight down (AP)
       cam.lookAt(0, 6, 0);
@@ -325,6 +325,11 @@ function initScene(){
     film.getContext('2d').drawImage(canvas,0,0);
   };
   const povCam=new THREE.PerspectiveCamera(132,1,1,1000);   // dedicated CT PoV camera for the monitor
+  let feedN=0;
+  // from the top the head is at the top, as someone at the keys on the side of the gantry sees it
+  const povFrom=(v)=>{ povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,v==='lat' ? 1 : -1);
+    if(v==='lat') povCam.position.set(33,6,0); else povCam.position.set(0,39,0);
+    povCam.lookAt(0,6,0); povCam.updateProjectionMatrix(); };
   (function loop(){
     // Mobile pager: when the bay page is hidden there is nothing to draw INTO — except
     // during a CT scout/table-move, whose monitor mirror reads this very framebuffer.
@@ -333,15 +338,17 @@ function initScene(){
        && !(S.mode==='ct' && (S.ct.liveView || S.ct.moveBlit))){
       requestAnimationFrame(loop); return;
     }
-    resize(); updateCamera(); renderer.render(scene,cam);
+    resize(); updateCamera();
+    // the console's live picture: the tube's view, drawn first so that the bay's own view stays on the canvas
+    if(S.mode==='ct' && S.ct.feed && ++feedN%(S.ct.feed.slow?20:2)===0){ const F=S.ct.feed, c=F.cv, h=canvas.height, w=Math.min(canvas.width,h);
+      povFrom(F.view); renderer.render(scene,povCam); c.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(h-w)/2,w,w,0,0,c.width,c.height); }
+    renderer.render(scene,cam);
     if(S.mode==='ct' && S.ct.liveView){
       blitToFilm();                    // scout build: mirror whatever CT PoV is active
     } else if(S.mode==='ct' && S.ct.moveBlit){
       // table move: mirror the axis' PoV into the monitor, independent of the bay
       // camera (so the bay can be watched in orbit at the same time).
-      povCam.aspect=cam.aspect; povCam.fov=110; povCam.up.set(0,0,1);
-      if(S.ct.moveBlit==='lat') povCam.position.set(33,6,0); else povCam.position.set(0,39,0);
-      povCam.lookAt(0,6,0); povCam.updateProjectionMatrix();
+      povFrom(S.ct.moveBlit);
       renderer.render(scene,povCam); blitToFilm();
       renderer.render(scene,cam);      // restore the bay view for display
     }
@@ -1307,7 +1314,7 @@ const S = {
   // ---- CT mode ----
   mode:'xray',                 // 'xray' | 'ct'
   ct:{
-    scanSound:'ctExposureS1',  // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1, default)
+    scanSound:'ctScan',        // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1) | 'ctScan' (scanner S2, made in audio/ctSounds.js, default)
     sliceThk:5,                // mm (station selector over discrete values)
     imgPerRotation:1,          // images reconstructed per gantry rotation
     pitch:1.0,                 // table travel per rotation / total collimation
@@ -1356,16 +1363,14 @@ const S = {
     autoDelete:true,           // auto-delete oldest scans past the cap so memory doesn't grow without bound
     storeCap:4,                // keep at most this many scan groups' worth of data when autoDelete is on
     nextScanId:1,              // running id for stored scans
-    viewer:{ scanId:null, slice:0, wl:60, ww:800 },   // cross-sectional (axial) viewer state (HU window/level)
+    shots:[], nextShotId:1,    // bolus tracking: the slice each scan was triggered from, with its curve
+    viewer:{ scanId:null, shot:null, slice:0, wl:60, ww:800 },   // cross-sectional (axial) viewer state (HU window/level)
     backend:'local',           // 'local' | 'python' — CT reconstruction engine
     // Vendor workflow: 'electrons' = off-centre DFOV by freely dragging the recon box (table never
     // moves A/P–L/R after scout); 'cannon' = box locked to isocentre + reposition chevrons that
     // physically move the table to place the SFOV. Set under Interface options.
     vendor:'electrons',
-    // Colour scheme: 'generic' (the default) = the app's own vendor-neutral scheme; 'vendor' = the
-    // CT interface adopts the selected vendor's console colours (General Electrons light-blue / Cannon dark-grey).
-    // X-ray is never themed.
-    colorSchema:'generic',
+    iface:'radsim',            // 'radsim' (this app's own planner) | 'vendor' (the scanner console, ctConsole.js)
     detMode:'quick',           // 'quick' (128-ch preview) | 'realistic' (fixed 0.625mm DEL, 512² recon)
     // Recon page: up to 4 independent windows, each bound to a pre-computed reconstruction from
     // the viewed scan's recon list. wins[i] = { reconId, pos } (pos = scroll position along the
@@ -1650,7 +1655,7 @@ function buildPhantom(){
   const vm=S.voxelModel;
   if(!vm) return new Phantom();          // nothing loaded yet (first frames during boot)
   if(standing()) S.objOff.z=wallStandZ();
-  const cx = S.mode==='ct' ? S.ct.patient.x : S.objOff.x-BK().x;
+  const cx = S.mode==='ct' ? (S.ct.patientX ?? S.ct.patient.x) : S.objOff.x-BK().x;
   // x-ray: the object rests on the receptor plus the height offset — which is where OID
   // comes from. Lifting it moves the anatomy toward the source: real magnification and
   // real geometric unsharpness, because the divergent rays do the rest.
@@ -4382,37 +4387,14 @@ function wireBackendToggles(){
     ctApplyAcqMode();
   });
   // Interface / vendor toggle (General Electrons vs Cannon/Toshibuzz) — changes the reposition workflow.
-  $('ctVendorSeg')?.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    S.ct.vendor=b.dataset.vendor;
-    [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===S.ct.vendor));
-    updateVendorNote();
-    ctApplyVendor();
-  });
-  // Colour-scheme toggle (vendor-specific vs generic) — CT interface only.
-  $('ctSchemaSeg')?.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    S.ct.colorSchema=b.dataset.schema;
-    [...$('ctSchemaSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.schema===S.ct.colorSchema));
-    updateSchemaNote();
-    ctApplyColorTheme();
-  });
-  updateVendorNote();
-  updateSchemaNote();
+  $('ctIfaceSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) ctSetIface(b.dataset.iface); });
+  $('ctConsoleOpen')?.addEventListener('click',()=>ctOpenConsole());
+  $('ctVendorSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) setCtVendor(b.dataset.vendor); });
 }
-// Describe the selected colour scheme.
-function updateSchemaNote(){
-  const el=$('ctSchemaNote'); if(!el) return;
-  el.textContent = S.ct.colorSchema==='generic'
-    ? 'Generic: the app’s default console colours.'
-    : 'Vendor-specific: the CT interface adopts the selected vendor’s console colours (X-ray is unchanged).';
-}
-// Describe the selected vendor workflow.
-function updateVendorNote(){
-  const el=$('ctVendorNote'); if(!el) return;
-  el.innerHTML = S.ct.vendor==='electrons'
-    ? 'General Electrons: place the recon box anywhere by dragging — the DFOV is off-centred in software. The couch does not move mediolaterally / A-P after the scout.'
-    : 'Cannon / Toshibuzz: the box is locked to the isocentre; use the reposition chevrons + TABLE button to physically move the couch (SFOV) into position.';
+function setCtVendor(v){
+  S.ct.vendor=v;
+  [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===v));
+  return ctApplyVendor();
 }
 // Reflect S.ct.features onto the toggle checkboxes.
 function syncFeatureToggles(){
@@ -4624,7 +4606,7 @@ function ctrstRenderRun(){
     if(p.kind==='nacl') na+=d*p.rate;
     left-=p.t;
   }
-  const inj = t!=null && t<tot;
+  const inj = t!=null && t<tot; Sound.ct.injector(inj && S.mode==='ct');
   $('ctrstPress').textContent = (inj ? injPressureBar(P.rate_ml_s,P.conc_mgi_ml) : 0).toFixed(1)+' bar';
   $('ctrstDeliv').innerHTML = Math.round(cm)+' ml CM &nbsp;·&nbsp; '+Math.round(na)+' ml NaCl delivered';
   const go=$('ctrstGo');
@@ -4735,7 +4717,7 @@ function ctrstDrawCurve(){
    which has no JS implementation. Gating on the engine toggle would take away a combination
    that works. The gate is service reachability. */
 // the haemodynamic solver (a reprogrammable injector) is Realistic CT's, on the Python backend
-const contrastLive=()=>!!S.computeInfo && S.realistic==='ct';
+const contrastLive=()=>!!S.computeInfo && S.realistic==='ct' && !S.voxelModel?.vesselsFrom;
 function ctrstBlocker(){
   const vm=S.voxelModel;
   if(!vm || !vm.hasVessels)
@@ -5039,6 +5021,10 @@ window.addEventListener('load',()=>{
            contrastStart: ()=>{ if(S.contrast.on && S.contrast.timeline) ctrstStart(); },
            contrastReset: ()=>ctrstReset(),
            contrastAt: (t)=>ctrstSetAcq(t),
+           // the injection programmed from the scanner's console; false where the timeline is a preset
+           contrastProgram: (p)=>{ if(S.contrast.static || ctrstBlocker()) return false;
+             if(S.contrast.run.t0!=null) ctrstReset();
+             Object.assign(S.contrast.params, p); ctrstReadUI(); ctrstQueueSolve(); return true; },
            resetStudy: ()=>resetStudyState(),
            ensureSubject: ()=>ensureSubject(),
            // opened from the home screen with nothing chosen yet: the PA hand (the seated bucky),
@@ -5138,7 +5124,8 @@ window.addEventListener('load',()=>{
     rightVec: () => { const R=objMat(); return [R[0], R[3], R[6]]; },   // the patient's right, in the room
     bilateral: () => BILATERAL.has(S.subject),
     midlineX: () => S.objOff.x-BK().x, receptorGap });
-  initTutorial({ applyMode: ctApplyMode });
+  initTutorial({ applyMode: ctApplyMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface,
+                 ctVendor: ()=>S.ct.vendor, setCtVendor });
   initPalpation({ THREE, three, S, voxelFlips, objMat, poseLoc,
     modelCentre: () => [S.objOff.x-BK().x, restHeight() + S.objOff.y, S.objOff.z-BK().z] });
   initTrainer({ S, applyMode: ctApplyMode, findProtocol, applyProtocol, syncScene, setContent, setRoom,

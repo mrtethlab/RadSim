@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const BRANDS = /\bGE\b|\bOEC\b|Canon(?!ical)|Toshiba|Siemens|Philips|Hologic|\bLunar\b|Aquilion|\bOptima\b|Fujifilm|\bFuji\b|\bAgfa\b|Tegaderm|Betadine|\bBD\b|Nexiva|Diffusics|™|\\u2122/;
+const BRANDS = /\bGE\b|\bOEC\b|Canon(?!ical)|Toshiba|Siemens|Philips|Hologic|\bLunar\b|Aquilion|\bOptima\b|Fujifilm|\bFuji\b|\bAgfa\b|Tegaderm|Betadine|\bBD\b|Nexiva|\bUlrich\b|Diffusics|™|\\u2122/;
 
 function* walk(dir) {
   for (const f of readdirSync(dir)) {

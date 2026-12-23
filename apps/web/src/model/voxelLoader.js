@@ -40,6 +40,8 @@ export async function loadVoxelModel(baseUrl, name) {
     // Loaded lazily — the expanded per-voxel form is as big as the material volume, so a
     // model that is never scanned with contrast should never pay for it.
     hasVessels: !!hdr.arclen,
+    // timed from another model's solution (app/borrow_vessels.py): nothing here for the solver to run on
+    vesselsFrom: hdr.vesselsFrom || null,
     // A timeline solved offline and shipped with the model, so contrast works without the
     // Python service. Fixed protocol, but one file PER INJECTION SITE — switching the
     // access route is the one injector control that still works on presets, because the

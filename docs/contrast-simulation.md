@@ -942,6 +942,13 @@ LE / UE / head-neck are not worth pursuing regardless of source: the segmented v
 stops at the iliacs, so nothing reaches the limbs, and the neck has only carotids and
 subclavians.
 
+*(2026-12-22: the head and neck model has contrast after all, for carotid scans. It is not solved: it
+has no heart, so there is no inlet and no circulation. `app/borrow_vessels.py` gives each of its eight
+vessels its own arclength and points the header at the chest's solved timelines, which hold the same
+vessels. `vesselsFrom` in the header says so: the app then uses the shipped timelines even with the
+compute service running, and the fluoroscopy guidewire is not offered there. Brain tissue has no entry
+in the timeline and does not enhance.)*
+
 ### 6.5 Phase 4 — bolus tracking, and a shipped timeline for browser-only use
 
 **Bolus tracking lives on the CT console, not the contrast panel.** It was first built into the

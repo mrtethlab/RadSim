@@ -12,7 +12,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 // (mri.js writes its console column, consoleHtml)
 const RUNTIME = new Set(['tutGoal', 'mrName', 'mrStart', 'mrEnd', 'mrSarV', 'mrListen']);
 const mri = readFileSync(new URL('../src/mri.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/mriDesk.js', import.meta.url), 'utf8');
-const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
+const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', ECG_STEPS: 'ECG', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
   FLUORO_STEPS: 'fluoroscopy', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
 
 test('every tutorial step names controls the page has', () => {
@@ -113,4 +113,11 @@ test('the new features each have their step', () => {
   assert.match(titles('MAMMO_STEPS'), /Position/);
   assert.match(titles('US_STEPS'), /Spectral Doppler/);
   assert.match(titles('MRI_STEPS'), /The safety form.*Run the localizer.*Plan the slices.*End the exam/);
+});
+
+test('one button for the vendor tutorials, which asks for the scanner', async () => {
+  const { readFileSync } = await import('node:fs'), f = (p) => readFileSync(new URL(p, import.meta.url), 'utf8'), html = f('../index.html'), js = f('../src/tutorial.js');
+  assert.equal(html.split('data-tut="vendor"').length - 1, 1); assert.ok(!/data-tut="console2?"/.test(html));
+  assert.ok(js.includes("b.dataset.tut === 'vendor') askVendor(b)"));
+  for (const v of ['electrons', 'cannon']) assert.ok(html.includes(`data-vendor="${v}"`) && new RegExp(`TUT_VENDOR = .*'${v}'`).test(js), v);
 });

@@ -13,16 +13,22 @@ import { Materials, BodyMaterials } from './core/materials.js';
 import { muOverBins, muAtEnergy } from './core/voxelPhantom.js';
 import { buildConcLUT, NS as CONTRAST_NS, groupFireTime, afterGroupTime } from './core/contrast.js';
 import { Sound } from './audio/sound.js';
-import { groupDose, monitorDose, axialDose, effectiveMAs, effectiveDose, ssdeFactor, waterEqDiameterCm, doseCheck, DOSE_CHECK } from './core/ctDose.js';
+import { ctdiVol, phantomFor, groupDose, monitorDose, axialDose, effectiveMAs, effectiveDose, ssdeFactor, waterEqDiameterCm, doseCheck, DOSE_CHECK, CTDIW_REF } from './core/ctDose.js';
 import { AXIAL_COVERAGE_MM, AXIAL_SCOUT_S, axialCollimationMM, axialRows, axialExposureS, axialScoutRange, axialWindow, fitAxialRange } from './core/ctAxial.js';
+import * as Con from './core/ctConsole.js';
+import { widest, WATCH } from './core/ctWatch.js';
+import { landDepth, restOf } from './core/ctLand.js';
 import { roiStats } from './core/ctRoi.js';
+import { trackShot } from './ctTrackShot.js';
+import { LEADS, makeEcg } from './core/ecg.js';
+import { makeEcgPanel } from './ctEcg.js';
 import { buildGantryModel, buildCouchModel, useThree } from './ctModel.js';
 
 let ctx = null;
 let couch = null, gantry = null, gantrySpin = null;  // couch pallet (moves) + gantry ring (static) + rotor (turns while scanning, inside the shell)
 let couchBase = null, gantryShell = null;            // vendor exterior: static pedestal + housing cover — shown in the Orbit PoV only
 let boreFrameRing = null;                            // bare bore-framing ring for the AP / Lat planning views (hidden in Orbit)
-let setRotorBeam = null;                             // lights the tube's port while the rotor turns
+let setGantryTilt = null, setRotorBeam = null;                             // lights the tube's port while the rotor turns
 let setCouchTop = null;                              // raises the table body (couchBase) to the couch top
 let scanMarkers = null;               // usability aid: coloured lines at scan start/end + a direction arrow
 let laserTop = null, laserSide = null; // projected alignment lasers (SpotLights) + their cookies
@@ -39,7 +45,8 @@ const SCOUT_FOV_MM = 180;                       // default (hand); the chest wid
 const scoutFov = () => (ctx && ctx.S.ct.scoutFovMM) || SCOUT_FOV_MM;   // scan/scout FOV width (mm), subject-adaptive
 // CT patient vertical position (world units) for the current table height. Default
 // table height (0) centres the patient at the gantry isocentre.
-function ctPatientY() { return ISO_Y + ctx.S.ct.tableY / MM_PER_UNIT; }
+function ctPatientY() { return ISO_Y + (restOf(ctx.S.subject).y + ctx.S.ct.tableY) / MM_PER_UNIT; }
+const ctPatientX = () => ctx.S.ct.patient.x - restOf(ctx.S.subject).x / MM_PER_UNIT;     // the body in the middle of the couch
 
 const scanLenU = () => ctx.S.ct.scanLen / MM_PER_UNIT;             // scan length in world units
 // Head-first is the only orientation: the couch always feeds the patient INTO the
@@ -53,17 +60,17 @@ function fmtTablePos(mm) { const r = Math.round(mm); return r > 0 ? 'I' + r.toFi
 // the scout's superior edge — negative = superior of the landmark; `len` is the scout
 // length. The landmark 2-char shorthand (SN/IC/XY/OM) is where the tech sets table 0,
 // so the scout start is usually NOT 0 (e.g. a CAP is set at the sternal notch, but the
-// coverage begins ~120 mm above it at the lung apices). `len:0` = use the full model.
+// coverage begins above it, clear of the lung apices). `len:0` = use the full model.
 const LANDMARKS = { SN: 'Sternal notch', IC: 'Iliac crest', XY: 'Xiphoid', OM: 'Orbital margin', MM: 'Medial malleolus' };
 const CT_PROTOCOLS = [
   { id: 'whole',     name: 'Whole scout',              land: '',   start: 0,    len: 0 },
-  { id: 'cap',       name: 'Chest / Abdomen / Pelvis', land: 'SN', start: -120, len: 640 },
-  { id: 'chest',     name: 'Chest',                    land: 'SN', start: -60,  len: 340 },
+  { id: 'cap',       name: 'Chest / Abdomen / Pelvis', land: 'SN', start: -80,  len: 720 },
+  { id: 'chest',     name: 'Chest',                    land: 'SN', start: -40,  len: 340 },
   { id: 'abdomen',   name: 'Abdomen',                  land: 'XY', start: -20,  len: 300 },
-  { id: 'abdpelvis', name: 'Abdomen / Pelvis',         land: 'XY', start: -20,  len: 440 },
+  { id: 'abdpelvis', name: 'Abdomen / Pelvis',         land: 'XY', start: -20,  len: 490 },
   { id: 'lspine',    name: 'Lumbar Spine',             land: 'IC', start: -180, len: 300 },
   // the head on the Skull (0.6 mm, its OML square to the long axis, as a head is laid for CT)
-  { id: 'head',      name: 'Head',                     land: 'OM', start: -20,  len: 180, subject: 'skull' },
+  { id: 'head',      name: 'Head',                     land: 'OM', start: -130, len: 170, subject: 'skull' },
   { id: 'neck',      name: 'Neck',                     land: 'SN', start: -230, len: 260 },
   // the ankle and foot on the Foot (the foot and the distal third of the leg, a tenth of the leg's
   // volume): zeroed at the medial malleolus. The ankle from 10 cm above the joint (the distal tibia
@@ -78,6 +85,15 @@ const ctProtocol = (id) => CT_PROTOCOLS.find((p) => p.id === (id || ctx.S.ct.pro
 // scout coordinates (0..scanLen), so this is purely a readout re-labelling.
 const scanStartMM = () => ctx.S.ct.scanStart || 0;
 
+// one of the two curved keys that drive the couch: the same outline turned over, the picture the right way round
+function inOut(out) {
+  const id = out ? 'ctkO' : 'ctkI', x = out ? 17 : 20, key = 'M46 4 C56 2 61 8 58.5 16 C52.5 34 52.5 46 59 64 C63 76 58 84 48 82.5 C32 78 14 62 5 48 C2 43 3 38 7 33 C18 20 32 8 46 4 Z';
+  return '<svg viewBox="0 0 66 87" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7fa9d2"/><stop offset=".35" stop-color="#46749f"/><stop offset="1" stop-color="#2a5580"/></linearGradient></defs>' +
+    '<g' + (out ? ' transform="translate(66 0) scale(-1 1)"' : '') + '><path d="' + key + '" fill="url(#' + id + ')" stroke="#0a0d18" stroke-width="2.6"/>' +
+    '<path d="M11 36 C22 23 34 13 47 9 M14 39 C25 26 36 17 50 14" fill="none" stroke="#d7e6f5" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/></g>' +
+    '<g transform="translate(' + x + ' 0)" fill="#fff"><path d="M0 20 H8 V31 L5.5 35.5 H0 Z M0 51.5 H5.5 L8 56 V67 H0 Z"/><path d="M-3 40.5 C-2 38.6 2 38.6 3.2 40.4 C9 39 15 39.4 21 40.6 L27.5 38.6 V47.5 H-3 Z"/>' +
+    (out ? '<path d="M12 25.6 H18.5 V21 L27 28 L18.5 35 V30.4 H12 Z"/>' : '<path d="M27 25.6 H20.5 V21 L12 28 L20.5 35 V30.4 H27 Z"/>') + '</g></svg>';
+}
 // Button glyphs, drawn exactly to spec.
 const SYM = {
   // START: an equilateral diamond with a centre vertical line touching top & bottom vertices
@@ -93,20 +109,17 @@ const SYM = {
          'M12 2.5 L12 21.5 M2.5 12 L21.5 12 ' +
          'M12 2.5 L9.2 5.3 M12 2.5 L14.8 5.3 M12 21.5 L9.2 18.7 M12 21.5 L14.8 18.7 ' +
          'M2.5 12 L5.3 9.2 M2.5 12 L5.3 14.8 M21.5 12 L18.7 9.2 M21.5 12 L18.7 14.8"/></svg>',
-  // ISOCENTRE: the gantry as a donut cross-section (top + bottom sections) with a
-  // side-view patient head facing up between them and the alignment lightbulb on
-  // the top section (dark glyph on the ivory console button).
-  iso: '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-       // top + bottom donut sections (concave edges form the bore opening)
-       '<path d="M3 2.5 H21 V5.6 Q12 7.7 3 5.6 Z" fill="currentColor"/>' +
-       '<path d="M3 21.5 H21 V18.4 Q12 16.3 3 18.4 Z" fill="currentColor"/>' +
-       // alignment lightbulb on the top section, shining down
-       '<rect x="11.35" y="6" width="1.3" height="1.3" fill="currentColor"/>' +
-       '<circle cx="12" cy="8.4" r="1.4" fill="currentColor"/>' +
-       // patient head, side view facing up: skull + nose pointing up
-       '<circle cx="12" cy="13.7" r="2.7" fill="currentColor"/>' +
-       '<path d="M11.2 11.1 L12 9.7 L12.8 11.1 Z" fill="currentColor"/>' +
-       '</svg>',
+  // ISOCENTRE, as on the gantry's own lit key: the bore cut through the middle, the alignment lamp in
+  // its top half, and the patient's head, face up, with the light line across it.
+  iso: '<svg viewBox="0 0 88 88" aria-hidden="true"><g fill="currentColor">' +
+       '<path d="M29 11 H55 V28 L47.5 36 H36.5 L29 28 Z"/>' +
+       '<path d="M43.5 38.6 C45 37.9 46 37.6 47 36.9 L48 36.4 L49 38.2 L51.6 40.6 L59.5 37.8 L60.4 50 L53.3 48.8 C50 52.2 44.5 52.2 42 49.1 C39.4 45.6 40 40.6 43.5 38.6 Z"/>' +
+       '<path d="M36.5 53.5 H47.5 L55 61.5 V78 H29 V61.5 Z"/></g>' +
+       '<g fill="none" stroke="#04123c" stroke-width="1.5" stroke-linecap="round"><circle cx="42" cy="23" r="4.8" fill="#04123c"/>' +
+       '<path d="M42 28 V36 M42.6 38 V51 M35.4 23 H32.6 M48.6 23 H51.4 M37.4 18.4 L35.6 16.6 M46.6 18.4 L48.4 16.6 M37.4 27.6 L35.6 29.4 M46.6 27.6 L48.4 29.4"/>' +
+       '<path d="M40 14.4 H44" stroke-width="2.6" stroke-linecap="butt"/></g><circle cx="46.6" cy="42" r=".9" fill="#04123c"/></svg>',
+  // TABLE IN / OUT: the pair of curved keys either side of the height keys, the couch going through the bore
+  tableIn: inOut(false), tableOut: inOut(true),
   // TABLE UP / DOWN: an up/down arrow over a reclining patient on the couch.
   tableUp: '<svg viewBox="0 0 24 24" aria-hidden="true">' +
            '<path class="stroke" d="M7 8 L12 3.5 L17 8"/><path class="stroke" d="M12 3.7 L12 10"/>' +
@@ -139,6 +152,8 @@ export function initCT(context) {
   wireCTConsole();
   initScanBoxes();
   wireStorage();
+  ctx.S.ct.ecg = makeEcg(); ecg = makeEcgPanel({ $: ctx.$, state: () => ctx.S.ct.ecg, rate: () => +ctx.$('ctrstHr')?.value || 72, changed: () => { drawTopScreen(); emit('ecg'); } });
+  setInterval(() => { if (ctx.S.mode === 'ct' && ecg.tick() && ecg.ready() && ctx.S.ct.pov === 'orbit') drawTopScreen(); }, 30);
   wireSliceViewer();
   wireRecons();
   wireScoutZoom();
@@ -248,7 +263,7 @@ function clampTablePosMM(tp) {
 // ±80 mm fine-adjust window applies otherwise (the full patient-loading drop isn't simulated,
 // matching e.g. General Electrons' "vertical scannable range 791–991 mm" — you scan near the top of the range).
 function tableYLimits() {
-  const s = tableSpec(), topAtZero = (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT;   // cradle-top height (mm) at tableY = 0
+  const s = tableSpec(), topAtZero = (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT + restOf(ctx.S.subject).y;   // cradle-top height (mm) at tableY = 0
   // hi never drops below 0 so the default "centred" position stays reachable for thin subjects
   return { lo: Math.max(-80, s.topMinMM - topAtZero), hi: Math.max(0, Math.min(80, s.topMaxMM - topAtZero)) };
 }
@@ -275,7 +290,7 @@ function rebuildCTModel() {
   disposeGroup(gantry); disposeGroup(couch); disposeGroup(couchBase);
   gantrySpin = null; gantryShell = null; boreFrameRing = null; setRotorBeam = null; setCouchTop = null;
   liveScr = { top: null, timer: null, panel: null };   // screens are rebuilt with the shell
-  buildGantry(THREE, look); buildCouch(THREE, look);
+  buildGantry(THREE, look); buildCouch(THREE, look); dressRig?.();
   updateGantryDisplays();                              // initial draw — panel readouts must never sit black
 }
 /* A copy of the rig for the CT process animation (anim/films/ct): the same builders, run into
@@ -333,18 +348,20 @@ function drawTopScreen() {
     g.fillStyle = '#163e7c'; g.fillRect(0, 0, W, 24);
     g.fillStyle = '#b9d2f2'; g.font = '13px Arial'; g.textAlign = 'left'; g.fillText('GT1700V', 10, 17);
     // green = table height (mm) · orange = table position · white = gantry tilt (NYI)
-    g.font = 'bold 30px Arial';
-    g.fillStyle = '#9af5b2'; g.fillText((th > 0 ? '+' : '') + th + '.0', 14, 62);
-    g.fillStyle = '#ffcb7a'; g.fillText(fmtTablePos(S.ct.tablePos), 14, 100);
-    g.fillStyle = '#ffffff'; g.font = 'bold 22px Arial'; g.textAlign = 'right'; g.fillText('0.0°', W - 12, 62);
-    g.fillStyle = '#a9c4e6'; g.font = '12px Arial'; g.fillText('mm', W - 12, 100);
-    g.textAlign = 'center'; g.font = '16px Arial'; g.fillStyle = '#e2eefc'; g.fillText('John Smith', W / 2, 128);
+    const wave = ecg?.ready(), up = wave ? [54, 82, 102, -40] : [62, 100, 128, 0];       // (the lines close up to make room for the ECG)
+    g.font = `bold ${wave ? 26 : 30}px Arial`;
+    g.fillStyle = '#9af5b2'; g.fillText((th > 0 ? '+' : '') + th + '.0', 14, up[0]);
+    g.fillStyle = '#ffcb7a'; g.fillText(fmtTablePos(S.ct.tablePos), 14, up[1]);
+    g.fillStyle = '#ffffff'; g.font = 'bold 22px Arial'; g.textAlign = 'right'; g.fillText((S.ct.gantryTilt || 0).toFixed(1) + '°', W - 12, up[0]);
+    g.fillStyle = '#a9c4e6'; g.font = '12px Arial'; g.fillText('mm', W - 12, up[1]);
+    g.textAlign = 'center'; g.font = '16px Arial'; g.fillStyle = '#e2eefc'; g.fillText(S.ct.gantryName ?? (vendorIface() ? '' : 'John Smith'), W / 2, up[2]);
+    if (wave) gantryEcg(g, 0, 146, W, 54); g.save(); g.translate(0, up[3]);
     // bottom: the OM/XY/IC anatomic-zero pads — replaced by "protocol name + shorthand box" once
     // a protocol is selected
-    const proto = CT_PROTOCOLS.find(p => p.id === S.ct.protocol);
+    const proto = vendorIface() ? S.ct.gantryProc : CT_PROTOCOLS.find(p => p.id === S.ct.protocol);
     if (proto && proto.id !== 'whole') {
       g.textAlign = 'left'; g.font = 'bold 17px Arial'; g.fillStyle = '#e2eefc';
-      g.fillText(proto.name.length > 20 ? proto.name.slice(0, 19) + '…' : proto.name, 12, 170);
+      g.fillText(proto.name, 12, 170, W - 84);
       g.fillStyle = '#c9dbf3'; cvRoundRect(g, W - 62, 146, 50, 34, 6); g.fill();
       g.fillStyle = '#163e7c'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText(proto.land || '—', W - 37, 170);
     } else {
@@ -353,6 +370,7 @@ function drawTopScreen() {
         g.fillStyle = '#163e7c'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText(t, 58 + i * 70, 170);
       });
     }
+    g.restore();
   } else {
     // Cannon (ref): light-blue screen, dark band + white rule at the top, the "Precision
     // Aqualion" wordmark mid, and a small live height / position line at the bottom
@@ -361,13 +379,26 @@ function drawTopScreen() {
     g.fillStyle = '#22588c'; g.fillRect(0, 0, W, 34);
     g.fillStyle = '#ffffff'; g.fillRect(26, 20, W - 52, 5);
     g.textAlign = 'center'; g.fillStyle = '#ffffff';
-    g.font = 'italic 17px Georgia, serif'; g.textAlign = 'right'; g.fillText('Precision', W / 2 + 62, 74);
-    g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
+    const proc = vendorIface() && S.ct.gantryProc, wave = ecg?.ready(); g.save(); if (wave) g.translate(0, -8);
+    if (proc) {                                             // an exam is open: who, what, and the landmark to zero on
+      g.font = '17px Arial'; g.fillText(S.ct.gantryName || '', W / 2, 66, W - 24);
+      g.font = 'bold 22px Arial'; g.fillText(proc.name, W / 2, 98, W - 24);
+      g.font = '16px Arial'; g.fillStyle = '#d9ebf8'; g.fillText(proc.ref, W / 2, 124, W - 24);
+    } else {
+      g.font = 'italic 17px Georgia, serif'; g.textAlign = 'right'; g.fillText('Precision', W / 2 + 62, 74);
+      g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
+    }
     g.font = 'bold 18px "Courier New", monospace';
-    g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, 168);
-    g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, 168);
+    const y = wave ? 146 : 168; g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, y);
+    g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, y); g.restore();
+    if (wave) gantryEcg(g, 0, 148, W, 52);
   }
   liveScr.top.tex.needsUpdate = true;
+}
+// the ECG on the gantry's display, once the monitor sends the scanner a good signal
+function gantryEcg(g, x, y, w, h) {
+  g.fillStyle = '#06100b'; g.fillRect(x, y, w, h); ecg.trace(g, x, y, w - 58, h, { sec: 3, line: 2 });
+  g.textAlign = 'right'; g.fillStyle = '#55e38a'; g.font = 'bold 24px Arial'; g.fillText(Math.round(ecg.signal()?.hr || 0), x + w - 8, y + 30); g.font = '11px Arial'; g.fillText('BPM', x + w - 8, y + 44);
 }
 // General Electrons side-panel countdown: delay / scan durations tick down here, 0.0 when idle.
 function drawTimerScreen() {
@@ -399,7 +430,7 @@ function buildGantry(THREE, look) {
   if (look.v === 'electrons') liveScr.timer = mkScreen(THREE, 128, 64); // General Electrons keypad countdown
   else liveScr.panel = mkScreen(THREE, 168, 108);                // Cannon 4-line panel read-out
   const m = buildGantryModel(look, { ISO_Y, BORE_R, FRONT_Z, FLOOR_Y, scr: liveScr });
-  boreFrameRing = m.ring; gantryShell = m.shell; gantrySpin = m.spin; setRotorBeam = m.setBeam;
+  boreFrameRing = m.ring; gantryShell = m.shell; setGantryTilt = m.setTilt; gantrySpin = m.spin; setRotorBeam = m.setBeam;
   gantry.add(boreFrameRing, gantryShell);
   drawTopScreen(); drawTimerScreens();
 }
@@ -444,9 +475,55 @@ function injectSymbols() {
   set('ctAbort', SYM.abort);
   set('ctTable', SYM.table);
   set('ctIsocentre', SYM.iso);
+  set('ctTableIn', SYM.tableIn);
+  set('ctTableOut', SYM.tableOut);
   set('ctTableUp', SYM.tableUp);
   set('ctTableDown', SYM.tableDown);
   const msi = ctx.$('ctMoveScanIcon'); if (msi) msi.innerHTML = SYM.moveScan;
+}
+
+// ---- the scan room (ctRoom.js): fetched when CT is first opened, shown with the housing in Orbit ----
+let room = null, roomAsked = null, dressRig = null;
+function needRoom() {
+  if (roomAsked || !ctx.three?.renderer) return;
+  roomAsked = import('./ctRoom.js').then((m) => {
+    room = m.buildCTRoom(ctx.three.renderer, { frame: injectorFrame, ecgScreen: ecg.canvas }); room.group.visible = false; ctx.three.scene.add(room.group, room.ecg.leads.group);
+    // the pads are seen from inside the bore too, where the room is not
+    ctx.three.scene.onBeforeRender = () => { if (ctx.S.mode === 'ct') ecgFrame(room.ecg); else room.ecg.leads.group.visible = false; };
+    dressRig = () => m.dress(ctx.three.renderer, gantry, couch, couchBase); dressRig();
+    ctSyncScene();
+  }).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
+}
+// The injector on its stand does what the contrast panel's does: its display, its pump, and the bottles
+// going down by what has been given.
+let injAt = 0;
+function injectorFrame(inj) {
+  const C = ctx.S.contrast, P = C.params, t = ctx.contrastClock?.() ?? null, now = performance.now(), dt = Math.min(0.1, (now - injAt) / 1000); injAt = now;
+  if (!C.on) { inj.sync({ on: false }); return; }
+  let left = t ?? 0, rate = 0; const given = { cm: 0, cm2: 0, nacl: 0 };
+  for (const [k, ml, q] of [['delay', P.delay_s, 1], ['cm', P.volume_ml, P.rate_ml_s], ['cm2', P.volume2_ml, P.rate2_ml_s], ['nacl', P.saline_ml, P.saline_rate_ml_s]]) {
+    const T = ml / Math.max(q, 0.1), d = Math.max(0, Math.min(left, T)); if (k !== 'delay') { given[k] = d * q; if (t != null && left > 0 && left < T) rate = q; } left -= T;
+  }
+  const all = given.cm + given.cm2 + given.nacl;
+  inj.sync({ on: true, turning: rate, dt, left: [1 - given.cm / 200, 1 - given.nacl / 100, 1 - given.cm2 / 200],
+    text: rate ? rate.toFixed(1) + ' ml/s' : t == null ? 'READY' : 'COMPLETE', sub: t == null ? P.volume_ml + ' ml + ' + P.saline_ml + ' ml NaCl' : Math.round(all) + ' ml given' });
+}
+// The ECG monitor: its screen, the cable to the scanner, and the pads and leads on the patient (only a
+// model with a trunk can wear them).
+let ecg = null;
+function ecgFrame(m) {
+  const e = ctx.S.ct.ecg, land = landDepth(ctx.S.subject, 'SN'), vm = ctx.S.voxelModel, body = ctx.three.voxelMeshes?.[ctx.S.subject]; m.tex.needsUpdate = true;
+  m.link.visible = e.linked; m.plug.position.z = ctx.S.ct.vendor === 'cannon' ? -4.9 : 17.4; m.led.material.color.set(e.on ? 0x57f08f : 0x33413a);
+  const L = body?.visible && land != null ? LEADS.flatMap((q, i) => (e.pads[q.id] ? [{ i, id: q.id }] : [])) : [], p = ctx.three.handGroup.position, z0 = vm ? land / 10 - vm.extentMM[2] / 20 : 0, dx = ctx.S.ct.patient.x - p.x;
+  m.hung.visible = !L.length; const top = couch.position.y;
+  m.leads.sync({ pads: L.map(({ i, id }) => ({ i, x: +(e.pads[id].x / 10 + dx).toFixed(2), z: e.pads[id].y / 10 + z0 })), yoke: [11.5 + dx, 16.5 + z0], body, name: ctx.S.subject, look: `${body?.children.map((c) => +c.visible).join('') || ''}`, pos: [p.x, p.y, p.z], side: [couch.position.x + tableSpec().cradleWU / 2, top], to: m.socket });
+}
+// The room lights the scanner when it is shown; the planning views, inside the bore, keep the bay's lamps.
+function lightRoom() {
+  const { three, S } = ctx, on = !!room && S.mode === 'ct' && S.ct.pov === 'orbit';
+  if (room) room.group.visible = on;
+  if (three.rim) three.rim.intensity = on ? 0 : 0.35;             // (the bay's teal edge light)
+  if (S.mode === 'ct') { three.amb.intensity = on ? 0.35 : 1.55; three.key.intensity = on ? 0 : 1.35; }
 }
 
 // Called by app.js at the end of syncScene(): show the CT rig or the x-ray rig.
@@ -471,10 +548,10 @@ export function ctSyncScene() {
   three.handGroup.rotation.y = 0;      // head-first only — no patient flip
   if (isCT) {
     const py = ctPatientY();
-    S.ct.patientY = py;                                 // buildPhantom bakes this y
+    S.ct.patientY = py; S.ct.patientX = ctPatientX();   // buildPhantom bakes these
     // patient rides the couch: table height in y, direction-pad offset in x/z. The
     // scan animation later drives couch.position.z + handGroup.position.z directly.
-    three.handGroup.position.x = S.ct.patient.x;
+    three.handGroup.position.x = S.ct.patientX;
     three.handGroup.position.y = py;
     three.handGroup.position.z = S.ct.patient.z;
     // pad sits at the patient's posterior surface so the whole model rests ON the table
@@ -507,10 +584,11 @@ export function ctSyncScene() {
     // no collimator light field in CT — only the lasers
     three.lamp.intensity = 0; three.lamp.castShadow = false;
     three.cr.visible = false;
-    three.amb.intensity = 1.55; three.key.intensity = 1.35;   // brighter — the big rig read too dark
+    needRoom(); lightRoom();
   } else {
     // x-ray mode: syncScene placed the patient (in the bucky's frame); don't undo it here
     if (couchBase) couchBase.visible = false;
+    lightRoom();
   }
   updateScanMarkers();
 }
@@ -523,6 +601,7 @@ export function ctApplyPov() {
   if (gantryShell) gantryShell.visible = orbit;        // (the rotor turns inside it, behind the bore window)
   if (boreFrameRing) boreFrameRing.visible = !orbit;   // bare ring only where the housing is hidden
   if (couchBase) couchBase.visible = orbit;
+  lightRoom();
 }
 
 // Position the scan-range markers: green line at the scan start, red at the end, an
@@ -560,9 +639,11 @@ export function ctApplyMode(mode) { applyMode(mode); }
 
 // Tear down the CT scout session to a clean slate: no scouts, no live-view mirror,
 // idle console, patient/couch/isocentre zeroed. Called on every mode switch so the
-// two modes never share leftover state.
-function resetCTSession() {
+// two modes never share leftover state. (keepCouch: a new exam for the patient already on the table,
+// which stays where it was put, zeroed or not.)
+function resetCTSession(keepView = false, keepCouch = false) {
   const c = ctx.S.ct;
+  emit('reset');
   cancelScout();                  // stop any in-flight scout acquisition
   cancelScan();                   // stop any in-flight scan execution
   stopGantrySpin(); setBusy(false); Sound.stopScan();
@@ -570,12 +651,14 @@ function resetCTSession() {
   ctx.ctLiveView(false);          // stop the tube-POV mirror if a build was running
   c.scoutsReady = false;
   c.liveView = false;
-  c.isocentred = false;
-  c.isoZ = 0;
-  c.tablePos = 0;
-  c.tableY = 0;                    // default table height is the centred position
-  c.patient.x = 0; c.patient.z = 0;
-  ctx.setCTPov('ap');              // back to the AP perspective
+  if (!keepCouch) {
+    c.isocentred = false;
+    c.isoZ = 0;
+    c.tablePos = 0;
+    c.tableY = 0;                    // default table height is the centred position
+    c.patient.x = 0; c.patient.z = 0;
+  } else if (!c.isocentred) { c.isoZ = c.patient.z; c.tablePos = 0; }      // no zero to keep: read from here
+  if (!keepView) ctx.setCTPov('ap');   // back to the AP perspective
   lastAP = lastLAT = null;
   ctx.$('ctScouts')?.classList.remove('show');
   setPhase('idle');               // resets the console label, flash + 3D-enable
@@ -584,6 +667,7 @@ function resetCTSession() {
 
 let booted = false;
 function applyMode(mode) {
+  if (mode !== 'ct') console_?.leave();
   ctx.onModeChange?.(mode);       // e.g. the Trainer ends its session when the room changes
   // Walking out of the room ends the study. The bolus, the barium and the solved timelines
   // all belong to the machine you just left, so a genuine change of modality rebuilds the
@@ -591,7 +675,7 @@ function applyMode(mode) {
   // Guarded on an actual change: re-entering the mode you are already in must not abort an
   // injection that is mid-run.
   if (ctx.S.mode !== mode) {
-    ctx.resetStudy?.();
+    ctx.resetStudy?.(); if (ecg) { Object.assign(ctx.S.ct.ecg, { on: false, linked: false }); ecg.clear(); }
     // Its side panel shuts with it. One left open is hidden in a room that does not have it, and
     // still made room for: the barium panel took CT's CONTRAST tab off a phone's screen.
     document.querySelectorAll('.ctrst.open').forEach((p) => p.classList.remove('open'));
@@ -640,7 +724,6 @@ function applyMode(mode) {
     : mode === 'fluoro' ? 'FLUOROSCOPY' : mode === 'mammo' ? 'MAMMOGRAPHY'
     : mode === 'us' ? 'ULTRASOUND' : mode === 'iv' ? 'IV PLACEMENT' : mode === 'mri' ? 'MRI'
     : mode === 'dxa' ? 'DXA' : mode === 'dxa' ? 'DENSITOMETRY' : 'X-RAY';
-  ctApplyColorTheme();                            // x-ray drops any vendor theme; CT re-applies it
   const tag = document.querySelector('.baytag .s');
   if (tag) tag.textContent = mode === 'ct' ? 'CT · transverse acquisition'
     : mode === 'editor' ? 'Model editor · voxel builder'
@@ -712,19 +795,23 @@ function wireCTSettings() {
   });
   // isocentre confirm — zero the table position reading (patient stays put)
   $('ctIsocentre')?.addEventListener('click', () => {
-    if (S.ct.phase !== 'idle') return;   // zeroing only makes sense during scouting
-    S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
+    if (zeroLocked(S.ct.phase) || movingToScan) return;
+    // a vendor's console: a zero somewhere else sends the localizers back to be taken again
+    if (S.ct.phase !== 'idle' && !atZero()) { emit('rezero'); S.ct.scoutsReady = false; showScanBoxes(false); setPhase('idle'); ctx.setContent('3d'); ctx.syncScene(); }
+    S.ct.zeroX = S.ct.patient.x; S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
     // an Axial plan's cone is centred on the landmark, so the couch is already where it scouts
-    setHint(axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
+    setHint(vendorIface() ? 'Table zeroed at the anatomic landmark.' : axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
+      : isElectrons() ? 'Table zeroed at the anatomic landmark — press START to acquire scouts.'
       : 'Table zeroed at the anatomic landmark — press MOVE TO SCAN to travel to the scout start.');
     updateCTReadouts(); updateConsoleFlash();
   });
   // Move to Scan — glide the couch (momentum + motor sound, mirrored into the monitor)
   // to the scan-start location so the table position equals the scan start. REQUIRED
-  // before START in BOTH phases: the scout start while scouting (idle), the scan-box
-  // start while planning. It flashes once zeroed and hands the flash to START on arrival.
+  // before START when planning (the scan-box start), and on the Cannon while scouting too (the
+  // scout start; General Electrons travels there by itself, see startScouts). It flashes once zeroed and hands the flash to START on arrival.
   $('ctMoveScan')?.addEventListener('click', () => {
     const c = S.ct;
+    if (vendorIface()) { consoleKey('move'); return; }
     if (c.phase !== 'idle' && c.phase !== 'planning') { setHint('Zero the table, then move to the scan start.'); return; }
     if (!c.isocentred) { flashIso(); setHint('Zero the table first — press the Zero Table button.'); return; }
     setHint('Moving the table to the scan start…');
@@ -736,11 +823,12 @@ function wireCTSettings() {
         : 'Table moving…');
     });
   });
-  // direction pad — nudge the patient/couch (10 mm/press); hold to auto-repeat
+  // direction pad (Cannon), or the in and out keys (General Electrons) — nudge the couch (10 mm/press); hold to auto-repeat
   const STEP = 1;                       // world unit per press (= 10 mm)
-  wireHoldRepeat($('ctDpad'), 'button[data-dir]', (b) => {
+  wireHoldRepeat($('ctPosRow'), 'button[data-dir]', (b) => {
     // lateral limit = the tighter of bore clearance and the vendor spec (General Electrons: no lateral
     // movement at all; Cannon/Toshibuzz Lateral Slide: ±85 mm)
+    if (vendorIface() && (zeroLocked(S.ct.phase) || movingToScan)) return;      // the couch is the scan's until it ends
     const p = S.ct.patient, dmm = STEP * MM_PER_UNIT, xLim = Math.min(maxPatientX(), tableSpec().latMM / MM_PER_UNIT);
     switch (b.dataset.dir) {
       // in/out clamps to the physical cradle travel (vendor spec); the readout is derived from
@@ -788,7 +876,8 @@ function updateCTReadouts() {
   // scan start/end read RED until the table is zeroed (isocentre set)
   ['ctScanStartV', 'ctScanEndV'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('unzeroed', !S.ct.isocentred); });
   // the Zero Table button asks to be pressed only while scouting (idle) and un-zeroed
-  $('ctIsocentre')?.classList.toggle('needzero', !S.ct.isocentred && S.ct.phase === 'idle');
+  $('ctIsocentre')?.classList.toggle('needzero', !S.ct.isocentred && !zeroLocked(S.ct.phase));
+  emit('table');
   updateGantryDisplays();                       // mirror the readouts onto the 3D gantry screens
 }
 // one-shot emphasis on the isocentre button when a scan is attempted un-zeroed
@@ -798,7 +887,7 @@ function flashIso() {
   setTimeout(() => b.classList.remove('flashiso'), 1400);
 }
 
-function setHint(t) { const el = ctx.$('ctHint'); if (el) el.textContent = t; }
+function setHint(t) { const el = ctx.$('ctHint'); if (el) el.textContent = t; emit('hint', t); }
 // Reconstruction progress bar under the console hint. frac in [0,1]; null hides it.
 function setProgress(frac) {
   const box = ctx.$('ctProg'), bar = ctx.$('ctProgBar'); if (!box || !bar) return;
@@ -838,21 +927,22 @@ function greyHelical(on) {
 function wireCTConsole() {
   const { $, S } = ctx;
   $('ctStart')?.addEventListener('click', () => {
+    if (vendorIface()) { consoleKey('start'); return; }
     // a subject swap is still streaming its voxel model in — starting a scout now
     // would acquire with half-swapped geometry (wrong FOV/isocentre)
     if (S.subjectLoading) { setHint('Subject model still loading — try again in a moment.'); return; }
     if (S.ct.phase === 'idle') {
-      // scout workflow: dpad → Zero Table → Move to Scan → START
+      // scout workflow: dpad → Zero Table → (Cannon: Move to Scan) → START
       if (!S.ct.isocentred) { flashIso(); setHint('Zero the table first — press the Zero Table button.'); return; }
-      if (!atMoveTarget()) { setHint('Move the table to the scout start first — press the flashing MOVE TO SCAN button.'); return; }
-      acquireScouts();
+      if (!atMoveTarget() && !scoutsMoveThemselves()) { setHint('Move the table to the scout start first — press the flashing MOVE TO SCAN button.'); return; }
+      startScouts();
     } else if (S.ct.phase === 'planning') {
       if (ctx.$('ctStart').classList.contains('flash')) confirmDoseCheck(runScan);
       else if (ctx.$('ctTable').classList.contains('flash')) setHint('Reposition the table first (hold the orange TABLE button).');
       else setHint('Move the table to the scan start first — press the flashing MOVE TO SCAN button.');
     }
   });
-  $('ctAbort')?.addEventListener('click', abortCT);
+  $('ctAbort')?.addEventListener('click', () => { if (vendorIface()) consoleKey('stop'); else abortCT(); });
   // TABLE is a press-and-HOLD: it drives the couch to the planned position while held.
   const tbl = $('ctTable');
   if (tbl) {
@@ -861,20 +951,25 @@ function wireCTConsole() {
     tbl.addEventListener('pointercancel', stopTableMove);
     tbl.addEventListener('lostpointercapture', stopTableMove);
   }
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest?.('.ctbtn')) { Sound.resume(); Sound.ct.key(); } }, true);   // the desk's own keys, on every console
   setPhase('idle');
 }
 
+/* When the zero key is dead. RadSim's own plan holds it from the first scout on; a vendor's console only while the
+   scanner is running, so a table that was moved can always be zeroed again. */
+const RUNNING = new Set(['scout', 'moving', 'tracking', 'scanning']);
+const zeroLocked = (p) => (vendorIface() ? RUNNING.has(p) : p !== 'idle');
+const atZero = () => { const c = ctx.S.ct; return Math.abs(c.tablePos) < 0.5 && Math.abs(c.patient.x - (c.zeroX ?? c.patient.x)) < 0.05; };
+
 function setPhase(p) {
   const { S, $ } = ctx;
-  S.ct.phase = p;
+  S.ct.phase = p; emit('phase', p);
   // idle + planning drive the Move-to-Scan / START flash from the table position;
   // transient phases (scout/moving/scanning/done) flash nothing
   if (p !== 'planning') { S.ct.moveBlit = null; showTableReminder(false); }
   updateConsoleFlash();
-  // zeroing the table only makes sense while scouting — once scouts are being/have been
-  // acquired the Zero Table button is disabled (and can no longer flash)
   const iso = $('ctIsocentre');
-  if (iso) { iso.disabled = (p !== 'idle'); if (iso.disabled) iso.classList.remove('needzero', 'flashiso'); }
+  if (iso) { iso.disabled = zeroLocked(p); iso.classList.toggle('needzero', !iso.disabled && !S.ct.isocentred); if (iso.disabled) iso.classList.remove('flashiso'); }
   renderScanTypeSeg();          // the scan type is chosen before the scouts, like the zero
   const labels = { idle: 'CT · STANDBY', scout: 'CT · SCOUT', planning: 'CT · PLAN SCAN',
                    moving: 'CT · TABLE MOVE', tracking: 'CT · BOLUS TRACKING',
@@ -910,6 +1005,36 @@ function abortCT() {
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+// The breathing instruction before and after an exposure: the recorded voice, or whichever message (or
+// none) the console chose for this scan. Returns how long it speaks, s.
+function voiceS(part, voice) { return voice === undefined ? (Sound.duration(part === 'pre' ? 'breathIn' : 'breathNormal') || (part === 'pre' ? 2 : 1.8)) : conVoice?.seconds(voice, part) ?? 0; }
+/* PAUSE, from a console. It never cuts an exposure short: the scan under way finishes, and the next
+   scout or group waits at `held` until the console resumes. True if there was a wait. */
+let holding = false, heldMs = 0;
+async function held(alive, onHold) {
+  if (!holding || !alive()) return false;
+  const t0 = performance.now(); onHold?.(); emit('hold', true);
+  while (holding && alive()) await sleep(60);
+  heldMs += performance.now() - t0; if (alive()) emit('hold', false); return true;
+}
+// where a scan or scout has got to, for a console's progress screen: `s` is how long this part lasts
+const progress = (stage, i, s) => emit('progress', { stage, i, s });
+function sayVoice(part, voice) { if (voice === undefined) Sound.play(part === 'pre' ? 'breathIn' : 'breathNormal'); else conVoice?.play(voice, part); return voiceS(part, voice); }
+
+// General Electrons drives the couch to the scout start itself when START is pressed; the Cannon
+// waits for Move to Scan. (The scan that follows needs Move to Scan on both.)
+const scoutsMoveThemselves = () => isElectrons();
+async function startScouts(rows = null) {
+  if (!atMoveTarget()) {
+    const tok = ++scoutToken, alive = () => tok === scoutToken;     // ABORT stops the travel
+    setPhase('moving'); setBusy(true);
+    setHint('Moving the table to the scout start…');
+    await glideCouch(moveScanTarget(), { blit: true, alive });
+    if (!alive()) return false;
+    setBusy(false);
+  }
+  return acquireScouts(rows);
+}
 
 // ---- Phase 2: scout acquisition with a simulated patient scan ----
 // START (idle) runs two acquisitions (AP then Lateral). Each: breathe-in -> 1s
@@ -917,9 +1042,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // The topogram is a stack of fixed-gantry fan views (one per table position); it
 // STITCHES IN row-by-row as the table advances, so the image on screen always
 // matches exactly the anatomy the couch has swept under the imaging plane.
-async function acquireScouts() {
+async function acquireScouts(rows = null) {
   const tok = ++scoutToken;                 // this run's token; a reset/abort bumps it
   const alive = () => tok === scoutToken;
+  holding = false;
   setPhase('scout');                  // greys out the 3D view; scout window owns the bay
   setConsoleEnabled(false);
   // compute the scouts from the SCOUT START (not the isocentre); the wide-cone scout of an
@@ -927,34 +1053,39 @@ async function acquireScouts() {
   if (axialPlan()) resetToIsocentre(); else resetToScanStart();
   let ap, lat;
   try {
-    ap = await scoutProjection('AP');
-    lat = await scoutProjection('LAT');
+    if (!rows) { ap = await scoutProjection('AP'); lat = await scoutProjection('LAT'); }
+    else for (const r of rows) { r.view = r.plane % 180 ? 'LAT' : 'AP'; r.data = await scoutProjection(r.view, r); if (!alive()) return false; }
   } catch (err) {
     console.error('scout compute failed', err);
     setHint('Scout acquisition failed: ' + err.message);
-    setPhase('idle'); ctx.setContent('3d'); setConsoleEnabled(true); return;
+    setPhase('idle'); ctx.setContent('3d'); setConsoleEnabled(true); return false;
   }
+  if (rows) { const last = (v) => rows.filter((r) => r.view === v).at(-1)?.data; ap = last('AP') || (rows.more ? lastAP : null); lat = last('LAT') || (rows.more ? lastLAT : null); }
   lastAP = ap; lastLAT = lat;
   showScouts(true);                   // switch the bay to the Image (scout) view
   // reveal the (blank) panels so each topogram is visibly stitched during its pass
-  drawScout(ctx.$('scoutAP'), ap, 0);
-  drawScout(ctx.$('scoutLAT'), lat, 0);
+  drawScout(ctx.$('scoutAP'), ap || lat, rows?.more && ap && !rows.some((r) => r.view === 'AP') ? null : 0);
+  drawScout(ctx.$('scoutLAT'), lat || ap, rows?.more && lat && !rows.some((r) => r.view === 'LAT') ? null : 0);
   layoutScouts();                     // shared scale + row alignment across AP/LAT
   ctx.ctLiveView(true);               // watch the scan in the small monitor (tube POV)
   try {
-    await runScoutExposure('AP', ap, alive);
-    if (!alive()) return;
-    await runScoutExposure('LAT', lat, alive);
-    if (!alive()) return;
+    for (const [i, r] of (rows || [{ view: 'AP', data: ap }, { view: 'LAT', data: lat }]).entries()) {
+      await held(alive); if (!alive()) return false;
+      await runScoutExposure(r.view, r.data, alive, r.voice, r.back, i);
+      if (!alive()) return false;
+      progress('done', i); if (r.src) emit('scout', { row: r.src, i, shot: { data: r.data, z0: scanStartMM(), len: ctx.S.ct.scanLen, lat: r.view === 'LAT' } });
+    }
   } finally {
     if (alive()) ctx.ctLiveView(false);
   }
   resetToIsocentre();                 // settle the patient back at the isocentre
-  resetScanBox(); renderScanBoxes(); showScanBoxes(true);
+  if (!rows) resetScanBox();
+  renderScanBoxes(); showScanBoxes(true);
   setPhase('planning');
   updatePlan();                       // start/end readouts + flashing button
   setHint('Position the scan box on the scouts; adjust the table if prompted, then START.');
   setConsoleEnabled(true);
+  return true;
 }
 
 // Table-position ↔ patient-z mapping (after zeroing, tablePos = (isoZ − patient.z)·MM).
@@ -970,9 +1101,9 @@ function resetToIsocentre() {
 // Position the patient/couch at the SCOUT start (the topogram's superior edge) so the
 // scout physically begins there (e.g. S120 above a sternal-notch zero), not at the
 // isocentre. This is why Move to Scan must run before the scout is acquired.
-function resetToScanStart() {
+function resetToScanStart(end = false) {
   const { S } = ctx;
-  S.ct.patient.z = clampPatientZ(tablePosToPatientZ(scanStartMM()));   // physical travel limit
+  S.ct.patient.z = clampPatientZ(tablePosToPatientZ(scanStartMM() + (end ? S.ct.scanLen : 0)));   // physical travel limit
   S.ct.tablePos = (S.ct.isoZ - S.ct.patient.z) * MM_PER_UNIT;          // readout follows the couch
   ctx.syncScene();
   updateCTReadouts();
@@ -984,7 +1115,7 @@ function resetToScanStart() {
 function resetToGroupStart(g) {
   const { S } = ctx;
   // an axial group has no start to wait at: the couch stands where the cone covers its range
-  const tp = isAxial(g) ? axialCouchPos(g) : scanStartMM() + g.box.top * S.ct.scanLen;
+  const tp = groupStartPos(g);
   S.ct.patient.z = clampPatientZ(tablePosToPatientZ(tp));
   S.ct.tablePos = (S.ct.isoZ - S.ct.patient.z) * MM_PER_UNIT;
   ctx.syncScene();
@@ -1004,23 +1135,27 @@ function maxPatientX() {
 // One animated acquisition: breathe-in, 1s hold, exposure (buzz + table travel
 // while the topogram stitches in), breathe-out. The exposure sound + table travel
 // + row-by-row stitching all run for the calculated exposure time.
-async function runScoutExposure(view, data, alive = () => true) {
+async function runScoutExposure(view, data, alive = () => true, voice = undefined, back = false, i = 0) {
   const cv = ctx.$(view === 'AP' ? 'scoutAP' : 'scoutLAT');
   ctx.setCTPov(view === 'AP' ? 'ap' : 'lat');   // watch each pass from its own perspective
   Sound.resume();
   const axial = axialPlan();
-  if (!axial) resetToScanStart();                          // each pass begins at the scout start
+  if (!axial) resetToScanStart(back);                      // each pass begins at the scout start, or comes back from the other end
   drawScout(cv, data, 0);                                   // start from a blank field
-  setHint(view + ' scout · breathe in and hold…');
-  startPanelTimer((Sound.duration('breathIn') || 2) + 1);   // panel timer counts the pre-exposure delay
-  Sound.play('breathIn');
-  await sleep((Sound.duration('breathIn') || 2) * 1000);   // let the breathe-in finish
+  do {                                                      // (a pause before the exposure lets the patient breathe, and they are told again)
+    setHint(view + ' scout · breathe in and hold…');
+    if (!voice || voice.countdown) startPanelTimer(voiceS('pre', voice) + 1);   // panel timer counts the pre-exposure delay
+    progress('breath', i, voiceS('pre', voice) + 1);
+    await sleep(sayVoice('pre', voice) * 1000);               // let the instruction finish
+    if (!alive()) return;
+    await sleep(1000);                                        // 1 s hold before the exposure
+    if (!alive()) return;
+  } while (await held(alive, () => sayVoice('post', voice)));
   if (!alive()) return;
-  await sleep(1000);                                        // 1 s hold before the exposure
-  if (!alive()) return;
+  progress('scan', i, scoutScanTime());
   setHint(view + ' scout · scanning…');
   startPanelTimer(scoutScanTime());                          // panel timer counts down the scout duration
-  Sound.startScan(ctx.S.ct.scanSound);
+  Sound.startScan(ctx.S.ct.scanSound); room?.xray(true); emit('xray', true);
   if (axial) {
     // WIDE-CONE SCOUT: one exposure with the tube parked and the couch standing still — the
     // whole 16 cm is in the cone at once, so the image arrives whole (below) rather than
@@ -1028,22 +1163,21 @@ async function runScoutExposure(view, data, alive = () => true) {
     await sleep(scoutScanTime() * 1000);
   } else {
     // stitch rows 0..t as the couch advances -> image builds in lockstep with travel
-    await animateTableTravel(scoutScanTime() * 1000, (t) => drawScout(cv, data, t * data.nz), alive);
+    await animateTableTravel(scoutScanTime() * 1000, (t) => (back ? drawScout(cv, data, null, (1 - t) * data.nz) : drawScout(cv, data, t * data.nz)), alive, back);
   }
-  Sound.stopScan();
+  Sound.stopScan(); room?.xray(false); emit('xray', false);
   if (!alive()) return;
   stopPanelTimer();
   drawScout(cv, data);                                      // guarantee the final full frame
   setHint(view + ' scout · breathe normally.');
-  Sound.play('breathNormal');
-  await sleep(Math.min(2200, (Sound.duration('breathNormal') || 1.8) * 1000));
+  await sleep(Math.min(2200, sayVoice('post', voice) * 1000));
 }
 
 // Move the couch (bed + patient) the scan length into the gantry over the exposure
 // time, updating the table-position readout and calling onFrame(t) each step
 // (t: 0->1). Head-first: the table always feeds into the bore (-z), ending at
 // table position +scanLen (inferior).
-function animateTableTravel(dur, onFrame, alive = () => true) {
+function animateTableTravel(dur, onFrame, alive = () => true, back = false) {
   return new Promise(res => {
     const three = ctx.three, S = ctx.S;
     const travelU = scanLenU();                        // world units to travel
@@ -1052,11 +1186,11 @@ function animateTableTravel(dur, onFrame, alive = () => true) {
     const t0 = performance.now();
     let done = false;
     const apply = (t) => {
-      const dz = -travelU * t;                         // travel into the bore (-z)
+      const dz = (back ? travelU : -travelU) * t;      // travel into the bore (-z)
       S.ct.patient.z = clampPatientZ(startPatZ + dz);  // patient + couch feed as one rigid body (travel-limited)
       three.handGroup.position.z = S.ct.patient.z;
       couch.position.z = S.ct.patient.z;               // gantry stays fixed
-      S.ct.tablePos = scanStartMM() + tpEnd * t;       // live table position (landmark-relative)
+      S.ct.tablePos = scanStartMM() + tpEnd * (back ? 1 - t : t);       // live table position (landmark-relative)
       updateCTReadouts();
       if (onFrame) onFrame(t);
     };
@@ -1102,7 +1236,7 @@ function glideCouch(targetMM, { dur = null, blit = false, alive = () => true } =
     ctx.Sound && ctx.Sound.startTableSound && ctx.Sound.startTableSound(1.0);
     const t0 = performance.now(); let done = false;
     const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-    const finish = () => { if (done) return; done = true; ctx.Sound && ctx.Sound.stopTableSound && ctx.Sound.stopTableSound(); movingToScan = false; if (blit) S.ct.moveBlit = null; res(); };
+    const finish = () => { if (done) return; done = true; ctx.Sound && ctx.Sound.stopTableSound && ctx.Sound.stopTableSound(); if (distMM > 3) Sound.ct.brake(); movingToScan = false; if (blit) S.ct.moveBlit = null; res(); };
     const snap = (e) => {
       S.ct.patient.z = startPatZ + (endPatZ - startPatZ) * e;
       three.handGroup.position.z = S.ct.patient.z; couch.position.z = S.ct.patient.z;   // patient + couch move as one
@@ -1144,10 +1278,10 @@ function scoutPhantom() {
 // the bore, so the imaging plane sits over patient +z = +(j/(nz-1))*lenU. This is
 // the SAME +z region the table-travel animation sweeps, so the stitched image and
 // the on-screen motion always show the same anatomy.
-async function scoutProjection(view) {
+async function scoutProjection(view, row = null) {
   const { S } = ctx;
   const phantom = scoutPhantom();                   // CT patient (offset baked in CT mode)
-  const tech = S.ct.scoutTech[view === 'AP' ? 0 : 1];   // per-plane technique (AP 0° / Lat 90°)
+  const tech = row || S.ct.scoutTech[view === 'AP' ? 0 : 1];   // per-plane technique (AP 0° / Lat 90°)
   const bins = Spectrum.make(tech.kv).bins, nb = bins.length;
   const voxel = !!phantom.voxel;                    // chest (voxel) vs hand (analytic) attenuation
   const muMat = voxel ? muOverBins(bins) : null, nmat = voxel ? muMat.length : 0;
@@ -1170,6 +1304,8 @@ async function scoutProjection(view) {
   // off-centre in the lateral image. AP images across x (table height doesn't shift it).
   if (view === 'AP') { sx = 0; sy = 100; dcx = 0; dcy = 0; ux = 1; uy = 0; }
   else { sx = 100; sy = ISO_Y; dcx = -8; dcy = ISO_Y; ux = 0; uy = 1; }
+  // the opposite tube positions (180, 270): the source and the detector change sides
+  if (row && row.plane >= 180) { sx = -sx; dcx = -dcx; sy = 2 * ISO_Y - sy; dcy = 2 * ISO_Y - dcy; }
   const refDist2 = (sx - dcx) * (sx - dcx) + (sy - dcy) * (sy - dcy);
   const halfU = (nw - 1) / 2;
   const dose = new Float32Array(nw * nz);
@@ -1239,7 +1375,7 @@ async function scoutProjection(view) {
 // table has reached so far, so the image stitches in during the travel. The gray
 // window is the scan's fixed mn/mx so a strip's brightness doesn't shift as more
 // rows arrive.
-function drawScout(cv, data, rowLimit) {
+function drawScout(cv, data, rowLimit, from = 0) {
   if (!cv) return;
   const { dose, nw, nz, mn, mx } = data;
   // The LATERAL scout is rotated 90° so the patient LONG axis (scan length, z) runs
@@ -1264,10 +1400,11 @@ function drawScout(cv, data, rowLimit) {
   // densest path white. Window fixed from the scan's mn/mx so stitching is stable.
   const floor = Math.max(mn, mx * 1e-12) || 1e-12;
   const pmax = data.pmax || Math.log(mx / floor) || 1;   // percentile window from scoutProjection
+  const kW = 650 / (cv.scoutW || 650), kL = 0.5 - ((cv.scoutL ?? 50) - 50) / 650;       // the console's scout window (650/50: as taken)
   const GAMMA = 1.4;                                  // film-like response: lungs dark, soft tissue mid-gray
-  for (let j = 0; j < lim; j++) {                    // j = scan-length index (0 = start/superior)
+  for (let j = Math.max(0, Math.round(from)); j < lim; j++) {      // j = scan-length index (0 = start/superior)
     for (let i = 0; i < nw; i++) {                   // i = cross index (mediolateral AP / depth LAT)
-      const p = Math.min(1, Math.log(mx / Math.max(dose[j * nw + i], floor)) / pmax);   // 0 open … 1 dense (clip white)
+      const p = Math.max(0, Math.min(1, (Math.min(1, Math.log(mx / Math.max(dose[j * nw + i], floor)) / pmax) - 0.5) * kW + kL));   // 0 open … 1 dense (clip white)
       const v = Math.round(255 * Math.pow(p, GAMMA));
       const ox = rotated ? j : i;                    // LAT: scan length → x (left = start)
       // LAT depth → y, flipped so the ANTERIOR side is at the top (posterior at the bottom
@@ -1290,7 +1427,8 @@ function layoutScouts() {
   const box = ctx.$('ctScouts');
   const row = box && box.querySelector('.scoutrow');
   const ap = ctx.$('scoutAP'), lat = ctx.$('scoutLAT');
-  if (!box || !row || !ap || !lat) return;
+  if (!box || !row || !ap || !lat || (row.clientWidth < 1 && box.closest('.cc'))) return;      // (out of sight on the console)
+  const tall = !!box.closest('.cc-dl');                // beside the console: one above the other
   const cs = getComputedStyle(row);
   const colGap = parseFloat(cs.columnGap || cs.gap) || 16;
   const hdr = box.querySelector('.scouthdr');
@@ -1301,7 +1439,7 @@ function layoutScouts() {
   // clip into the scan-group table below). Each image (AP landscape, rotated LATERAL
   // portrait) is letterboxed inside its square via .scoutfit, which the scan boxes are
   // positioned within; the blank padding hosts the overlaid reposition buttons.
-  const S = Math.max(40, Math.floor(Math.min(availH, availW / 2)));
+  const S = Math.max(40, Math.floor(tall ? Math.min(row.clientWidth, (row.clientHeight - 2 * hdrH - colGap) / 2) : Math.min(availH, availW / 2)));
   const place = (cv) => {
     const wrap = cv.closest('.scoutwrap'), fit = cv.parentElement;
     if (!wrap || !fit) return;
@@ -1386,7 +1524,7 @@ const acqThkOf = (g) => g.beamColl / g.detRows;             // detector element 
 // the width the beam irradiates: on a single row it is opened to the slice, not to one element
 const beamWidthOf = (g) => (g.detRows === 1 ? Math.max(groupBaseThk(g), g.beamColl) : g.beamColl);
 // an axial rotation has no table feed at all (the couch stands still while the gantry turns)
-const tableSpeedOf = (g) => (isAxial(g) ? 0 : g.pitch * beamWidthOf(g));
+const tableSpeedOf = (g) => (isAxial(g) ? 0 : g.v ? Con.speedRot(g.v) : g.pitch * beamWidthOf(g));
 const validColls = (rows) => ELEMENTS.map((e) => rows * e); // beam-collimation stations for a row count
 const detConfig = (g) => g.detRows + ' × ' + fmtNum(acqThkOf(g));
 const nearestIn = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a, list[0]);
@@ -1402,6 +1540,15 @@ const clampV = (v, a, b) => Math.max(a, Math.min(b, v));
 // monitoring series is its own kind (one slice, scanned over and over) and keeps its rules.
 const axialPlan = () => (ctx && ctx.S.ct.scanType) === 'axial';
 const isAxial = (g) => !!g && g.scanType === 'axial' && !g.monitor;
+// ---- the vendor console (ctConsole.js) prescribes the same groups, each carrying its own settings as
+// g.v (core/ctConsole.js): 20 or 40 mm of detector, helical, stepped axial, cine or cardiac ----
+const vendorIface = () => (ctx && ctx.S.ct.iface) === 'vendor';
+const freeBox = () => isElectrons() || vendorIface();                  // the box may be off centre: the couch never moves sideways
+const isStep = (g) => !!(g && g.v) && !Con.isHelical(g.v);             // the couch stands still for each rotation
+const beside = (v, dir = Math.sign(v.end - v.start) || 1) => (Con.isHelical(v) ? v.start : Con.isCine(v) ? v.start + (v.cov - v.thk) / 2 : v.start + dir * (v.cov - v.thk) / 2);
+const groupStartPos = (g) => (g.v ? clampTablePosMM(beside(g.v)) : isAxial(g) ? axialCouchPos(g) : scanStartMM() + g.box.top * ctx.S.ct.scanLen);
+let conHook = null, conVoice = null;
+const emit = (type, data) => conHook?.(type, data);
 function fmtNum(x) { return (Math.round(x * 1000) / 1000).toString(); }
 function sanitizeNum(s, fallback) { const n = parseFloat(String(s).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : fallback; }
 // Parse a typed table position. Accepts the DISPLAY convention ('S10' = superior = −10 mm,
@@ -1420,7 +1567,7 @@ function groupScanLenMM(g) { return Math.abs(g.box.bot - g.box.top) * ctx.S.ct.s
 // recons are reformatted from it. The detector element is the physical thickness floor.
 function groupBaseThk(g) { const el = acqThkOf(g); return Math.max(el, Math.min(...groupRecons(g).map((r) => Math.max(r.thk || el, el)))); }
 function groupBaseInterval(g) { return Math.max(0.1, Math.min(...groupRecons(g).map((r) => r.interval || 5))); }
-function groupImages(g) { return Math.max(1, Math.round(groupScanLenMM(g) / groupBaseInterval(g))); }
+function groupImages(g) { if (g.v) return Con.imagesPerPass(g.v); return Math.max(1, Math.round(groupScanLenMM(g) / groupBaseInterval(g))); }
 // # of slices for ONE recon = its coverage along its slice-advance axis / its interval:
 // transverse advances along the scan (sub-range of the scan length); coronal / sagittal
 // advance across the DFOV (A/P and R/L respectively).
@@ -1433,6 +1580,7 @@ function reconSliceCount(g, r) {
 // scan time = scan length / (table feed per second); feed/s = tableSpeed(mm/rot) / rotSpeed(s/rot).
 // An axial group is one rotation, whatever its length.
 function groupExpTime(g) {
+  if (g.v) return Con.exposureS(g.v);
   if (isAxial(g)) return axialExposureS(g.rotSpeed);
   const feed = Math.max(tableSpeedOf(g), 1e-3); return (groupScanLenMM(g) / feed) * g.rotSpeed;
 }
@@ -1526,6 +1674,7 @@ function setPlanScanType(type) {
   const where = type === 'axial' ? 'the landmark, under the wide cone' : 'the scout start';
   setHint(!c.isocentred ? 'Set the isocentre, then acquire scouts to plan the scan.'
     : atMoveTarget() ? 'Table at ' + where + ' — press START to acquire scouts.'
+    : scoutsMoveThemselves() ? 'Press START to acquire scouts.'
     : 'Press MOVE TO SCAN to bring the table to ' + where + '.');
 }
 // A new subject (app.js) or a protocol has just set a fresh scout range. In an Axial plan that
@@ -1696,7 +1845,7 @@ function renderSfovLines() {
 // boxes stay axis-aligned rectangles.
 function wireScanBox(box, gi, view) {
   box.addEventListener('pointerdown', (e) => {
-    if (ctx.S.ct.phase !== 'planning' || !grp(gi).on || gi !== ctx.S.ct.activeGroup) return;
+    if (ctx.S.ct.phase !== 'planning' || !grp(gi).on || grp(gi).v?.done || gi !== ctx.S.ct.activeGroup) return;
     ctx.S.ct.activeGroup = gi;
     const rect = box.parentElement.getBoundingClientRect();
     const edge = e.target.classList.contains('eh') ? e.target.dataset.edge : null;
@@ -1705,7 +1854,7 @@ function wireScanBox(box, gi, view) {
     e.preventDefault(); e.stopPropagation();
     renderScanBoxes(); updatePlan();
     const onMove = (ev) => {
-      applyBoxDrag(gi, view, edge, s.box, (ev.clientX - s.x) / rect.width, (ev.clientY - s.y) / rect.height);
+      applyBoxDrag(gi, view, edge, s.box, (ev.clientX - s.x) / rect.width, (ev.clientY - s.y) / rect.height, ev.shiftKey);
       renderScanBoxes(); updatePlan();
     };
     const onUp = () => {
@@ -1723,7 +1872,9 @@ function wireScanBox(box, gi, view) {
 // symmetrically about its centre on either axis. Screen deltas map per view: on the
 // portrait AP the scan-length axis is vertical (dv); on the rotated-landscape LAT it is
 // horizontal (du).
-function applyBoxDrag(gi, view, edge, s0, du, dv) {
+// With Shift held a cross-axis edge moves on its own and the edge across from it stays where it is
+// (where the box may sit off centre; elsewhere the centre is locked and the drag stays symmetric).
+function applyBoxDrag(gi, view, edge, s0, du, dv, one = false) {
   const b = grp(gi).box;
   const CL = view === 'ap' ? 'apL' : 'latL', CR = view === 'ap' ? 'apR' : 'latR';   // this scout's cross axis
   const OL = view === 'ap' ? 'latL' : 'apL', OR = view === 'ap' ? 'latR' : 'apR';   // the OTHER scout's cross axis
@@ -1733,7 +1884,7 @@ function applyBoxDrag(gi, view, edge, s0, du, dv) {
   // the scan box may be moved / lengthened BEYOND the scout image (into the blank margin): the
   // scan start/end then extend past the scouted region. An axial box cannot be drawn longer
   // than the cone, and in an Axial plan cannot leave it (scanBounds).
-  const B = scanBounds(grp(gi)), elec = isElectrons();
+  const B = scanBounds(grp(gi)), elec = freeBox();
   if (!edge) {
     // MOVE along the table long axis. On General Electrons the box is also free on the cross axis (off-centre
     // DFOV placement); on Cannon/Toshibuzz the cross axis stays LOCKED at the scout centre.
@@ -1751,11 +1902,12 @@ function applyBoxDrag(gi, view, edge, s0, du, dv) {
     // are LINKED to one half-width (the scan volume is a circular cylinder, never an ellipse).
     // Cannon locks that centre at 0.5; General Electrons keeps whatever off-centre position the box was dragged to.
     const cAxis = elec ? (s0[CL] + s0[CR]) / 2 : 0.5, oAxis = elec ? (s0[OL] + s0[OR]) / 2 : 0.5;
-    const raw = (edge === 'l' || edge === 't') ? cAxis - (s0[CL] + crossD) : (s0[CR] + crossD) - cAxis;
-    const half = clampV(raw, BOX_MIN / 2, 0.5);
-    b[CL] = cAxis - half; b[CR] = cAxis + half;
+    const low = edge === 'l' || edge === 't', v = grp(gi).v, most = v ? Math.min(0.5, Con.sfovOf(v) / 2 / scoutFov()) : 0.5;
+    const [nl, nr] = Con.crossResize(s0[CL], s0[CR], low, crossD, { one: one && elec, centre: cAxis, min: BOX_MIN / 2, most }), half = (nr - nl) / 2;
+    b[CL] = nl; b[CR] = nr;
     b[OL] = oAxis - half; b[OR] = oAxis + half;
   }
+  if (grp(gi).v) consoleFromBox(grp(gi), !edge ? null : edge === scanLo ? 'lo' : edge === scanHi ? 'hi' : 'across');
   if (elec) renderScanGroups();   // refresh the DFOV-centre readout from the new box position
 }
 
@@ -1804,6 +1956,7 @@ function wireReposButtons() {
 // scan = group 1. Moving a later group's box does NOT require a table move.
 function updatePlan() {
   syncAxialGroups();                  // axial ranges + collimation, before anything reads them
+  for (const q of ctx.S.ct.groups) if (q.v && q.on) setConsoleMA(q);
   const c = ctx.S.ct, g = grp(0), len = c.scanLen, off = scanStartMM();
   const set = (id, v) => { const el = ctx.$(id); if (el) el.textContent = v; };
   set('ctScanStartV', fmtTablePos(off + g.box.top * len) + ' mm');
@@ -1816,6 +1969,7 @@ function updatePlan() {
   renderScanGroups();
   renderReconPlan();
   renderSfovLines();
+  emit('plan');
 }
 
 // ---- scan-group table ---- (single click to edit / pick / toggle / delete)
@@ -1908,12 +2062,19 @@ function addGroup() {
 const EYE_OPEN = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="1.7" d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>';
 const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M3 10c2.2 2.9 5.6 4.6 9 4.6S18.8 12.9 21 10"/><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M6 13.3l-1.6 2M12 15.1v2.4M18 13.3l1.6 2"/></svg>';
 const TRASH = '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="#fff" d="M9 3l-1 1H4v2h16V4h-4l-1-1H9zM6 8l1.2 12.2c.1.9.9 1.8 1.9 1.8h5.8c1 0 1.8-.9 1.9-1.8L18 8H6zm4 2h1v9h-1v-9zm3 0h1v9h-1v-9z"/></svg>';
+// a console group: the same CTDIvol, over the length its own kind of scan irradiates
+function consoleDose(g) {
+  const v = g.v, phantom = phantomFor(g.sfovMM), times = (Con.isCine(v) ? Con.cineRotations(v) : Con.passesOf(v)) * (v.rotLen === 'Segment' ? 0.65 : 1) * (v.times || 1);
+  // (a scanner that publishes its own CTDIw is held to that, not to the typical figure)
+  const ctdi = ctdiVol({ kv: g.kv, ma: g.ma, rotS: g.rotSpeed, pitch: isStep(g) ? 1 : g.pitch, phantom }) * times * (v.ctdiw ? v.ctdiw[phantom] / CTDIW_REF[phantom] : 1), dlp = Con.dlpOf(v, ctdi);
+  return { phantom, ctdiVol: ctdi, dlp, effMAs: effectiveMAs(g.ma, g.rotSpeed, isStep(g) ? 1 : g.pitch) * times, effective: effectiveDose(dlp, ctx.S.subject) };
+}
 /* Dose for one group, from the same geometry the scan itself uses: the planned length and the
    table feed per rotation (the overrun at each end is about one rotation's feed). An axial group
    is one rotation over its collimation. */
 function doseOf(g) {
   // the monitoring series: the exposures its last run actually made (0 until it has run)
-  const d = g.monitor
+  const d = g.v && !g.monitor ? consoleDose(g) : g.monitor
     ? monitorDose(g, g.monScans || 0, ctx.S.subject, beamWidthOf(g))
     : isAxial(g)
       ? axialDose(g, { coverageMM: g.beamColl, subject: ctx.S.subject })
@@ -1937,11 +2098,13 @@ function groupDw(g) {
   const S = ctx.S, c = S.ct; if (!S.voxelModel) return null;
   const off = scanStartMM(), len = c.scanLen;
   const z0 = off + g.box.top * len, z1 = off + g.box.bot * len;
-  const key = [S.subject, c.patient.x, c.patient.z, c.patientY, z0.toFixed(1), z1.toFixed(1), g.kv].join('|');
+  // the range is measured from the landmark, as the scan is, wherever the couch happens to stand
+  const at = c.patient.z, z = c.isocentred ? c.isoZ : at;
+  const key = [S.subject, c.patient.x, z, c.patientY, z0.toFixed(1), z1.toFixed(1), g.kv].join('|');
   if (dwCache.has(key)) return dwCache.get(key);
   let out = null;
   try {
-    const phantom = ctx.buildPhantom();
+    c.patient.z = z; const phantom = ctx.buildPhantom(); c.patient.z = at;
     if (phantom.voxel) {
       const effE = Spectrum.make(g.kv).meanE, mu = muAtEnergy(effE), muW = BodyMaterials.muWater(effE);
       const n = Math.abs(z1 - z0) < 1 ? 1 : 5, STEP = 0.5, HALF = 35, TOP = ISO_Y + 40, SPAN = 80;
@@ -1959,7 +2122,7 @@ function groupDw(g) {
       }
       if (!out.some((v) => v > 1)) out = null;              // the range misses the patient
     }
-  } catch (_) { out = null; }
+  } catch (_) { out = null; c.patient.z = at; }
   if (dwCache.size > 64) dwCache.clear();
   dwCache.set(key, out);
   return out;
@@ -2047,7 +2210,7 @@ const SG_HEADERS = ['Group', 'Show', 'Scan Type', 'Start Location', 'End Locatio
 // reposition offset (the couch move carries the rest to the isocentre).
 function dfovOffsetMM(g) {
   const c = ctx.S.ct;
-  if (c.vendor === 'electrons') {
+  if (freeBox()) {
     const sf = scoutFov();
     return { ml: ((g.box.apL + g.box.apR) / 2 - 0.5) * sf, ap: ((g.box.latL + g.box.latR) / 2 - 0.5) * sf };
   }
@@ -2057,10 +2220,10 @@ function dfovCenterStr(g) {
   const c = ctx.S.ct;
   // Readout is the PLANNED scan-centre offset. General Electrons reads the box position; Cannon shows the
   // dialed target (the couch move carries the patient there, so the residual would read 0).
-  const o = c.vendor === 'electrons' ? dfovOffsetMM(g) : { ml: c.plan.targetX || 0, ap: c.plan.targetY || 0 };
+  const o = freeBox() ? dfovOffsetMM(g) : { ml: c.plan.targetX || 0, ap: c.plan.targetY || 0 };
   const f = (v, pos, neg) => (v >= 0 ? pos : neg) + Math.abs(v).toFixed(1);
-  // Patient perspective: a posterior scan centre reads P, anterior reads A; right R, left L.
-  return f(o.ap, 'P', 'A') + ' ' + f(o.ml, 'R', 'L');
+  // Patient perspective: a posterior scan centre reads P, anterior A. The images are seen from the feet: their right is the patient's L.
+  return f(o.ap, 'P', 'A') + ' ' + f(o.ml, 'L', 'R');
 }
 // True when the DFOV disc is not fully contained by the SFOV (measured) circle → the recon will
 // have un-scanned black beyond the SFOV. General Electrons: the off-centre box can poke past the isocentre SFOV.
@@ -2088,7 +2251,7 @@ function fitSfovToSubject() {
 }
 function dfovOutOfSfov(g) {
   const sfovR = (g.sfovMM || 500) / 2, dfovR = groupDFOV(g) / 2;
-  if (ctx.S.ct.vendor === 'electrons') { const o = dfovOffsetMM(g); return Math.hypot(o.ml, o.ap) + dfovR > sfovR + 0.5; }
+  if (freeBox()) { const o = dfovOffsetMM(g); return Math.hypot(o.ml, o.ap) + dfovR > sfovR + 0.5; }
   return dfovR > sfovR + 0.5;
 }
 
@@ -2490,7 +2653,7 @@ function openAcqPopup(gi) {
 export function ctApplyAcqMode() {
   if (!ctx || !ctx.S.ct.groups) return;
   const msct = !!(ctx.S.ct.features && ctx.S.ct.features.coneBeam);
-  for (const g of ctx.S.ct.groups) if (!isAxial(g)) fitRowsToAcqMode(g, msct);
+  for (const g of ctx.S.ct.groups) if (!isAxial(g) && !g.v) fitRowsToAcqMode(g, msct);
   renderScanBoxes(); renderScanGroups(); updatePlan();
 }
 function fitRowsToAcqMode(g, msct) {
@@ -2499,29 +2662,19 @@ function fitRowsToAcqMode(g, msct) {
 }
 
 const isElectrons = () => (ctx && ctx.S.ct.vendor) === 'electrons';
-// Apply the colour scheme to the whole app. In CT mode with the vendor scheme, the interface adopts
-// the selected vendor's console palette (General Electrons light-blue / Cannon dark-grey); otherwise (the generic
-// scheme, the default, OR x-ray mode) the default palette is used — x-ray is never re-themed.
-export function ctApplyColorTheme() {
-  if (!ctx) return;
-  const c = ctx.S.ct, ct = ctx.S.mode === 'ct', vendorScheme = (c.colorSchema || 'generic') === 'vendor';
-  const theme = (ct && vendorScheme) ? ('theme-' + (c.vendor === 'electrons' ? 'electrons' : 'cannon')) : null;
-  const b = document.body.classList;
-  b.remove('theme-electrons', 'theme-cannon');
-  if (theme) b.add(theme);
-}
 // Apply the vendor workflow to the UI: General Electrons hides the reposition chevrons and the TABLE
 // (mediolateral/AP couch-move) button — the operator off-centres the DFOV by dragging the box
 // instead. Cannon/Toshibuzz shows them (locked box + physical couch reposition). Switching vendors
 // clears any pending reposition so the two paradigms never mix.
 export function ctApplyVendor() {
   if (!ctx) return;
-  const elec = isElectrons();
-  ['reposAP', 'reposLAT'].forEach(id => { const el = ctx.$(id); if (el) el.style.display = elec ? 'none' : ''; });
-  const tbl = ctx.$('ctTable'); if (tbl) tbl.style.display = elec ? 'none' : '';
+  const elec = isElectrons(), free = freeBox();
+  ['reposAP', 'reposLAT'].forEach(id => { const el = ctx.$(id); if (el) el.style.display = free ? 'none' : ''; });
+  const tbl = ctx.$('ctTable'); if (tbl) tbl.style.display = free ? 'none' : '';
   // Console layout. Cannon: TABLE (couch reposition) on the top button row, Move-to-Scan on the
   // row below. General Electrons: no couch reposition, so Move-to-Scan (pill-shaped) takes the TABLE slot on the
   // top row and the second row is dropped.
+  ctx.$('ctPosRow')?.classList.toggle('electrons', elec);       // its couch only goes in and out, up and down
   const con = ctx.$('ctConsole');
   if (con) {
     con.classList.toggle('electrons', elec);
@@ -2545,7 +2698,7 @@ export function ctApplyVendor() {
   const c = ctx.S.ct;
   // General Electrons never moves the couch cross-axis: drop any pending/committed reposition offset so it can't
   // leak into the recon centring (which, in General Electrons, comes purely from the box position).
-  if (elec) { c.plan.targetX = c.plan.targetY = c.plan.committedX = c.plan.committedY = 0; c.patient.x = 0; c.tableY = 0; }
+  if (free) { c.plan.targetX = c.plan.targetY = c.plan.committedX = c.plan.committedY = 0; c.patient.x = 0; c.tableY = 0; }
   else { for (const g of c.groups) { g.box.apL = 0.5 - (g.box.apR - g.box.apL) / 2; g.box.apR = 1 - g.box.apL;   // re-centre the box for the locked-box workflow
                                      const hw = (g.box.latR - g.box.latL) / 2; g.box.latL = 0.5 - hw; g.box.latR = 0.5 + hw; } }
   // the new vendor's physical travel may be tighter — pull the couch back inside it
@@ -2555,8 +2708,8 @@ export function ctApplyVendor() {
   renderScanBoxes(); updatePlan();
   rebuildCTModel();                               // re-skin the 3D machine (General Electrons Optimo ↔ Cannon/Toshibuzz Aqualion)
   ctSyncScene();                                  // re-apply shell/couch visibility + positions for the current PoV
-  ctApplyColorTheme();                            // General Electrons ↔ Cannon may switch the vendor palette
   ctx.refreshReadouts && ctx.refreshReadouts();
+  if (vendorIface() && console_) return useConsole();
 }
 
 // Flash TABLE (orange) while the couch still needs to move; else flash START (green).
@@ -2568,7 +2721,7 @@ export function ctApplyVendor() {
 //                     an axial first group, where the couch stands for its cone (axialCouchPos)
 //  · an Axial plan, both phases: the landmark itself — the cone stays centred there throughout
 // The next button (START) only unlocks once the table is parked at that position.
-function scanStartTablePos() { const g = grp(0); return isAxial(g) ? axialCouchPos(g) : scanStartMM() + g.box.top * ctx.S.ct.scanLen; }
+function scanStartTablePos() { return groupStartPos(grp(0)); }
 // Clamped to the physical travel so a plan just beyond the limit parks the couch AT the limit and
 // still unlocks START (the recon works in scout coordinates; the couch glide is the physical part).
 function moveScanTarget() {
@@ -2577,7 +2730,7 @@ function moveScanTarget() {
 }
 function atMoveTarget() { return Math.abs(ctx.S.ct.tablePos - moveScanTarget()) <= 1.0; }
 // Drive the flashing console key for the current phase. Sequence:
-//  · idle:     Zero Table (needzero) → MOVE TO SCAN → START (acquire scouts)
+//  · idle:     Zero Table (needzero) → (Cannon: MOVE TO SCAN →) START (acquire scouts)
 //  · planning: TABLE reposition → MOVE TO SCAN → START (run scan)
 function updateConsoleFlash() {
   const c = ctx.S.ct;
@@ -2586,8 +2739,9 @@ function updateConsoleFlash() {
   table?.classList.remove('flash');
   if (c.phase === 'idle') {
     const atStart = atMoveTarget();
-    move?.classList.toggle('flash', c.isocentred && !atStart);   // flash only once zeroed
-    start?.classList.toggle('flash', c.isocentred && atStart);
+    const ready = atStart || scoutsMoveThemselves();
+    move?.classList.toggle('flash', c.isocentred && !ready);     // flash only once zeroed
+    start?.classList.toggle('flash', c.isocentred && ready);
   } else {
     move?.classList.remove('flash'); start?.classList.remove('flash');
   }
@@ -2598,7 +2752,7 @@ function updatePlanReady() {
   // reposition MUST be moved before scanning (sequence: reposition → Move to Scan → START).
   // General Electrons: the couch never moves cross-axis after the scout (the DFOV is off-centred in software),
   // so there is no reposition step — START is gated only on the longitudinal Move-to-Scan.
-  const elec = c.vendor === 'electrons';
+  const elec = freeBox();
   const needX = !elec && Math.abs(c.plan.targetX - c.plan.committedX) > MOVE_THRESH;
   const needY = !elec && Math.abs(c.plan.targetY - c.plan.committedY) > MOVE_THRESH;
   const needMove = needX || needY;
@@ -2794,6 +2948,7 @@ const PREVIEW_DET = { nDet: 64, nAngles: 44, gridN: 72, fixedPitch: false };
 // the stored/scrolled slices don't look blocky. Streakier than a full quick recon (few
 // angles), but it keeps the scan feeling instant — the whole point of the Quick preset.
 const QUICK_RT = { nDet: 128, nAngles: 96, gridN: 128, fixedPitch: false, zSub: 1 };
+const QUICK_FINE = { ...QUICK_RT, nDet: 224, nAngles: 144 };
 
 let scanToken = 0;                // invalidates an in-flight scan on abort / mode switch
 function cancelScan() { scanToken++; }
@@ -2816,9 +2971,10 @@ let btrkState = null;
 let btrkOnROIMove = null;         // set while a monitoring series is open, so ROI drags re-measure
 let btrkLastPeak = null;          // a test bolus's answer, kept after the window closes
 
-function btrkROIMeanHU(img, N, muW, roi){
-  // ROI is stored normalised to the image, so it survives a change of recon grid
-  const cx=roi.x*N, cy=(1-roi.y)*N, r=roi.r*N, r2=r*r;
+export function btrkROIMeanHU(img, N, muW, roi){
+  // ROI is stored normalised to the image, so it survives a change of recon grid. Its y runs up from
+  // the bottom of the picture, and so do the rows of a reconstruction (btrkDrawSlice turns them over)
+  const cx=roi.x*N, cy=roi.y*N, r=roi.r*N, r2=r*r;
   let sum=0, n=0;
   const y0=Math.max(0,Math.floor(cy-r)), y1=Math.min(N-1,Math.ceil(cy+r));
   const x0=Math.max(0,Math.floor(cx-r)), x1=Math.min(N-1,Math.ceil(cx+r));
@@ -2914,6 +3070,12 @@ function btrkDrawPlot(){
   }
 }
 
+// Where the ROI starts, on the picture `geo` makes of this slice: x and r of its width, y up from the bottom
+function vesselSpot(setup, geo, watch){
+  const ph=setup.phantom, z=setup.positions[0]/MM_PER_UNIT; if(!ph?.idAtWorld || !ph.data) return null;
+  const at=(t)=>-geo.R+t*2*geo.R, s=widest((u,v)=>ph.idAtWorld([at(u)+(geo.ocx||0), ISO_Y+at(v)+(geo.ocy||0), z]), WATCH[watch]||WATCH.aorta);
+  return s && { x:s.u, y:s.v, r:s.r, id:s.id };
+}
 function btrkPlaceROI(){
   const st=btrkState, el=ctx.$('ctBtrkRoi'), wrap=ctx.$('ctBtrkImgWrap');
   if(!st||!el||!wrap) return;
@@ -2927,6 +3089,7 @@ function btrkWireROI(){
   const move=(e)=>{
     if(!btrkState) return;
     const r=wrap.getBoundingClientRect();
+    btrkState.roi.put=true;                       // placed by hand: it stays there
     btrkState.roi.x=Math.max(0.05,Math.min(0.95,(e.clientX-r.left)/r.width));
     btrkState.roi.y=Math.max(0.05,Math.min(0.95,1-(e.clientY-r.top)/r.height));
     btrkPlaceROI();
@@ -2955,6 +3118,8 @@ function runBolusTracking(g, alive, enhanced){
     const h=buildKernel(geo.ds, geo.m.nDet, geo.m.fixedPitch);
     const mu={ ...setup.mu, muMat:null, bhc:null };
     const N=geo.m.gridN;
+    // until it is placed by hand the ROI starts on the aorta, no larger than fits in it
+    if(!g.bolus.roi.put){ const s=vesselSpot(setup, geo, 'aorta'); if(s) Object.assign(g.bolus.roi, { x:s.x, y:s.y, r:Math.max(0.012, Math.min(0.055, s.r*0.75)) }); }
     // `img` is kept so moving the ROI can re-measure from the slice already on screen. Without
     // it the HU readout only refreshed on the next reconstruction, so during ROI placement —
     // when there is no timer running at all — dragging the circle showed a stale number.
@@ -2977,6 +3142,17 @@ function runBolusTracking(g, alive, enhanced){
     btrkWireROI();
 
     let timer=null, injTimer=null, raf=null;
+    const keep=(how)=>{
+      const st=btrkState, img=how==='measured' ? st?.peakImg : st?.img; if(!img || !st.pts.length) return;
+      const fired=how==='measured' ? st.peakAt : st.firedAt ?? st.t, c=S.ct, col='#35c6d6';
+      c.shots.push({ id:'t'+c.nextShotId++, ts:tstamp(), label:(how==='measured'?'Test bolus':'Bolus tracking')+' · Scan '+c.nextScanId,
+        note:Math.round(st.pts.find(p=>p.t===fired)?.hu ?? st.pts.at(-1).hu)+' HU at '+fired.toFixed(1)+' s',
+        cv:trackShot({ img, N, muW:setup.muW, ww:BTRK_WW, wl:BTRK_WL, rois:[{ x:st.roi.x, y:1-st.roi.y, r:st.roi.r, col, name:'' }],
+          curves:[{ col, pts:st.pts.map(p=>[p.t,p.hu]) }], thr:st.mode==='test'?[]:[st.thrHU], fired, how:how==='measured'?'Peak':st.firedAt!=null?'Trigger':'Manual',
+          tl:[how==='measured'?'TEST BOLUS':'BOLUS TRACKING'], tr:['slice '+fmtTablePos(setup.positions[0])], bl:[g.kv+' kV'], br:['WW '+BTRK_WW,'WL '+BTRK_WL] }) });
+      if(c.shots.length>c.storeCap) c.shots.shift();
+      renderStorage();
+    };
     const finish=(how)=>{
       // the baseline exposure plus one per sample while it ran: what the series cost (doseOf)
       if(btrkState){ btrkState.done=true; btrkLastPeak=btrkState.peakAt; g.monScans=1+btrkState.pts.length; }
@@ -2997,6 +3173,7 @@ function runBolusTracking(g, alive, enhanced){
     const frame=()=>{
       if(!alive()) return finish('abort');
       const st=btrkState; if(!st) return;
+      Sound.startScan(S.ct.scanSound, 0.5); setTimeout(()=>Sound.stopScan(), 380);   // one short exposure
       // the monitored slice is reconstructed at the CURRENT injector time
       if(ctx.contrastLatch) ctx.contrastLatch();
       setup.phantom=ctx.buildPhantom();
@@ -3015,13 +3192,13 @@ function runBolusTracking(g, alive, enhanced){
           // A test bolus does not trigger. It watches the small dose come and go, and the
           // number it exists to produce is the time of the peak — the transit time from the
           // arm to the vessel, which is what a fixed delay is really trying to guess.
-          if(st.peakHU==null || hu>st.peakHU){ st.peakHU=hu; st.peakAt=st.t; }
+          if(st.peakHU==null || hu>st.peakHU){ st.peakHU=hu; st.peakAt=st.t; st.peakImg=img; }
           ctx.$('ctBtrkState').textContent='TEST BOLUS · '
             + (st.peakAt!=null ? 'peak '+st.peakAt.toFixed(1)+' s' : 'measuring');
-          if(st.t >= (bt.testDur||40)) finish('measured');
+          if(st.t >= (bt.testDur||40)){ keep('measured'); finish('measured'); }
         } else if(st.auto && st.firedAt==null && hu>=st.thrHU){
           st.firedAt=st.t;
-          ctx.$('ctBtrkState').textContent='TRIGGERED';
+          ctx.$('ctBtrkState').textContent='TRIGGERED'; keep('scan');
           setTimeout(()=>{ if(btrkState && !btrkState.done) finish('scan'); }, (bt.postDelay||4)*1000);
         }
       }
@@ -3078,6 +3255,7 @@ function runBolusTracking(g, alive, enhanced){
         timer=setInterval(frame, BTRK_PERIOD_MS);
         frame();
       } else {
+        if(st.firedAt==null || st.mode==='test') keep(st.mode==='test' ? 'measured' : 'scan');
         finish(st.mode==='test' ? 'measured' : 'scan');   // manual trigger / end the test early
       }
     };
@@ -3090,8 +3268,12 @@ function runBolusTracking(g, alive, enhanced){
    its own — otherwise the only way to exercise it is to drive that whole sequence. */
 if (typeof window !== 'undefined') window.radsimCT = {
   groups: () => ctx.S.ct.groups,
+  // the vendor console and what it drives the scanner through
+  bridge: () => bridge, console: () => console_,
+  // a scout's projection from the scout start, drawn on a canvas without the exposure
+  scout: async (view, cv) => { resetToScanStart(); const d = await scoutProjection(view); resetToIsocentre(); cv.id = view === 'LAT' ? 'scoutLAT' : 'x'; drawScout(cv, d); cv.id = ''; return d; },
   // the rotor: its angle (it turns during an acquisition) and that it sits in the gantry shell
-  rotor: () => gantrySpin && { angle: gantrySpin.rotation.z, inShell: gantrySpin.parent === gantryShell, turning: !!spinRAF },
+  rotor: () => gantrySpin && { angle: gantrySpin.rotation.z, inShell: !!gantryShell.getObjectById(gantrySpin.id), turning: !!spinRAF },
   // Pass the partner group, exactly as runScan does — otherwise the hook always runs the
   // tracking technique and a planned test bolus could not be exercised through it.
   bolusTracking: (gi) => runBolusTracking(grp(gi || 0), () => true, grp((gi || 0) + 1)),
@@ -3179,10 +3361,10 @@ function clearBolusPair(gi) {
 }
 
 // ---- scan sequence ----
-async function runScan() {
+async function runScan(opts = {}) {
   const S = ctx.S, tok = ++scanToken, alive = () => tok === scanToken;
   syncAxialGroups();                  // every axial group exactly as the table shows it
-  const groups = S.ct.groups.map((g, i) => ({ g, i })).filter(x => x.g.on);
+  const groups = (opts.groups || S.ct.groups).map((g, i) => ({ g, i: opts.groups ? S.ct.groups.indexOf(g) : i })).filter(x => x.g.on);
   if (!groups.length) { setHint('No scan groups enabled.'); return; }
   /* THE ACQUISITION CLOCK. Each group fires at its own moment in the bolus, so the clock is
      carried through the scan rather than frozen once at START — frozen, every phase of a
@@ -3196,10 +3378,10 @@ async function runScan() {
   // to a 2 s guess and quietly shift every phase. Resolves at once when already loaded.
   await Sound.need('ct');
   if (!alive()) return;
-  let acqT = ctx.contrastLatch ? ctx.contrastLatch() : null;
-  const breathHoldS = () => (Sound.duration('breathIn') || 2) + 0.7;   // as scanGroupExposure waits
-  const breathOutS = () => Sound.duration('breathNormal') || 1.8;
-  setBusy(true);
+  let acqT = ctx.contrastLatch ? ctx.contrastLatch() : null; holding = false;
+  const breathHoldS = (g) => voiceS('pre', g.v?.voice) + 0.7;           // as scanGroupExposure waits
+  const breathOutS = (g) => voiceS('post', g.v?.voice);
+  setBusy(true); S.ct.viewer.shot = null;
   setPhase('scanning');
   setConsoleEnabled(false);
   const abortBtn = ctx.$('ctAbort'); if (abortBtn) abortBtn.disabled = false;   // ABORT stays live during the scan
@@ -3212,9 +3394,9 @@ async function runScan() {
       // The MONITORING group is not an acquisition: run the tracking series, then carry on
       // to the next group, which is the enhanced scan it was triggering.
       if (g.monitor) {
-        setPhase('tracking');
+        setPhase('tracking'); if (!spinTo) gantryUp(0.5, 2);
         const partner = groups.find(x => x.i > i && (x.g.delayMode === 'bolus' || x.g.delayMode === 'test'))?.g;
-        const how = await runBolusTracking(g, alive, partner);
+        const how = await (opts.track || runBolusTracking)(g, alive, partner);
         if (how === 'measured') {
           // A test bolus measures and stops. It CANNOT roll straight into the diagnostic scan:
           // that scan needs the full injection, given fresh and timed from its own start, while
@@ -3232,6 +3414,9 @@ async function runScan() {
         setPhase('scanning');
         continue;
       }
+      heldMs = 0; await held(alive); if (!alive()) return;
+      if (opts.wait && !(await opts.wait(g, i, alive))) return;          // the console waits for Start Scan before each group
+      progress('move', i); gantryUp(g.rotSpeed, (g.delay || 0) + breathHoldS(g) + 0.6);
       const tMove = performance.now();
       await repositionForGroup(i, alive);                  // 1) move the couch for this group
       if (!alive()) return;
@@ -3239,12 +3424,12 @@ async function runScan() {
       // where the cone covers the group's range (in an Axial plan it is already there)
       if (isAxial(g)) { await glideCouch(axialCouchPos(g), { alive }); if (!alive()) return; }
       const moveS = (performance.now() - tMove) / 1000;    // motor time is physical
-      if (g.delay > 0) { await scanDelay(g.delay, alive); if (!alive()) return; }   // 2) scan delay
-      acqT = groupFireTime(acqT, { moveS, delayS: g.delay, breathHoldS: breathHoldS() });
-      if (acqT != null) ctx.contrastAt?.(acqT);           // the tube fires here, for this group
-      lastEntry = await scanGroupExposure(g, i, alive);    // 3) expose + reconstruct + store
+      let delayS = 0; if (g.delay > 0) { delayS = await scanDelay(g.delay, alive, i); if (!alive()) return; }   // 2) scan delay
+      const fire = groupFireTime(acqT, { moveS, delayS, breathHoldS: breathHoldS(g) });
+      const fired = () => { acqT = fire == null ? null : fire + heldMs / 1000; if (acqT != null) ctx.contrastAt?.(acqT); };   // the tube fires here, for this group: the contrast has gone on through any pause
+      lastEntry = await scanGroupExposure(g, i, alive, fired);    // 3) expose + reconstruct + store
       if (!alive()) return;
-      acqT = afterGroupTime(acqT, { expS: groupExpTime(g), breathOutS: breathOutS() });
+      acqT = afterGroupTime(acqT, { expS: g.v ? Con.acquisition(g.v).total : groupExpTime(g), breathOutS: breathOutS(g) });
     }
   } catch (err) {
     console.error('scan failed', err); setHint('Scan failed: ' + err.message);
@@ -3253,9 +3438,10 @@ async function runScan() {
   }
   if (!alive()) return;
   setBusy(false);
-  setPhase('done');
-  resetToIsocentre();
-  if (lastEntry) { S.ct.viewer.scanId = lastEntry.id; S.ct.viewer.slice = 0; ctx.setContent('slices'); }
+  setPhase('done'); Sound.ct.done();
+  if (!vendorIface()) resetToIsocentre();
+  if (lastEntry) { S.ct.viewer.shot = null; S.ct.viewer.scanId = lastEntry.id; S.ct.viewer.slice = 0; ctx.setContent('slices'); }
+  if (opts.groups) { showScanBoxes(true); setPhase('planning'); setConsoleEnabled(true); setHint(''); return !!lastEntry; }   // the console goes on to its next series
   setHint('Scan complete — ' + S.ct.storage.length + ' scan(s) stored. Scroll the slices; ABORT to plan a new scan.');
 }
 
@@ -3263,6 +3449,7 @@ async function runScan() {
 // scan box is centred; the button-driven c.plan.targetX/targetY are the scan-centre offset.
 async function repositionForGroup(i, alive) {
   const c = ctx.S.ct;
+  if (vendorIface()) { await glideCouch(groupStartPos(grp(i)), { alive }); return; }
   await animateCommit('committedX', c.plan.targetX, 1.0, alive);
   if (!alive()) return;
   await animateCommit('committedY', c.plan.targetY, 0.72, alive);
@@ -3292,19 +3479,23 @@ function animateCommit(key, target, pitch, alive) {
   });
 }
 
-async function scanDelay(sec, alive) {
-  for (let t = Math.round(sec); t > 0; t--) {
-    if (!alive()) return;
+// The delay before a group, s. Paused during the count, a group has no delay left when it is resumed.
+async function scanDelay(sec, alive, i = 0) {
+  const n = Math.round(sec); progress('delay', i, n);
+  for (let t = n; t > 0; t--) {
+    if (!alive() || await held(alive)) return n - t;
     setHint('Scan delay — starting in ' + t + ' s…');
-    await sleep(1000);
+    for (const end = performance.now() + 1000; !holding && alive() && performance.now() < end;) await sleep(Math.max(1, Math.min(100, end - performance.now())));
   }
+  await held(alive);
+  return n;
 }
 
 // Physical acquisition time for a group (seconds), clamped to a watchable range. Set by
 // the scan geometry only — table feed = pitch × collimation (detector rows × element) per
 // rotation, over the scan length — NOT by how long reconstruction takes. An axial group is
 // shown as it is, ONE rotation: over in a blink, which is the point of a wide cone.
-function scanAnimSeconds(g) { return isAxial(g) ? groupExpTime(g) : Math.max(2.5, Math.min(18, groupExpTime(g))); }
+function scanAnimSeconds(g) { if (g.v) return Math.max(1.2, Math.min(24, Con.acquisition(g.v).total)); return isAxial(g) ? groupExpTime(g) : Math.max(2.5, Math.min(18, groupExpTime(g))); }
 
 // One slice of a fast, low-resolution preview reconstruction (browser engine).
 function previewReconSlice(setup, si, geo, h, mu) {
@@ -3323,7 +3514,7 @@ function previewReconSlice(setup, si, geo, h, mu) {
 // background and resolves the images afterwards. An AXIAL group's couch stands still: its one
 // rotation has the whole range in the cone at once, so the previews come up with no travel.
 function animateHelicalScan(g, setup, alive) {
-  const nz = setup.count, T = scanAnimSeconds(g) * 1000, still = isAxial(g);
+  const nz = setup.count, T = scanAnimSeconds(g) * 1000, still = isAxial(g), at = setup.times; let paused = -1;
   const canPreview = !setup.phantom.geometryOnly;   // backend-only models have no browser volume to preview
   const pgeo = canPreview ? reconGeoM(setup.fovMM, setup.cx || 0, (setup.cy != null ? setup.cy : ISO_Y), PREVIEW_DET, setup.sfovMM) : null;
   const ph = canPreview ? buildKernel(pgeo.ds, pgeo.m.nDet, pgeo.m.fixedPitch) : null;
@@ -3342,10 +3533,15 @@ function animateHelicalScan(g, setup, alive) {
       cancelAnimationFrame(raf); clearTimeout(tmo);
       if (!alive()) { finish(); return; }
       const now = performance.now(), t = Math.min(1, (now - t0) / T);
-      const si = Math.min(nz - 1, Math.floor(t * nz + 1e-6));
+      let si = Math.min(nz - 1, Math.floor(t * nz + 1e-6));
+      if (at) {                                      // a console scan: which image is being taken now
+        const s = t * setup.total; si = Math.max(0, lastSi); while (si + 1 < nz && at[si + 1] <= s + 1e-6) si++; if (t >= 1) si = nz - 1;
+        // a pause to breathe between axial rotations
+        if (g.v.hold > 0 && si + 1 < nz && at[si + 1] - at[si] > g.v.isd + g.v.rot + 0.5 && s > at[si] + g.v.rot && paused !== si) { paused = si; sayVoice('post', g.v.voice); setTimeout(() => { if (alive()) sayVoice('pre', g.v.voice); }, Math.max(0, (at[si + 1] - s - voiceS('pre', g.v.voice)) * 1000 * T / 1000 / setup.total)); }
+      }
       if (si !== lastSi) {
         lastSi = si;
-        if (!still) moveCouchTo(setup.positions[si]);
+        if (!still) moveCouchTo(at ? setup.couch[si] : setup.positions[si]);
         // Throttle the (still non-trivial) preview so its cost can NEVER stall the time-paced
         // animation: compute at most ~every 120 ms, and always for the final slice.
         if (canPreview && (now - lastPrev > 120 || si === nz - 1)) {
@@ -3363,15 +3559,18 @@ function animateHelicalScan(g, setup, alive) {
 // live previews (gantry spinning), while the full reconstruction runs in the background.
 // After the acquisition, wait for the reconstruction to resolve (PREVIEW stays up), then
 // reveal the fully computed slices, store, and breathe-normal.
-async function scanGroupExposure(g, i, alive) {
+async function scanGroupExposure(g, i, alive, fired = () => {}) {
   resetToGroupStart(g);                        // couch waits AT the scan start through the breath hold
-  setHint('G' + (i + 1) + ' · breathe in and hold…');
-  Sound.play('breathIn');
-  await sleep((Sound.duration('breathIn') || 2) * 1000); if (!alive()) return null;
-  await sleep(700); if (!alive()) return null;
+  do {
+    setHint('G' + (i + 1) + ' · breathe in and hold…'); progress('breath', i, voiceS('pre', g.v?.voice) + 0.7);
+    await sleep(sayVoice('pre', g.v?.voice) * 1000); if (!alive()) return null;
+    await sleep(700); if (!alive()) return null;
+  } while (await held(alive, () => sayVoice('post', g.v?.voice)));
+  if (!alive()) return null;
+  fired();
   setHint('G' + (i + 1) + ' · acquiring…');
   startGantrySpin(g.rotSpeed);
-  Sound.startScan(ctx.S.ct.scanSound);
+  Sound.startScan(ctx.S.ct.scanSound, g.rotSpeed);
   // the recon geometry anchors the phantom at the COMMITTED isocentre (patient.z = isoZ,
   // see scanSetup) — hold that for the phantom build only; the visible couch stays put
   const zHold = ctx.S.ct.patient.z;
@@ -3382,27 +3581,30 @@ async function scanGroupExposure(g, i, alive) {
   //    badge up), timed by the physical scan speed — NOT by reconstruction cost. Runs FIRST
   //    and alone so the previews stay smooth even when the full recon is heavy (a heavy
   //    browser recon would otherwise starve the animation thread).
+  emit('scan', { g, i, s: scanAnimSeconds(g) }); progress('scan', i, scanAnimSeconds(g));
   startPanelTimer(scanAnimSeconds(g));               // gantry panel timer counts down the acquisition
   await animateHelicalScan(g, setup, alive);
   stopPanelTimer();
-  Sound.stopScan(); stopGantrySpin();          // acquisition finished; the gantry stops
+  Sound.stopScan(); beamOff();                 // acquisition finished; the gantry runs on for the next group
   if (!alive()) { showPreviewBadge(false); return null; }
+  progress('done', i);
   // The scan MOTION is done — the patient can breathe normally now, while the computer
   // reconstructs in the background (the slices view is withheld until processing completes).
-  resetToIsocentre();
-  Sound.play('breathNormal');
+  if (!vendorIface()) resetToIsocentre();      // a vendor console leaves the couch where the scan ended
+  sayVoice('post', g.v?.voice);
   // 2) THEN the full-quality reconstruction resolves the images — the PREVIEW badge stays up
   //    (viewer is still showing the degraded preview) until the resolved slices are ready. A
   //    progress bar under the console tracks the reconstruction.
   setHint('G' + (i + 1) + ' · reconstructing…'); setProgress(0);
   const recon = await reconstructSlices(g, alive,
-    (f) => { setHint('G' + (i + 1) + ' · reconstructing… ' + Math.round(f * 100) + '%'); setProgress(f); }, null, setup);
+    (f) => { setHint('G' + (i + 1) + ' · reconstructing… ' + Math.round(f * 100) + '%'); setProgress(f); emit('recon', { g, i, f }); }, null, setup);
   setProgress(null);
   if (!alive() || !recon) { showPreviewBadge(false); return null; }
   // reveal the fully resolved final slice (clears the PREVIEW badge)
-  drawScanPreview(recon.slices[recon.nz - 1].mu,
-    { gridN: recon.gridN, fovMM: recon.fovMM, muWater: recon.muWater }, recon.nz - 1, recon.nz, false);
+  drawScanPreview(recon.slices[recon.slices.length - 1].mu,
+    { gridN: recon.gridN, fovMM: recon.fovMM, muWater: recon.muWater }, recon.slices.length - 1, recon.slices.length, false);
   const entry = storeScan(g, i, recon);
+  emit('stored', { entry, g, i });
   return entry;
 }
 
@@ -3439,22 +3641,35 @@ function showPreviewBadge(on) { const b = ctx.$('previewBadge'); if (b) b.classL
 
 // The rotor lives in the gantry shell (the cavity behind the bore window), so it is always
 // there to see through the window; a scan only sets it turning and lights the tube's port.
+// It takes a few seconds to come up to speed, so it is set going while the couch moves and the patient is
+// told to breathe in (gantryUp), and it runs down again when the scan is over.
+const SPIN_UP_S = 5, SPIN_DOWN_S = 6;
+let spinV = 0, spinTo = 0, spinA = 0, spinEnd = 0;       // turns per second: now, wanted, and the change per second; and when it is there
+function gantryUp(rotSpeed, secs = SPIN_UP_S) {
+  const to = 1 / Math.max(0.2, rotSpeed); if (spinTo === to) return;
+  if (spinTo) secs *= Math.abs(to - spinV) / Math.max(to, spinV);                               // running already: only as long as the change takes
+  secs = Math.max(0.7, Math.min(SPIN_UP_S, secs)); spinTo = to; spinA = Math.abs(to - spinV) / secs; spinEnd = performance.now() + secs * 1000; Sound.ct.gantry(rotSpeed, secs); turn();
+}
+let spinOn = false;                                      // the console stops it itself (Stop Rotate)
+function gantryDown() { if (!spinTo) return; spinTo = 0; spinA = spinV / SPIN_DOWN_S; Sound.ct.gantryStop(SPIN_DOWN_S); }
+function beamOff() { if (setRotorBeam) setRotorBeam(false); room?.xray(false); emit('xray', false); }
 function startGantrySpin(rotSpeed) {
-  if (!gantrySpin) return;
-  if (spinRAF) cancelAnimationFrame(spinRAF);
   if (setRotorBeam) setRotorBeam(true);
-  const spd = (2 * Math.PI) / Math.max(0.2, rotSpeed);   // rad/s (visual)
+  room?.xray(true); emit('xray', true); gantryUp(rotSpeed, 1);
+}
+function turn() {
+  if (spinRAF || !gantrySpin) return;
   let last = performance.now();
   const step = () => {
-    const now = performance.now(), dt = (now - last) / 1000; last = now;
-    gantrySpin.rotation.z -= spd * dt;
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    spinV += Math.sign(spinTo - spinV) * Math.min(Math.abs(spinTo - spinV), spinA * dt); if (!spinTo && spinV < 0.004) { spinV = 0; spinRAF = null; return; }
+    if (gantrySpin) gantrySpin.rotation.z -= 2 * Math.PI * spinV * dt;
     spinRAF = requestAnimationFrame(step);
   };
   spinRAF = requestAnimationFrame(step);
 }
 function stopGantrySpin() {
-  if (spinRAF) { cancelAnimationFrame(spinRAF); spinRAF = null; }
-  if (setRotorBeam) setRotorBeam(false);
+  if (!spinOn) gantryDown(); beamOff();
 }
 
 // ---- filtered back-projection ----
@@ -3526,7 +3741,7 @@ function projectSlice(phantom, z0, mu, photons0, geo, cone) {
   // always centred on the rotation axis. An off-centre DFOV is handled purely in back-projection.
   const cx = (geo.sx != null ? geo.sx : geo.cx), cy = (geo.sy != null ? geo.sy : geo.cy);
   const RR = geo.rayR, ds = geo.ds, nDet = geo.m.nDet, nAng = geo.m.nAngles;
-  const halfDet = (nDet - 1) / 2;
+  const halfDet = (nDet - 1) / 2, tc = Math.cos(geo.tilt || 0), ts = Math.sin(geo.tilt || 0);   // a tilted gantry: the plane turned about the bore's cross axis
   const sino = new Float32Array(nAng * nDet);
   const poly = mu.voxel && mu.muMat;             // polyenergetic (beam-hardening) path for voxel models
   const muMat = poly ? mu.muMat : null, binW = poly ? mu.bins : null;
@@ -3549,8 +3764,8 @@ function projectSlice(phantom, z0, mu, photons0, geo, cone) {
       let Tr = 0;
       for (let ci = 0; ci < ncn; ci++) {
         const kz = cn[ci].k;
-        const o = [ox, oy, z0 + cn[ci].dz - kz * RR];   // slice-thickness offset + cone tilt centred on z0 at iso
-        const d = [-st, ct, kz];                        // z-divergent ray direction
+        const o = ts ? [ox, ISO_Y + (oy - ISO_Y) * tc, z0 + cn[ci].dz - kz * RR + (oy - ISO_Y) * ts] : [ox, oy, z0 + cn[ci].dz - kz * RR];   // slice-thickness offset + cone tilt centred on z0 at iso
+        const d = ts ? [-st, ct * tc, kz + ct * ts] : [-st, ct, kz];                        // z-divergent ray direction
         let Ts;
         if (poly) {
           // beam-hardened transmission: integrate over the spectrum (non-linear in path × μ)
@@ -3754,7 +3969,8 @@ export function sliceTime(g, positions, i, t0) {
 }
 
 function scanSetup(g) {
-  const spec = Spectrum.make(g.kv), bins = spec.bins, effE = spec.meanE;
+  // dual energy is shown as one energy, 70 keV: nothing left in the beam to harden
+  const spec = g.v?.gsi ? { bins: [{ E: 70, w: 1 }], meanE: 70 } : Spectrum.make(g.kv), bins = spec.bins, effE = spec.meanE;
   const phantom = ctx.buildPhantom();            // built at the committed table position (patient.z = isoZ)
   const voxel = !!phantom.voxel;                 // chest (voxel/BodyMaterials) vs hand (analytic)
   const muWeff = BodyMaterials.muWater(effE);
@@ -3769,16 +3985,23 @@ function scanSetup(g) {
         bhc: buildWaterBHC(binW, muWbins, muWeff) }
     : { soft: Materials.mu('soft', effE), bone: Materials.mu('bone', effE), marrow: Materials.mu('marrow', effE) };
   const muW = voxel ? muWeff : mu.soft;          // HU reference (water for voxel, soft for hand)
-  const fovMM = groupDFOV(g);                     // DFOV = scan box diameter
+  const vol = g.v && !g.monitor ? Con.volumeFor(g.recons, g.sfovMM) : null;
+  const fovMM = vol ? vol.fov : groupDFOV(g);     // DFOV = scan box diameter
   // Off-centre DFOV targeting — the reconstruction disc centres on the planned scan centre, which
   // each vendor expresses differently:
   //   General Electrons    → the box is dragged off-centre; its position IS the DFOV offset (couch never moves).
   //   Cannon → the box is locked; the reposition offset that hasn't been realised by a table move
   //           (target − committed) is applied as the recon-FOV offset.
   // (+x = patient-right, +y = anterior; a posterior/right centre reads P/R.)
-  const doff = dfovOffsetMM(g);
+  const doff = vol ? { ml: vol.rl, ap: -vol.ap } : dfovOffsetMM(g);
   const cx = doff.ml / MM_PER_UNIT;
   const cy = ISO_Y - doff.ap / MM_PER_UNIT;
+  if (vol) {
+    const a = Con.acquisition(Con.finest(g.v, g.recons)), dws = g.autoMA?.auto ? groupDw(g) : null, ph = phantomFor(g.sfovMM), lo = Math.min(...a.positions), hi = Math.max(...a.positions);
+    const dwAt = (p) => { const x = clampV((p - lo) / Math.max(hi - lo, 1e-6) * dws.length - 0.5, 0, dws.length - 1), i = Math.floor(x), j = Math.min(dws.length - 1, i + 1); return dws[i] + (dws[j] - dws[i]) * (x - i); };
+    const mas = dws && dws.length ? a.positions.map((p) => Con.autoMA(g.autoMA, dwAt(p), ph)) : null, mean = mas ? mas.reduce((q, m) => q + m, 0) / mas.length : 1;
+    return { effE, phantom, voxel, mu, muW, fovMM, cx, cy, sfovMM: g.sfovMM, positions: a.positions, count: a.positions.length, times: a.times, couch: a.couch, total: a.total, perPass: a.perPass, tilt: (g.v.tilt || 0) * Math.PI / 180, maF: mas && mas.map((m) => m / mean) };
+  }
   const off = scanStartMM();
   const startMM = off + g.box.top * ctx.S.ct.scanLen, endMM = off + g.box.bot * ctx.S.ct.scanLen, span = endMM - startMM;
   const count = Math.max(1, Math.min(MAX_SLICES, groupImages(g)));   // one slice per planned image
@@ -3799,7 +4022,7 @@ function scanSetup(g) {
    dose on the console and left the noise untouched. Reference 300 mA x 0.5 s at pitch 1. An
    axial rotation counts as pitch 1, as its CTDIvol does (axialDose). */
 export function photonsFor(g, geo) {
-  return (geo.m.photonBase || PHOTON_BASE) * (effectiveMAs(g.ma, g.rotSpeed, isAxial(g) ? 1 : g.pitch) / (300 * 0.5)) * (groupBaseThk(g) / 5)
+  return (geo.m.photonBase || PHOTON_BASE) * (effectiveMAs(g.ma, g.rotSpeed, isAxial(g) || isStep(g) ? 1 : g.pitch) / (300 * 0.5)) * (g.v ? (g.v.rotLen === 'Segment' ? 0.65 : 1) / (g.autoMA?.auto && g.autoMA.smart ? 0.9 : 1) : 1) * (groupBaseThk(g) / 5)
     * Math.pow(g.kv / 120, 2)                              // fluence ∝ kVp² (120 kVp = reference)
     * (DET_MODES.quick.nAngles / geo.m.nAngles);
 }
@@ -3813,12 +4036,18 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
   //   focalBlur     → aperture + azimuthal sinogram blur (feathery streaks); off = skipped.
   //   quantumNoise  → photon statistics + saturation clipping; off = noiseless (photons0 = 0).
   const feat = ctx.S.ct.features || {};
-  const bh = !!feat.beamHardening, blurOn = !!feat.focalBlur;
+  /* A ray without width catches every step of the skull's edge, and the ramp filter turns that into
+     speckle all over the brain (37 HU, with no photon noise at all). The vendor console's small-field
+     images always get the detector's aperture, on channels fine enough to spare the detail. */
+  const fine = !!g.v && Math.min(sfovMM, fovMM) <= 320;
+  const bh = !!feat.beamHardening, blurOn = !!feat.focalBlur || fine;
   const mu = bh ? setup.mu : { ...setup.mu, muMat: null, bhc: null };   // strip poly data when beam hardening is off
   // fullRecon off → reconstruct at the coarse PREVIEW detector (real-time, low quality) instead
   // of the selected detector; keeps the scan feeling instant when only a quick look is needed.
-  const recMode = feat.fullRecon === false ? QUICK_RT : detMode();
-  const geo = reconGeoM(fovMM, setup.cx || 0, (setup.cy != null ? setup.cy : ISO_Y), recMode, sfovMM);
+  let recMode = feat.fullRecon === false ? (fine ? QUICK_FINE : QUICK_RT) : detMode();
+  // the high-resolution scan: twice the matrix, and the finer sampling to fill it
+  if (g.v?.hiRes && g.recons[0].matrix === 1024 && positions.length * recMode.gridN < 65536) recMode = recMode.fixedPitch ? { ...recMode, gridN: 1024 } : { ...recMode, nDet: recMode.nDet * 2, nAngles: Math.round(recMode.nAngles * 1.5), gridN: recMode.gridN * 2 };
+  const geo = reconGeoM(fovMM, setup.cx || 0, (setup.cy != null ? setup.cy : ISO_Y), recMode, sfovMM); geo.tilt = setup.tilt || 0;
   const photons0 = feat.quantumNoise ? photonsFor(g, geo) : 0;
   const cone = feat.coneBeam ? coneProfile(g.beamColl / MM_PER_UNIT, groupBaseThk(g) / MM_PER_UNIT, geo.m.zSub || 1) : ONE_RAY;
   // Reconstruct the full transverse stack into one contiguous volume so it can be
@@ -3836,7 +4065,7 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
      Distance is measured from the FIRST slice in acquisition order, so a caudocranial scan
      times correctly too (|z - z0| rather than a signed offset). */
   const mmPerSec = couchSpeedMMps(g);
-  const tOfSlice = (i) => sliceTime(g, positions, i, ctx.S.contrast.scanTime);
+  const tOfSlice = (i) => (setup.times ? ctx.S.contrast.scanTime + setup.times[i] : sliceTime(g, positions, i, ctx.S.contrast.scanTime));
   const contrastAt = (t) => {
     const C = ctx.S.contrast;
     return (C.on && C.timeline && C.sVol) ? buildConcLUT(C.timeline, t) : null;
@@ -3847,7 +4076,7 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
   }
   // ---- Python GPU engine (voxel subjects): reconstruct in slice batches ----
   let done = false;
-  if (voxel && ctx.S.ct.backend === 'python' && ctx.S.computeInfo && ctx.compute) {
+  if (voxel && !geo.tilt && ctx.S.ct.backend === 'python' && ctx.S.computeInfo && ctx.compute) {
     try {
       const center = [(phantom.min[0] + phantom.max[0]) / 2, (phantom.min[1] + phantom.max[1]) / 2,
                       (phantom.min[2] + phantom.max[2]) / 2];
@@ -3903,7 +4132,7 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
       // slice, so it takes one.
       const sl = contrastAt(tOfSlice(si));
       if (sl) phantom.setContrast(sl, ctx.S.contrast.sVol, CONTRAST_NS);
-      const sino = projectSlice(phantom, zw, mu, photons0, geo, cone);
+      const sino = projectSlice(phantom, zw, mu, photons0 * (setup.maF ? setup.maF[si] : 1), geo, cone);
       const q = filterSino(blurOn ? sinoBlur(sino, geo.m) : sino, h, geo.ds, geo.m);
       const img = backproject(q, geo);
       vol.set(img, si * N * N);
@@ -3912,14 +4141,21 @@ async function reconstructSlices(g, alive, onProgress, onSlice, setup) {
       await sleep(0);                            // yield so the couch + preview repaint between slices
     }
   }
-  const slices = positions.map((d, i) => ({ d, mu: vol.subarray(i * N * N, (i + 1) * N * N) }));
-  const dz = nz > 1 ? (positions[nz - 1] - positions[0]) / (nz - 1) : groupBaseInterval(g);
-  return { slices, vol, nz, gridN: N, fovMM, z0: positions[0], dz, centerY: geo.cy, muWater: muW, effE };
+  const slices = positions.map((d, i) => ({ d, mu: vol.subarray(i * N * N, (i + 1) * N * N), t: setup.times ? setup.times[i] : undefined }));
+  const n1 = setup.perPass || nz, dz = n1 > 1 ? (positions[n1 - 1] - positions[0]) / (n1 - 1) : groupBaseInterval(g);   // (the volume is one pass over the range)
+  return { slices, vol, tilt: setup.tilt || 0, centerX: geo.cx, nz: n1, gridN: N, fovMM, z0: positions[0], dz, centerY: geo.cy, muWater: muW, effE };
 }
 
 // ---- image storage ----
 function tstamp() { try { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (_) { return ''; } }
 
+// where a console recon sits in the reconstructed volume, and how it is filtered (nothing, without the console)
+function reconTarget(g, r, fovMM) {
+  if (!g.v) return { dfov: fovMM, offRL: 0, offAP: 0 };
+  const a = g.recons[0]; return { dfov: Math.min(fovMM, r.dfov * 10), offRL: r.rl - a.rl, offAP: r.ap - a.ap, kernel: r.kernel, asir: r.asir, mode: r.mode, slot: r.slot, rl: r.rl, ap: r.ap, matrix: r.matrix, iq: r.iq, film: r.film, ...(g.v.type === 'Cardiac' ? { phase: r.phase ?? 75 } : {}), ...(r.slot > 1 ? Con.reconRange(g.v, r.slot) : {}) };
+}
+// what a stored recon asks of the reformatter; the Plus modes read a slightly thicker helical slice
+const reconPrm = (recon) => ({ thk: Math.max(recon.minThk || 0.625, recon.thk || 5) * (recon.mode === 'Plus' ? 1.2 : 1), interval: recon.interval, algo: recon.algo || 'standard', mar: !!recon.mar, kernel: recon.kernel, asir: recon.asir, fov: recon.dfov, offRL: recon.offRL || 0, offAP: recon.offAP || 0 });
 function storeScan(g, i, recon) {
   const S = ctx.S, id = S.ct.nextScanId++;
   const el = acqThkOf(g);                          // detector element = minimum recon thickness
@@ -3930,7 +4166,7 @@ function storeScan(g, i, recon) {
       dose: (() => { const d = doseOf(g); return { ctdiVol: d.ctdiVol, dlp: d.dlp, phantom: d.phantom }; })() },
     gridN: recon.gridN, fovMM: recon.fovMM, muWater: recon.muWater, effE: recon.effE, slices: recon.slices,
     // full volume + geometry for multiplanar resampling
-    vol: recon.vol, nz: recon.nz, z0: recon.z0, dz: recon.dz, centerY: recon.centerY,
+    vol: recon.vol, tilt: recon.tilt || 0, nz: recon.nz, z0: recon.z0, dz: recon.dz, centerY: recon.centerY,
     // Store EVERY planned reconstruction from the group's recon table (plane / thickness /
     // interval / algorithm / MAR / window / sub-range), so each is available to view later.
     // They reformat the one stored transverse volume (like a real MPR workstation).
@@ -3938,7 +4174,7 @@ function storeScan(g, i, recon) {
       id: k + 1,
       name: rpPlaneLabel(r.plane) + ' · ' + fmtNum(Math.max(r.thk, el)) + ' mm · ' + rpAlgoLabel(r.algo) + (r.mar ? ' · MAR' : ''),
       plane: r.plane, pane: RP_PLANE_PANE[r.plane] || 'axial',
-      dfov: recon.fovMM, offRL: 0, offAP: 0,
+      ...reconTarget(g, r, recon.fovMM),
       thk: Math.max(r.thk, el), interval: r.interval, algo: r.algo, mar: !!r.mar,
       ww: r.ww, wl: r.wl, subTop: r.subTop, subBot: r.subBot, minThk: el,
       // only recon 1 is "computed" up front (it's what the slice viewer shows); the recon page
@@ -3957,8 +4193,10 @@ function storeScan(g, i, recon) {
 function enforceStorageLimit() {
   const S = ctx.S;
   if (!S.ct.autoDelete) return;
-  while (S.ct.storage.length > S.ct.storeCap) {
-    const dropped = S.ct.storage.shift();
+  const cap = vendorIface() ? Math.max(S.ct.storeCap, 8) : S.ct.storeCap;
+  for (;;) {                                   // (reserved scan data is not counted, or dropped)
+    const free = S.ct.storage.filter((s) => !s.reserved); if (free.length <= cap) break;
+    const dropped = free[0]; S.ct.storage.splice(S.ct.storage.indexOf(dropped), 1);
     if (S.ct.viewer.scanId === dropped.id) S.ct.viewer.scanId = null;
   }
 }
@@ -3968,13 +4206,13 @@ function renderStorage() {
   const S = ctx.S;
   const cap = ctx.$('ctCapV'); if (cap) cap.textContent = S.ct.storeCap;
   const chk = ctx.$('ctAutoDel'); if (chk) chk.checked = S.ct.autoDelete;
-  if (!S.ct.storage.length) { el.innerHTML = '<div class="ctstore-empty">No scans stored yet.</div>'; return; }
+  if (!S.ct.storage.length && !S.ct.shots.length) { el.innerHTML = '<div class="ctstore-empty">No scans stored yet.</div>'; return; }
   el.innerHTML = S.ct.storage.map(s => {
-    const active = s.id === S.ct.viewer.scanId ? ' active' : '';
+    const active = !S.ct.viewer.shot && s.id === S.ct.viewer.scanId ? ' active' : '';
     return '<div class="ctstore-row' + active + '" data-id="' + s.id + '">'
       + '<span class="cs-open" data-id="' + s.id + '"><b>' + s.label + '</b><small>' + s.ts + ' · ' + s.slices.length + ' slices · ' + s.params.kv + ' kV ' + s.params.ma + ' mA</small></span>'
       + '<button class="cs-del" data-id="' + s.id + '" title="Delete this scan">✕</button></div>';
-  }).join('');
+  }).join('') + S.ct.shots.map((s) => '<div class="ctstore-row' + (s.id === S.ct.viewer.shot ? ' active' : '') + '" data-id="' + s.id + '"><span class="cs-open" data-id="' + s.id + '"><b>' + s.label + '</b><small>' + s.ts + ' · ' + s.note + '</small></span><button class="cs-del" data-id="' + s.id + '" title="Delete this image">✕</button></div>').join('');
 }
 
 // ---- cross-sectional viewer ----
@@ -4039,7 +4277,7 @@ function wireRoi() {
   const at = (e) => { const r = cv.getBoundingClientRect();
     return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
   cv.addEventListener('pointerdown', (e) => {
-    if (!currentScan()) return;
+    if (!currentScan() || ctx.S.ct.viewer.shot) return;
     const [x, y] = at(e); drag = { x, y, moved: false };
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -4094,8 +4332,13 @@ export function ctRenderViewer() {
   if (!ctx) return;
   const S = ctx.S, v = S.ct.viewer, cv = ctx.$('ctSliceCanvas'); if (!cv) return;
   populateScanSelect();
+  const slider = ctx.$('ctSliceSlider'), shot = S.ct.shots.find((s) => s.id === v.shot); ctx.$('ctSlices').classList.toggle('pic', !!shot);
+  if (shot) {                              // the slice a tracked scan was triggered from, and its curve
+    cv.width = shot.cv.width; cv.height = shot.cv.height; cv.getContext('2d').drawImage(shot.cv, 0, 0);
+    if (slider) { slider.max = 0; slider.value = 0; slider.disabled = true; }
+    updateViewerInfo(null, null); updateCtHistogram(null, null); return;
+  }
   const scan = currentScan();
-  const slider = ctx.$('ctSliceSlider');
   if (!scan || !scan.slices.length) {
     cv.width = 128; cv.height = 128;   // placeholder tile ("NO RECONSTRUCTION")
     const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
@@ -4146,6 +4389,13 @@ const RECON_ALGOS = [['standard', 'Standard'], ['edge', 'Edge'], ['blur', 'Blur'
 // Trilinear sample of the volume at world (x mm, y mm relative to ISO_Y, inferior d mm).
 // Returns NaN outside the acquired volume.
 function sampleVol(scan, xmm, yrel, dmm) {
+  if (scan.tilt) {                                    // slices taken on a tilt: where this point lies in them
+    const off = (scan.centerY - ISO_Y) * MM_PER_UNIT, y = yrel + off;
+    return sampleRaw(scan, xmm, y / Math.cos(scan.tilt) - off, dmm - y * Math.tan(scan.tilt));
+  }
+  return sampleRaw(scan, xmm, yrel, dmm);
+}
+function sampleRaw(scan, xmm, yrel, dmm) {
   const N = scan.gridN, nz = scan.nz, p = scan.fovMM / N;
   const fx = xmm / p + (N - 1) / 2, fy = yrel / p + (N - 1) / 2, fz = (dmm - scan.z0) / scan.dz;
   if (fx < -0.5 || fx > N - 0.5 || fy < -0.5 || fy > N - 0.5 || fz < -0.5 || fz > nz - 0.5) return NaN;
@@ -4165,7 +4415,7 @@ function slab(scan, axis, x, yrel, d, ns, step, algo) {
   let acc = algo === 'mip' ? -Infinity : algo === 'minip' ? Infinity : 0, cnt = 0;
   for (let j = 0; j < ns; j++) {
     const o = (j - (ns - 1) / 2) * step;
-    const v = axis === 'z' ? sampleVol(scan, x, yrel, d + o) : axis === 'y' ? sampleVol(scan, x, yrel + o, d) : sampleVol(scan, x + o, yrel, d);
+    const v = axis === 'z' ? sampleRaw(scan, x, yrel, d + o) : axis === 'y' ? sampleVol(scan, x, yrel + o, d) : sampleVol(scan, x + o, yrel, d);
     if (isNaN(v)) continue;
     if (algo === 'mip') acc = Math.max(acc, v); else if (algo === 'minip') acc = Math.min(acc, v); else { acc += v; cnt++; }
   }
@@ -4195,9 +4445,9 @@ function paneImage(scan, pane, cur, prm) {
   const nsZ = Math.max(1, Math.round(prm.thk / (Math.abs(scan.dz) || 1))), nsP = Math.max(1, Math.round(prm.thk / p));
   let w, h, data;
   if (pane === 'axial') {
-    w = N; h = N; data = new Float32Array(N * N);
+    w = N; h = N; data = new Float32Array(N * N); const q = prm.fov ? prm.fov / N : p, ax = prm.offRL || 0, ay = prm.offAP || 0;   // (a recon may be targeted inside the volume)
     for (let oy = 0; oy < N; oy++) for (let ox = 0; ox < N; ox++) {
-      const x = (ox - (N - 1) / 2) * p, yrel = ((N - 1) / 2 - oy) * p;      // top = +y (dorsal)
+      const x = (ox - (N - 1) / 2) * q + ax, yrel = ((N - 1) / 2 - oy) * q + ay;      // top = +y (dorsal)
       data[oy * N + ox] = slab(scan, 'z', x, yrel, cur.z, nsZ, scan.dz, prm.algo);
     }
   } else if (pane === 'coronal') {
@@ -4236,6 +4486,7 @@ function paneImage(scan, pane, cur, prm) {
   if (prm.algo === 'blur') data = filter2D(data, w, h, 'blur');
   else if (prm.algo === 'edge') data = filter2D(data, w, h, 'edge');
   if (prm.mar) applyMAR(data, w, h, scan.muWater);
+  if (prm.kernel || prm.asir) data = Con.imageFilter(data, w, h, prm, scan.muWater);
   return { data, w, h };
 }
 // Reformat one slice of a WINDOW-bound reconstruction at scroll position `pos`. Dispatches on the
@@ -4343,7 +4594,7 @@ function winAxis(scan, recon) {
   if (recon.pane === 'oblique') { const r = (recon.ob && recon.ob.range) || g.fov; return { axis: 'n', lo: -r / 2, hi: r / 2, step: Math.max(recon.interval || adz, 0.5) }; }   // scroll along the plane normal, bounded by the box width
   if (recon.pane === 'coronal') return { axis: 'y', lo: -scan.fovMM / 2, hi: scan.fovMM / 2, step: Math.max(recon.interval || adz, 0.5) };
   if (recon.pane === 'sagittal') return { axis: 'x', lo: -scan.fovMM / 2, hi: scan.fovMM / 2, step: Math.max(recon.interval || adz, 0.5) };
-  return { axis: 'z', lo: g.z0, hi: g.z0 + g.zExt, step: Math.max(recon.interval || adz, adz) };   // axial
+  return { axis: 'z', lo: g.z0, hi: g.z0 + g.zExt, step: Math.max(recon.interval || adz, scan.v?.smooth ? 0.1 : adz) };   // axial
 }
 const winMid = (scan, recon) => { const a = winAxis(scan, recon); return (a.lo + a.hi) / 2; };
 // Build a cross-reference point for a window's current scroll position (the other axes centred).
@@ -4434,7 +4685,7 @@ export function ctRenderRecons() {
 function precomputeRecon(scan, recon) {
   if (recon.cache) return;
   const a = winAxis(scan, recon), pane = recon.pane || 'axial';
-  const prm = { thk: Math.max(recon.minThk || 0.625, recon.thk || 5), interval: recon.interval, algo: recon.algo || 'standard', mar: !!recon.mar };
+  const prm = reconPrm(recon);
   const positions = []; for (let p = a.lo; p <= a.hi + 1e-6; p += a.step) positions.push(p);
   const slices = positions.map(p => { const img = reconSliceImage(scan, recon, p, prm); return { data: img.data, w: img.w, h: img.h }; });
   recon.cache = { positions, slices }; recon.computed = true;
@@ -4477,7 +4728,7 @@ function drawReconWindow(scan, wi) {
   if (!recon) { if (lbl) lbl.textContent = ''; return; }
   if (w.pos == null) w.pos = winMid(scan, recon);
   const pane = recon.pane || 'axial';
-  const prm = { thk: Math.max(recon.minThk || 0.625, recon.thk || 5), interval: recon.interval, algo: recon.algo || 'standard', mar: !!recon.mar };
+  const prm = reconPrm(recon);
   // A pre-computed recon presents its stored slices directly (index by scroll position); otherwise
   // it reformats the base volume on the fly (still fast — the base volume is already in memory).
   let img;
@@ -4946,20 +5197,22 @@ function wireStorage() {
     if (ctx.S.bayContent === 'slices') ctRenderViewer();
   });
   ctx.$('ctStorageClear')?.addEventListener('click', () => {
-    ctx.S.ct.storage.length = 0; ctx.S.ct.viewer.scanId = null;
+    ctx.S.ct.storage.length = ctx.S.ct.shots.length = 0; ctx.S.ct.viewer.scanId = ctx.S.ct.viewer.shot = null;
     renderStorage(); if (ctx.S.bayContent === 'slices') ctRenderViewer();
   });
   ctx.$('ctStorageList')?.addEventListener('click', (e) => {
     const del = e.target.closest('.cs-del');
     if (del) {
       const id = +del.dataset.id, S = ctx.S;
+      if (del.dataset.id[0] === 't') { S.ct.shots = S.ct.shots.filter((s) => s.id !== del.dataset.id); if (S.ct.viewer.shot === del.dataset.id) S.ct.viewer.shot = null; }
       const idx = S.ct.storage.findIndex(s => s.id === id);
       if (idx >= 0) { S.ct.storage.splice(idx, 1); if (S.ct.viewer.scanId === id) S.ct.viewer.scanId = null; }
       renderStorage(); if (S.bayContent === 'slices') ctRenderViewer();
       return;
     }
     const open = e.target.closest('.cs-open');
-    if (open) { ctx.S.ct.viewer.scanId = +open.dataset.id; ctx.S.ct.viewer.slice = 0; renderStorage(); ctx.setContent('slices'); }
+    if (open?.dataset.id[0] === 't') { ctx.S.ct.viewer.shot = open.dataset.id; renderStorage(); ctx.setContent('slices'); }
+    else if (open) { ctx.S.ct.viewer.shot = null; ctx.S.ct.viewer.scanId = +open.dataset.id; ctx.S.ct.viewer.slice = 0; renderStorage(); ctx.setContent('slices'); }
   });
   renderStorage();
 }
@@ -4993,3 +5246,177 @@ function wireSliceViewer() {
     ctx.S.ct.viewer.scanId = +e.target.value; ctRenderRecons();
   });
 }
+
+/* ============================================================================
+   THE VENDOR CONSOLES' CONNECTION
+   ============================================================================
+   Each scanner has its own console (ctConsole.js, ctConsole2.js), which draws the screens and holds the
+   exam; everything it does to the scanner goes through here. A console group is an ordinary scan group whose settings are read off g.v. */
+let console_ = null;                                   // the console in use
+const consoles = {};                                   // each scanner's, once built
+const consoleKey = (k) => { if (console_) console_.key(k); };
+// a console group's acquisition fields, box and mA, from its prescription (g.v, g.autoMA, the recons)
+function readPrescription(g) {
+  Con.followR1(g.recons.map((q) => Object.getPrototypeOf(q)));
+  const v = g.v, c = ctx.S.ct, len = Math.max(1, c.scanLen), sf = scoutFov(), r = g.recons[0], det = Con.detector(v);
+  g.kv = v.kv; g.rotSpeed = v.rot; g.sliceThk = v.thk; g.interval = Con.isHelical(v) ? v.interval : v.thk; g.pitch = Con.isHelical(v) ? Con.pitchOf(v) : 1;
+  g.detRows = det.rows; g.beamColl = v.cov; g.tilt = v.tilt; g.delay = v.prep || 0; g.scanType = 'helical'; g.delayMode = 'time';
+  g.sfovName = v.sfov; g.sfovMM = Con.sfovOf(v);
+  const lo = Math.min(v.start, v.end), hi = Math.max(v.start, v.end, lo + 1), half = Math.min(r.dfov * 10, g.sfovMM) / 2 / sf, x = 0.5 + r.rl / sf, y = 0.5 - r.ap / sf;
+  g.box = { top: (lo - scanStartMM()) / len, bot: (hi - scanStartMM()) / len, apL: x - half, apR: x + half, latL: y - half, latR: y + half };
+  g.recons.forEach((q, i) => { q.mar = !!v.mar; if (!i) { q.thk = v.thk; q.interval = g.interval; } });
+  setConsoleMA(g);
+}
+function setConsoleMA(g) {
+  const m = g.autoMA; if (!m) return;
+  g.ma = Math.max(1, Math.round(Con.meanMA(m, m.auto ? groupDw(g) : null, phantomFor(g.sfovMM))));
+}
+// a drag on the localizer writes back into the prescription, on whole images: `edge` is the end that was
+// dragged ('lo', 'hi'), 'across' for the field of view, or nothing for the whole box
+function consoleFromBox(g, edge) {
+  const v = g.v, len = ctx.S.ct.scanLen, sf = scoutFov(), b = g.box, up = v.end < v.start, step = Con.isHelical(v) ? v.interval : v.thk;
+  const lo = Math.round(scanStartMM() + b.top * len), n = Math.max(1, Math.round((b.bot - b.top) * len / step)), hi = +(lo + n * step).toFixed(3);
+  const anchorHi = Math.round(scanStartMM() + b.bot * len), keepHi = edge === 'lo';
+  const L = keepHi ? +(anchorHi - n * step).toFixed(3) : lo, H = keepHi ? anchorHi : hi;
+  if (edge === 'across') { /* the range stays */ } else if (Con.isCine(v)) { v.start = lo; v.end = lo + v.cov - v.thk; } else { v.start = up ? H : L; v.end = up ? L : H; }
+  const r = Object.getPrototypeOf(g.recons[0]); r.rl = +(((b.apL + b.apR) / 2 - 0.5) * sf).toFixed(1); r.ap = +((0.5 - (b.latL + b.latR) / 2) * sf).toFixed(1); r.dfov = +Math.min((b.apR - b.apL) * sf / 10, g.sfovMM / 10).toFixed(1);
+  Con.followR1(g.recons.map((q) => Object.getPrototypeOf(q)));
+  emit('drag', { g, edge });
+}
+const offGroup = () => { const g = defaultGroups()[1]; g.on = false; return g; };
+const bridge = {
+  get S() { return ctx.S; }, get ct() { return ctx.S.ct; }, get contrast() { return ctx.S.contrast; },
+  // the ECG monitor: its signal (null: none), the trace of it, and the pads taken off with the patient
+  ecg: { signal: () => ecg.signal(), trace: (...a) => ecg.trace(...a), clear: () => ecg.clear() },
+  $: (id) => ctx.$(id), ctx: () => ctx, Sound,
+  sym: SYM, get electrons() { return isElectrons(); },
+  attach(hook, voice) { conHook = hook; conVoice = voice; },
+  setSubject: async (s) => { if (ctx.S.subject === s) return; const sel = ctx.$('subjectSel'); if (sel) sel.value = s; await ctx.setSubject(s); },
+  // the series on the console becomes the scanner's groups: groups = [{ v, ma, recons }], or one set of recons shared by all
+  load(groups, recons, active = 0) {
+    const c = ctx.S.ct, eng = groups.map((q) => ({ ...defaultGroups()[0], on: true, vis: true, cg: 0, v: q.v || q, autoMA: q.ma,
+      recons: (q.recons || recons).map((r, i) => Object.assign(Object.create(r), { plane: r.apps === 'Coronal' ? 'coronal' : r.apps === 'Sagittal' ? 'sagittal' : 'transverse', algo: r.apps === 'MIP' ? 'mip' : 'standard', mar: !!(q.v || q).mar, subTop: 0, subBot: 1, ...(i ? {} : { thk: (q.v || q).thk, interval: Con.isHelical(q.v || q) ? (q.v || q).interval : (q.v || q).thk }) })) }));
+    eng.forEach((g, i) => { g.cg = i; });
+    while (eng.length < N_GROUPS) eng.push(offGroup());
+    c.groups = eng; c.activeGroup = Math.min(active, groups.length - 1); c.activeRecon = -1; c.plan.targetX = c.plan.targetY = c.plan.committedX = c.plan.committedY = 0;
+    this.sync();
+  },
+  // after any edit: the acquisition fields again, then the localizer and the couch's target
+  sync() {
+    const c = ctx.S.ct; for (const g of c.groups) if (g.v) readPrescription(g);
+    if (c.scoutsReady && c.phase === 'planning') { renderScanBoxes(); updatePlan(); }
+  },
+  setActive(i) { ctx.S.ct.activeGroup = i; if (ctx.S.ct.scoutsReady) { renderScanBoxes(); renderSfovLines(); } },
+  dose: (i) => doseOf(grp(i)), monitorDose: (g, n) => monitorDose(g, n, ctx.S.subject), ma: (i) => grp(i).ma,
+  // the most CTDIvol gathered at one level by everything that is on
+  peak() { return studyDoseCheck().peak ?? 0; },
+  setScout(start, end) { const c = ctx.S.ct; c.scanType = 'helical'; c.scanStart = Math.min(start, end); c.scanLen = Math.max(20, Math.abs(end - start)); updateScanMarkers(); updateCTReadouts(); updateConsoleFlash(); },
+  // (rows.here: the couch has been driven to where the first pass begins)
+  scouts: (rows) => { if (rows.more) setPhase('idle'); return rows.here ? acquireScouts(rows) : startScouts(rows); },
+  windowScouts(ww, wl, only) { for (const [id, d] of [['scoutAP', lastAP], ['scoutLAT', lastLAT]]) { if (only && id !== only) continue; const cv = ctx.$(id); cv.scoutW = ww; cv.scoutL = wl; if (d || lastAP || lastLAT) drawScout(cv, d || lastAP || lastLAT); } },
+  layoutScouts: () => layoutScouts(), showScouts: (on) => showScouts(on),
+  // the couch: where a group starts, whether it stands at a position, and a glide to one
+  startOf: (i) => groupStartPos(grp(i)), near: (mm) => Math.abs(ctx.S.ct.tablePos - clampTablePosMM(mm)) <= 1, moving: () => movingToScan, glide: (mm) => (movingToScan ? Promise.resolve() : glideCouch(clampTablePosMM(mm), {})), moveSpeed: () => tableSpec().moveSpeedMMPS,
+  scoutFov: () => scoutFov(), couchHeight: () => (ctPatientY() - backDropU() - FLOOR_Y) * MM_PER_UNIT, get scoutReady() { return ctx.S.ct.scoutsReady; },
+  // the group's own mA along its range, as the scan will modulate it
+  profile: (i) => { const g = grp(i), d = g.autoMA?.auto ? groupDw(g) : null; return d && d.map((w) => Con.autoMA(g.autoMA, w, phantomFor(g.sfovMM))); },
+  spin: (rot) => { if (rot) startGantrySpin(rot); else stopGantrySpin(); },
+  // the gantry comes up to a speed over some seconds, or runs down (0), without x-rays
+  gantry: (rot, secs) => { if (rot) gantryUp(rot, secs); else gantryDown(); }, keepTurning: (on) => { spinOn = on; }, spun: () => spinTo > 0 && performance.now() >= spinEnd,
+  // the gantry's own display: the patient, and the procedure with its landmark
+  gantryName(name, proc = null) { ctx.S.ct.gantryName = name; ctx.S.ct.gantryProc = proc; updateGantryDisplays(); },
+  // a coronal view of a stored scan, to set a retrospective range on
+  coronal: (scan) => ({ ...reconSliceImage(scan, { pane: 'coronal' }, 0, { thk: 5, algo: 'standard' }), ...(({ z0, zExt }) => ({ z0, zExt }))(mprGeom(scan)) }),
+  tilt(deg) { setGantryTilt?.(deg); ctx.S.ct.gantryTilt = deg; updateGantryDisplays(); },
+  run: (opts) => runScan({ ...opts, groups: opts.groups || ctx.S.ct.groups.filter((g) => g.on) }),
+  // Pause holds the next scout or group (`held`); a scan under way finishes
+  pause(on) { holding = !!on; if (on) stopPanelTimer(); }, scoutSpeed: SCOUT_SPEED_MMPS,
+  // Stop Scan: whatever is running ends; localizers already taken are kept
+  stop() {
+    holding = false; const c = ctx.S.ct, had = c.scoutsReady; cancelScout(); cancelScan(); stopGantrySpin(); setBusy(false); setProgress(null); Sound.stopScan(); Sound.stopTableSound(); stopTableMove(); stopPanelTimer(); showPreviewBadge(false);
+    room?.xray(false); emit('xray', false); ctx.ctLiveView(false); setConsoleEnabled(true);
+    if (had) { setPhase('planning'); showScanBoxes(true); renderScanBoxes(); } else { setPhase('idle'); ctx.setContent('3d'); }
+    ctx.syncScene();
+  },
+  newExam: () => resetCTSession(true),
+  /* The scanner made ready for a protocol. The couch stays where it is, and a zero already set still counts. When the
+     protocol brings its own patient, that patient is laid with its landmark on the zero that was set. */
+  async prepare(subject, ref, keep = true) {
+    const c = ctx.S.ct, had = keep && c.isocentred, y = c.tableY, was = ctx.S.subject; if (subject) await this.setSubject(subject);
+    const other = ctx.S.subject !== was; resetCTSession(true, keep && !other); if (!other || !had) return;
+    const mm = landDepth(ctx.S.subject, ref); if (mm == null) return;
+    this.layAt(mm); c.isoZ = c.patient.z; c.tablePos = 0; c.zeroX = c.patient.x; c.isocentred = true; const hl = tableYLimits(); c.tableY = clampV(y, hl.lo, hl.hi); ctx.syncScene(); updateCTReadouts(); updateConsoleFlash();
+  },
+  // the couch where this many mm down the patient lies under the lights
+  layAt(mm) { const c = ctx.S.ct; c.patient.z = clampPatientZ(ctx.S.voxelModel.extentMM[2] / 20 - mm / MM_PER_UNIT); c.tablePos = (c.isoZ - c.patient.z) * MM_PER_UNIT; ctx.syncScene(); },
+  // the console's live picture: the room from the tube, painted into a canvas (null: off), from the top or the side
+  // (seldom, while nothing moves)
+  feed(cv, view = 'ap', slow = false) { ctx.S.ct.feed = cv && { cv, view, slow }; },
+  // a scout as it was taken, on a canvas of its own, head up
+  paintScout(cv, shot, ww, wl) { cv.scoutW = ww; cv.scoutL = wl; drawScout(cv, shot.data); },
+  // a study at one location, over and over (Smart Prep): each sample is the slice as the contrast has it now
+  monitor(loc, { sfovMM, dfovMM, rl, ap }) {
+    const c = ctx.S.ct, sf = scoutFov(), half = dfovMM / 2 / sf, n = (loc - scanStartMM()) / c.scanLen;
+    const g = { ...defaultGroups()[0], monitor: true, detRows: 8, beamColl: 5, sliceThk: 5, sfovMM, box: { top: n, bot: n + 1 / c.scanLen, apL: 0.5 + rl / sf - half, apR: 0.5 + rl / sf + half, latL: 0.5 - ap / sf - half, latR: 0.5 - ap / sf + half } };
+    const hold = c.patient.z; c.patient.z = c.isoZ; const setup = scanSetup(g); setup.positions[0] = loc;
+    const geo = reconGeoM(dfovMM, setup.cx || 0, setup.cy ?? ISO_Y, QUICK_RT, sfovMM), h = buildKernel(geo.ds, geo.m.nDet, geo.m.fixedPitch), mu = { ...setup.mu, muMat: null, bhc: null };
+    c.patient.z = hold;
+    return { g, N: geo.m.gridN, muW: setup.muW, spot: (watch) => vesselSpot(setup, geo, watch), sample() { const z = c.patient.z; c.patient.z = c.isoZ; ctx.contrastLatch?.(); setup.phantom = ctx.buildPhantom(); const img = previewReconSlice(setup, 0, geo, h, mu); c.patient.z = z; return img; } };
+  },
+  roiHU: (img, N, muW, roi) => btrkROIMeanHU(img, N, muW, roi),
+  groupOf: (v) => ctx.S.ct.groups.find((g) => g.v === v),
+  // ---- stored scan data
+  storage: () => ctx.S.ct.storage, scanOf: (id) => ctx.S.ct.storage.find((s) => s.id === id),
+  drop(id) { const st = ctx.S.ct.storage, i = st.findIndex((s) => s.id === id); if (i >= 0) st.splice(i, 1); renderStorage(); }, renderStorage: () => renderStorage(),
+  // recon n of a stored scan: how many images it has, and each as it is asked for
+  reconSpan(scan, r) { if (r.mpr) return { ...r.mpr, axis: 'mpr' }; if (scan.slices.length > scan.nz || scan.nz < 2) return { raw: true, count: scan.slices.length }; const a = winAxis(scan, r); if (r.from != null && a.axis === 'z') { a.lo = Math.max(a.lo, Math.min(r.from, r.to)); a.hi = Math.min(a.hi, Math.max(r.from, r.to)); a.down = r.to < r.from; } return { ...a, count: Math.max(1, Math.round((a.hi - a.lo) / a.step) + 1) }; },
+  reconImage(scan, r, k) {
+    const s = this.reconSpan(scan, r); r.lazy ||= new Map(); if (r.lazy.has(k)) return r.lazy.get(k);
+    let im; const N = scan.gridN;
+    if (r.mpr) im = this.reformat(r.vol || scan, r, r.mpr.from + k * r.mpr.step);
+    else if (s.raw) { const sl = scan.slices[Math.min(k, scan.slices.length - 1)], flip = new Float32Array(N * N); for (let y = 0; y < N; y++) flip.set(sl.mu.subarray((N - 1 - y) * N, (N - y) * N), y * N); im = { data: Con.imageFilter(flip, N, N, r, scan.muWater), w: N, h: N, pos: sl.d, t: sl.t }; }
+    else { const down = s.axis === 'z' && (s.down ?? scan.dz < 0), pos = Math.min(s.hi, Math.max(s.lo, down ? s.hi - k * s.step : s.lo + k * s.step)); im = { ...reconSliceImage(scan, r, pos, reconPrm(r)), pos }; }
+    if (r.lazy.size > 160) r.lazy.delete(r.lazy.keys().next().value); r.lazy.set(k, im); return im;
+  },
+  /* ---- reformats: planes through a stored volume (core/ctConsole.js: reformatPlan). A plane is
+     coronal, sagittal, axial, or turned about the R/L axis; `pos` is its place along its normal, or its angle. */
+  reformat(scan, r, pos) {
+    const g = mprGeom(scan), a = pos * Math.PI / 180, turn = r.plane === 'rotate', fov = r.fov || g.fov;
+    const u = r.plane === 'sagittal' ? [0, -1, 0] : [1, 0, 0], v = r.plane === 'axial' ? [0, 1, 0] : turn ? [0, Math.sin(a), -Math.cos(a)] : [0, 0, -1], n = r.plane === 'sagittal' ? [1, 0, 0] : r.plane === 'axial' ? [0, 0, 1] : turn ? [0, Math.cos(a), Math.sin(a)] : [0, 1, 0];
+    const vExt = r.plane === 'axial' || turn ? fov : g.zExt, C0 = r.at || [0, 0, 0], ob = { u, v, n, fov, vExt, C: r.plane === 'axial' ? [C0[0], C0[1], -(g.z0 + g.zExt / 2)] : C0 };
+    const im = obliqueImageBasis(scan, ob, turn ? 0 : pos, { thk: r.thk, algo: r.algo }); return { data: Con.imageFilter(im.data, im.w, im.h, r, scan.muWater), w: im.w, h: im.h, pos };
+  },
+  // the patient's outline in a volume, mm about its centre: everything denser than `hu`
+  outline(scan, hu) {
+    const N = scan.gridN, p = scan.fovMM / N, cut = scan.muWater * (1 + hu / 1000), q = 3, zs = Math.max(1, Math.floor(scan.nz / 24)); let x0 = N, x1 = -1, y0 = N, y1 = -1; const hx = new Uint32Array(N), hy = new Uint32Array(N);
+    for (let z = 0; z < scan.nz; z += zs) for (let y = 0; y < N; y += q) for (let x = 0; x < N; x += q) if (scan.vol[(z * N + y) * N + x] > cut) { hx[x]++; hy[y]++; }
+    for (let i = 0; i < N; i += q) { if (hx[i] > 4) { x0 = Math.min(x0, i); x1 = i; } if (hy[i] > 4) { y0 = Math.min(y0, i); y1 = i; } }
+    const mm = (i) => +((i - (N - 1) / 2) * p).toFixed(1), g = mprGeom(scan); return { x: x1 < 0 ? [-scan.fovMM / 2, scan.fovMM / 2] : [mm(x0), mm(x1)], y: y1 < 0 ? [-scan.fovMM / 2, scan.fovMM / 2] : [mm(y0), mm(y1)], z: [g.z0, g.z0 + g.zExt], fov: scan.fovMM };
+  },
+  // groups scanned end to end, as one volume in slice order
+  joinScans(list) {
+    if (list.length === 1) return list[0]; const a = list[0], NN = a.gridN * a.gridN, step = Math.abs(a.dz) || 1, at = [];
+    for (const e of list) for (let k = 0; k < e.nz; k++) at.push({ e, k, z: e.z0 + k * e.dz });
+    at.sort((p, q) => p.z - q.z); const keep = at.filter((p, i) => !i || p.z - at[i - 1].z > step * 0.4), vol = new Float32Array(NN * keep.length); keep.forEach((p, i) => vol.set(p.e.vol.subarray(p.k * NN, (p.k + 1) * NN), i * NN));
+    return Object.assign(Object.create(a), { vol, nz: keep.length, z0: keep[0].z, dz: (keep.at(-1).z - keep[0].z) / Math.max(1, keep.length - 1) || step });
+  },
+  target_: (scan, r) => { const a = scan.recons[0]; return { dfov: Math.min(scan.fovMM, r.dfov * 10), offRL: r.rl - (a.rl || 0), offAP: r.ap - (a.ap || 0) }; },
+};
+// the console of the scanner in the room: the other one's exam ends with it
+async function useConsole() {
+  const kind = isElectrons() ? 'electrons' : 'cannon'; if (console_ && console_ === consoles[kind]) return;
+  if (console_) { if (['scanning', 'scout', 'tracking'].includes(ctx.S.ct.phase)) bridge.stop(); console_.leave(); console_ = null; conHook = null; resetCTSession(true); setGantryTilt?.(0); }
+  if (!consoles[kind]) { const m = await (kind === 'electrons' ? import('./ctConsole.js') : import('./ctConsole2.js')); consoles[kind] ||= m.initConsole(bridge); }
+  if (!vendorIface() || (isElectrons() ? 'electrons' : 'cannon') !== kind) return;      // changed again meanwhile
+  console_ = consoles[kind]; console_.start();
+}
+export async function ctSetIface(iface) {
+  const c = ctx.S.ct; if ((c.iface || 'radsim') === iface) return;
+  if (c.phase === 'scanning' || c.phase === 'scout' || c.phase === 'tracking') bridge.stop();
+  c.iface = iface; document.body.classList.toggle('ct-viface', iface === 'vendor');
+  const pov = c.pov; resetCTSession(true, true); if (ctx.S.bayContent !== '3d') { ctx.setContent('3d'); ctx.setCTPov(pov); }   // the camera stays where it is
+  setGantryTilt?.(0); c.scanType = 'helical'; ctApplyVendor(); applyProtocol(c.protocol || 'whole');
+  if (iface === 'vendor') await useConsole(); else { console_?.leave(); console_ = conHook = null; }
+  document.querySelectorAll('#ctIfaceSeg [data-iface]').forEach((b) => b.classList.toggle('on', b.dataset.iface === iface));
+}
+export const ctOpenConsole = () => console_?.open();

@@ -105,6 +105,8 @@
             <button class="hc-anim" data-anim="ct" title="Watch the whole process, start to finish, animated">Animation</button>
             <button class="hc-tut" data-tut="ct" title="Walk through this mode control by control">&#9654; Tutorial</button>
             <button class="hc-tut" data-tut="contrast" title="Iodinated contrast: program the injector, set the patient's circulation, time the scan by bolus tracking">&#9654; Contrast Tutorial</button>
+            <button class="hc-tut" data-tut="ecg" title="A gated heart scan: the ECG monitor, the four pads, the impedance check, and the wave on the console">&#9654; ECG Tutorial</button>
+            <button class="hc-tut" data-tut="vendor" title="A chest on the scanner's own console, from the day's list to the end of the exam. Choose the vendor.">&#9654; Vendor Interface Tutorial</button>
           </div>
         </div>
       </div>
@@ -534,6 +536,30 @@
       </div>
     </div>
 
+    <!-- ============ ECG MONITOR (pull-out, CT room) ============ -->
+    <div class="ctrst ecg ct-only" id="ecgPanel">
+      <button class="ctrst-tab" id="ecgTab" title="ECG monitor"><span>ECG</span></button>
+      <div class="ctrst-body">
+        <div class="ctrst-hdr">
+          <div class="t"><b>ECG</b> / GATING</div>
+          <button class="ctrst-pow" id="ecgOn" aria-pressed="false">OFF</button>
+        </div>
+        <div class="ctrst-pad">
+          <canvas id="ecgScreen" width="480" height="264" aria-label="ECG monitor screen"></canvas>
+          <button class="ecg-btn" id="ecgLink" type="button" aria-pressed="false">Connect to scanner</button>
+          <div class="ecg-tray" id="ecgTray" role="group" aria-label="Electrode pads"></div>
+          <svg id="ecgFig" viewBox="-236 -152 472 504" role="img" aria-label="The front of the patient, arms raised">
+            <ellipse cx="0" cy="-122" rx="58" ry="76" class="body"/><path class="body" d="M-42-62C-44-32-74-16-106-10C-124-60-140-104-150-152L-226-152C-220-60-196 6-174 62C-162 130-151 180-152 230C-154 280-162 318-166 352L166 352C162 318 154 280 152 230C151 180 162 130 174 62C196 6 220-60 226-152L150-152C140-104 124-60 106-10C74-16 44-32 42-62Z"/>
+            <g class="bone"><path d="M-14 2C-50-16-88-8-128-20M14 2C50-16 88-8 128-20M-13 4Q0 14 13 4L12 40L15 128Q0 160-15 128L-12 40Z"/><path d="M-16 44C-60 28 -110 42 -138 78"/><path d="M16 44C60 28 110 42 138 78"/><path d="M-16 74C-60 58 -110 72 -138 108"/><path d="M16 74C60 58 110 72 138 108"/><path d="M-16 104C-60 88 -110 102 -138 138"/><path d="M16 104C60 88 110 102 138 138"/><path d="M-16 134C-60 118 -110 132 -138 168"/><path d="M16 134C60 118 110 132 138 168"/><path d="M-8 158C-40 196-92 226-138 250M8 158C40 196 92 226 138 250"/></g>
+            <g class="site"><circle cx="-95" cy="42" r="26"/><circle cx="95" cy="42" r="26"/><circle cx="-105" cy="285" r="26"/><circle cx="105" cy="285" r="26"/></g>
+            <text x="-222" y="340">R</text><text x="208" y="340">L</text>
+          </svg>
+          <button class="ecg-btn" id="ecgTest" type="button">Check impedance</button>
+          <div class="ecg-z"><div id="ecgRA"></div><div id="ecgLA"></div><div id="ecgRL"></div><div id="ecgLL"></div></div>
+        </div>
+      </div>
+    </div>
+
     <!-- ============ CONTRAST INJECTOR (pull-out, left edge of the bay) ============ -->
     <div class="ctrst" id="ctrstPanel">
       <button class="ctrst-tab" id="ctrstTab" title="Contrast injector"><span>CONTRAST</span></button>
@@ -793,7 +819,8 @@
             <div class="cl">CT scan sound</div>
             <div class="segmini" id="scanSoundSeg">
               <button data-snd="buzz">Classic</button>
-              <button data-snd="ctExposureS1" class="on">Scanner S1</button>
+              <button data-snd="ctExposureS1">Scanner S1</button>
+              <button data-snd="ctScan" class="on">Scanner S2</button>
             </div>
             <button class="sndprev" id="scanSoundPrev" type="button">▶ Preview</button>
           </div>
@@ -926,6 +953,11 @@
         </div>
       </div>
 
+      <div class="grp ct-only" id="ctConsoleGrp">
+        <div class="lab">Scanner console</div>
+        <div class="bod"><button class="protobtn" id="ctConsoleOpen" type="button">Open console</button></div>
+      </div>
+
       <div class="grp ct-only" id="ctSettings">
         <div class="lab">Scout planning</div>
         <div class="bod">
@@ -969,12 +1001,12 @@
             <div class="valchip" id="ctScanStartV">0.0 mm</div></div>
           <div class="row" style="margin-top:8px"><div class="rl">Scan end</div>
             <div class="valchip" id="ctScanEndV">I300.0 mm</div></div>
-          <div class="ctpos">
+          <div class="ctpos" id="ctPosRow">
             <div class="ctposcol">
               <div class="ctposctl"><button id="ctIsocentre" class="ctisobtn" title="Set isocentre (zero table)"></button></div>
               <div class="ctposlab">Zero Table</div>
             </div>
-            <div class="ctposcol">
+            <div class="ctposcol ctonly4">
               <div class="ctposctl"><div class="dpad" id="ctDpad">
                 <button class="dp up" data-dir="up" title="Table in">▲</button>
                 <button class="dp left" data-dir="left" title="Move left">◀</button>
@@ -983,12 +1015,20 @@
               </div></div>
               <div class="ctposlab">Move</div>
             </div>
+            <div class="ctposcol ctonly2">
+              <div class="ctposctl"><button class="ctinout" id="ctTableIn" data-dir="up" title="Table in"></button></div>
+              <div class="ctposlab">Table in</div>
+            </div>
             <div class="ctposcol">
               <div class="ctposctl"><div class="thpad" id="ctTablePad">
                 <button id="ctTableUp" class="thbtn" data-th="up" title="Table up (raise)"></button>
                 <button id="ctTableDown" class="thbtn" data-th="down" title="Table down (lower)"></button>
               </div></div>
               <div class="ctposlab">Height</div>
+            </div>
+            <div class="ctposcol ctonly2">
+              <div class="ctposctl"><button class="ctinout" id="ctTableOut" data-dir="down" title="Table out"></button></div>
+              <div class="ctposlab">Table out</div>
             </div>
           </div>
         </div>
@@ -1177,18 +1217,16 @@
       <div class="grp ct-only" id="ctIfaceGrp">
         <div class="lab">Interface</div>
         <div class="bod">
-          <div class="row"><div class="rl">CT system <small>vendor workflow</small></div></div>
+          <div class="row"><div class="rl">CT system</div></div>
           <div class="seg" id="ctVendorSeg">
             <button data-vendor="electrons" class="on">General Electrons</button>
             <button data-vendor="cannon">Cannon / Toshibuzz</button>
           </div>
-          <div class="note" id="ctVendorNote" style="margin-top:4px"></div>
-          <div class="row" style="margin-top:12px"><div class="rl">Colour scheme</div></div>
-          <div class="seg" id="ctSchemaSeg">
-            <button data-schema="vendor">Vendor-specific</button>
-            <button data-schema="generic" class="on">Generic</button>
+          <div class="row" style="margin-top:12px"><div class="rl">Interface</div></div>
+          <div class="seg" id="ctIfaceSeg">
+            <button data-iface="radsim" class="on">RadSim</button>
+            <button data-iface="vendor">Vendor</button>
           </div>
-          <div class="note" id="ctSchemaNote" style="margin-top:4px"></div>
         </div>
       </div>
 
