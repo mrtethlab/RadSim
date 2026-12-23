@@ -17,6 +17,7 @@ import { ctdiVol, phantomFor, groupDose, monitorDose, axialDose, effectiveMAs, e
 import { AXIAL_COVERAGE_MM, AXIAL_SCOUT_S, axialCollimationMM, axialRows, axialExposureS, axialScoutRange, axialWindow, fitAxialRange } from './core/ctAxial.js';
 import * as Con from './core/ctConsole.js';
 import { widest, WATCH } from './core/ctWatch.js';
+import { landDepth, restOf } from './core/ctLand.js';
 import { roiStats } from './core/ctRoi.js';
 import { buildGantryModel, buildCouchModel, useThree } from './ctModel.js';
 
@@ -41,7 +42,8 @@ const SCOUT_FOV_MM = 180;                       // default (hand); the chest wid
 const scoutFov = () => (ctx && ctx.S.ct.scoutFovMM) || SCOUT_FOV_MM;   // scan/scout FOV width (mm), subject-adaptive
 // CT patient vertical position (world units) for the current table height. Default
 // table height (0) centres the patient at the gantry isocentre.
-function ctPatientY() { return ISO_Y + ctx.S.ct.tableY / MM_PER_UNIT; }
+function ctPatientY() { return ISO_Y + (restOf(ctx.S.subject).y + ctx.S.ct.tableY) / MM_PER_UNIT; }
+const ctPatientX = () => ctx.S.ct.patient.x - restOf(ctx.S.subject).x / MM_PER_UNIT;     // the body in the middle of the couch
 
 const scanLenU = () => ctx.S.ct.scanLen / MM_PER_UNIT;             // scan length in world units
 // Head-first is the only orientation: the couch always feeds the patient INTO the
@@ -55,14 +57,14 @@ function fmtTablePos(mm) { const r = Math.round(mm); return r > 0 ? 'I' + r.toFi
 // the scout's superior edge — negative = superior of the landmark; `len` is the scout
 // length. The landmark 2-char shorthand (SN/IC/XY/OM) is where the tech sets table 0,
 // so the scout start is usually NOT 0 (e.g. a CAP is set at the sternal notch, but the
-// coverage begins ~120 mm above it at the lung apices). `len:0` = use the full model.
+// coverage begins above it, clear of the lung apices). `len:0` = use the full model.
 const LANDMARKS = { SN: 'Sternal notch', IC: 'Iliac crest', XY: 'Xiphoid', OM: 'Orbital margin', MM: 'Medial malleolus' };
 const CT_PROTOCOLS = [
   { id: 'whole',     name: 'Whole scout',              land: '',   start: 0,    len: 0 },
-  { id: 'cap',       name: 'Chest / Abdomen / Pelvis', land: 'SN', start: -120, len: 640 },
-  { id: 'chest',     name: 'Chest',                    land: 'SN', start: -60,  len: 340 },
+  { id: 'cap',       name: 'Chest / Abdomen / Pelvis', land: 'SN', start: -80,  len: 720 },
+  { id: 'chest',     name: 'Chest',                    land: 'SN', start: -40,  len: 340 },
   { id: 'abdomen',   name: 'Abdomen',                  land: 'XY', start: -20,  len: 300 },
-  { id: 'abdpelvis', name: 'Abdomen / Pelvis',         land: 'XY', start: -20,  len: 440 },
+  { id: 'abdpelvis', name: 'Abdomen / Pelvis',         land: 'XY', start: -20,  len: 490 },
   { id: 'lspine',    name: 'Lumbar Spine',             land: 'IC', start: -180, len: 300 },
   // the head on the Skull (0.6 mm, its OML square to the long axis, as a head is laid for CT)
   { id: 'head',      name: 'Head',                     land: 'OM', start: -130, len: 170, subject: 'skull' },
@@ -256,7 +258,7 @@ function clampTablePosMM(tp) {
 // ±80 mm fine-adjust window applies otherwise (the full patient-loading drop isn't simulated,
 // matching e.g. General Electrons' "vertical scannable range 791–991 mm" — you scan near the top of the range).
 function tableYLimits() {
-  const s = tableSpec(), topAtZero = (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT;   // cradle-top height (mm) at tableY = 0
+  const s = tableSpec(), topAtZero = (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT + restOf(ctx.S.subject).y;   // cradle-top height (mm) at tableY = 0
   // hi never drops below 0 so the default "centred" position stays reachable for thin subjects
   return { lo: Math.max(-80, s.topMinMM - topAtZero), hi: Math.max(0, Math.min(80, s.topMaxMM - topAtZero)) };
 }
@@ -349,10 +351,10 @@ function drawTopScreen() {
     g.textAlign = 'center'; g.font = '16px Arial'; g.fillStyle = '#e2eefc'; g.fillText(S.ct.gantryName ?? (vendorIface() ? '' : 'John Smith'), W / 2, 128);
     // bottom: the OM/XY/IC anatomic-zero pads — replaced by "protocol name + shorthand box" once
     // a protocol is selected
-    const proto = CT_PROTOCOLS.find(p => p.id === S.ct.protocol);
+    const proto = vendorIface() ? S.ct.gantryProc : CT_PROTOCOLS.find(p => p.id === S.ct.protocol);
     if (proto && proto.id !== 'whole') {
       g.textAlign = 'left'; g.font = 'bold 17px Arial'; g.fillStyle = '#e2eefc';
-      g.fillText(proto.name.length > 20 ? proto.name.slice(0, 19) + '…' : proto.name, 12, 170);
+      g.fillText(proto.name, 12, 170, W - 84);
       g.fillStyle = '#c9dbf3'; cvRoundRect(g, W - 62, 146, 50, 34, 6); g.fill();
       g.fillStyle = '#163e7c'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.fillText(proto.land || '—', W - 37, 170);
     } else {
@@ -369,8 +371,15 @@ function drawTopScreen() {
     g.fillStyle = '#22588c'; g.fillRect(0, 0, W, 34);
     g.fillStyle = '#ffffff'; g.fillRect(26, 20, W - 52, 5);
     g.textAlign = 'center'; g.fillStyle = '#ffffff';
-    g.font = 'italic 17px Georgia, serif'; g.textAlign = 'right'; g.fillText('Precision', W / 2 + 62, 74);
-    g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
+    const proc = vendorIface() && S.ct.gantryProc;
+    if (proc) {                                             // an exam is open: who, what, and the landmark to zero on
+      g.font = '17px Arial'; g.fillText(S.ct.gantryName || '', W / 2, 66, W - 24);
+      g.font = 'bold 22px Arial'; g.fillText(proc.name, W / 2, 98, W - 24);
+      g.font = '16px Arial'; g.fillStyle = '#d9ebf8'; g.fillText(proc.ref, W / 2, 124, W - 24);
+    } else {
+      g.font = 'italic 17px Georgia, serif'; g.textAlign = 'right'; g.fillText('Precision', W / 2 + 62, 74);
+      g.font = 'italic bold 34px Georgia, serif'; g.textAlign = 'center'; g.fillText('Aqualion', W / 2, 108);
+    }
     g.font = 'bold 18px "Courier New", monospace';
     g.fillStyle = '#d7f5e2'; g.textAlign = 'left'; g.fillText((th > 0 ? '+' : '') + th + 'mm', 18, 168);
     g.fillStyle = '#ffe0b0'; g.textAlign = 'right'; g.fillText(fmtTablePos(S.ct.tablePos), W - 18, 168);
@@ -513,10 +522,10 @@ export function ctSyncScene() {
   three.handGroup.rotation.y = 0;      // head-first only — no patient flip
   if (isCT) {
     const py = ctPatientY();
-    S.ct.patientY = py;                                 // buildPhantom bakes this y
+    S.ct.patientY = py; S.ct.patientX = ctPatientX();   // buildPhantom bakes these
     // patient rides the couch: table height in y, direction-pad offset in x/z. The
     // scan animation later drives couch.position.z + handGroup.position.z directly.
-    three.handGroup.position.x = S.ct.patient.x;
+    three.handGroup.position.x = S.ct.patientX;
     three.handGroup.position.y = py;
     three.handGroup.position.z = S.ct.patient.z;
     // pad sits at the patient's posterior surface so the whole model rests ON the table
@@ -604,8 +613,9 @@ export function ctApplyMode(mode) { applyMode(mode); }
 
 // Tear down the CT scout session to a clean slate: no scouts, no live-view mirror,
 // idle console, patient/couch/isocentre zeroed. Called on every mode switch so the
-// two modes never share leftover state.
-function resetCTSession(keepView = false) {
+// two modes never share leftover state. (keepCouch: a new exam for the patient already on the table,
+// which stays where it was put, zeroed or not.)
+function resetCTSession(keepView = false, keepCouch = false) {
   const c = ctx.S.ct;
   emit('reset');
   cancelScout();                  // stop any in-flight scout acquisition
@@ -615,11 +625,13 @@ function resetCTSession(keepView = false) {
   ctx.ctLiveView(false);          // stop the tube-POV mirror if a build was running
   c.scoutsReady = false;
   c.liveView = false;
-  c.isocentred = false;
-  c.isoZ = 0;
-  c.tablePos = 0;
-  c.tableY = 0;                    // default table height is the centred position
-  c.patient.x = 0; c.patient.z = 0;
+  if (!keepCouch) {
+    c.isocentred = false;
+    c.isoZ = 0;
+    c.tablePos = 0;
+    c.tableY = 0;                    // default table height is the centred position
+    c.patient.x = 0; c.patient.z = 0;
+  } else if (!c.isocentred) { c.isoZ = c.patient.z; c.tablePos = 0; }      // no zero to keep: read from here
   if (!keepView) ctx.setCTPov('ap');   // back to the AP perspective
   lastAP = lastLAT = null;
   ctx.$('ctScouts')?.classList.remove('show');
@@ -757,10 +769,12 @@ function wireCTSettings() {
   });
   // isocentre confirm — zero the table position reading (patient stays put)
   $('ctIsocentre')?.addEventListener('click', () => {
-    if (S.ct.phase !== 'idle') return;   // zeroing only makes sense during scouting
-    S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
+    if (zeroLocked(S.ct.phase) || movingToScan) return;
+    // a vendor's console: a zero somewhere else sends the localizers back to be taken again
+    if (S.ct.phase !== 'idle' && !atZero()) { emit('rezero'); S.ct.scoutsReady = false; showScanBoxes(false); setPhase('idle'); ctx.setContent('3d'); ctx.syncScene(); }
+    S.ct.zeroX = S.ct.patient.x; S.ct.tablePos = 0; S.ct.isoZ = S.ct.patient.z; S.ct.isocentred = true;
     // an Axial plan's cone is centred on the landmark, so the couch is already where it scouts
-    setHint(axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
+    setHint(vendorIface() ? 'Table zeroed at the anatomic landmark.' : axialPlan() ? 'Table zeroed at the anatomic landmark — the wide cone is centred on it; press START to acquire scouts.'
       : isElectrons() ? 'Table zeroed at the anatomic landmark — press START to acquire scouts.'
       : 'Table zeroed at the anatomic landmark — press MOVE TO SCAN to travel to the scout start.');
     updateCTReadouts(); updateConsoleFlash();
@@ -788,6 +802,7 @@ function wireCTSettings() {
   wireHoldRepeat($('ctPosRow'), 'button[data-dir]', (b) => {
     // lateral limit = the tighter of bore clearance and the vendor spec (General Electrons: no lateral
     // movement at all; Cannon/Toshibuzz Lateral Slide: ±85 mm)
+    if (vendorIface() && (zeroLocked(S.ct.phase) || movingToScan)) return;      // the couch is the scan's until it ends
     const p = S.ct.patient, dmm = STEP * MM_PER_UNIT, xLim = Math.min(maxPatientX(), tableSpec().latMM / MM_PER_UNIT);
     switch (b.dataset.dir) {
       // in/out clamps to the physical cradle travel (vendor spec); the readout is derived from
@@ -835,7 +850,7 @@ function updateCTReadouts() {
   // scan start/end read RED until the table is zeroed (isocentre set)
   ['ctScanStartV', 'ctScanEndV'].forEach((id) => { const el = $(id); if (el) el.classList.toggle('unzeroed', !S.ct.isocentred); });
   // the Zero Table button asks to be pressed only while scouting (idle) and un-zeroed
-  $('ctIsocentre')?.classList.toggle('needzero', !S.ct.isocentred && S.ct.phase === 'idle');
+  $('ctIsocentre')?.classList.toggle('needzero', !S.ct.isocentred && !zeroLocked(S.ct.phase));
   emit('table');
   updateGantryDisplays();                       // mirror the readouts onto the 3D gantry screens
 }
@@ -914,6 +929,12 @@ function wireCTConsole() {
   setPhase('idle');
 }
 
+/* When the zero key is dead. RadSim's own plan holds it from the first scout on; a vendor's console only while the
+   scanner is running, so a table that was moved can always be zeroed again. */
+const RUNNING = new Set(['scout', 'moving', 'tracking', 'scanning']);
+const zeroLocked = (p) => (vendorIface() ? RUNNING.has(p) : p !== 'idle');
+const atZero = () => { const c = ctx.S.ct; return Math.abs(c.tablePos) < 0.5 && Math.abs(c.patient.x - (c.zeroX ?? c.patient.x)) < 0.05; };
+
 function setPhase(p) {
   const { S, $ } = ctx;
   S.ct.phase = p; emit('phase', p);
@@ -921,10 +942,8 @@ function setPhase(p) {
   // transient phases (scout/moving/scanning/done) flash nothing
   if (p !== 'planning') { S.ct.moveBlit = null; showTableReminder(false); }
   updateConsoleFlash();
-  // zeroing the table only makes sense while scouting — once scouts are being/have been
-  // acquired the Zero Table button is disabled (and can no longer flash)
   const iso = $('ctIsocentre');
-  if (iso) { iso.disabled = (p !== 'idle'); if (iso.disabled) iso.classList.remove('needzero', 'flashiso'); }
+  if (iso) { iso.disabled = zeroLocked(p); iso.classList.toggle('needzero', !iso.disabled && !S.ct.isocentred); if (iso.disabled) iso.classList.remove('flashiso'); }
   renderScanTypeSeg();          // the scan type is chosen before the scouts, like the zero
   const labels = { idle: 'CT · STANDBY', scout: 'CT · SCOUT', planning: 'CT · PLAN SCAN',
                    moving: 'CT · TABLE MOVE', tracking: 'CT · BOLUS TRACKING',
@@ -5250,13 +5269,14 @@ const bridge = {
   layoutScouts: () => layoutScouts(), showScouts: (on) => showScouts(on),
   // the couch: where a group starts, whether it stands at a position, and a glide to one
   startOf: (i) => groupStartPos(grp(i)), near: (mm) => Math.abs(ctx.S.ct.tablePos - clampTablePosMM(mm)) <= 1, moving: () => movingToScan, glide: (mm) => (movingToScan ? Promise.resolve() : glideCouch(clampTablePosMM(mm), {})), moveSpeed: () => tableSpec().moveSpeedMMPS,
-  scoutFov: () => scoutFov(), couchHeight: () => (ISO_Y - backDropU() - FLOOR_Y) * MM_PER_UNIT + ctx.S.ct.tableY, get scoutReady() { return ctx.S.ct.scoutsReady; },
+  scoutFov: () => scoutFov(), couchHeight: () => (ctPatientY() - backDropU() - FLOOR_Y) * MM_PER_UNIT, get scoutReady() { return ctx.S.ct.scoutsReady; },
   // the group's own mA along its range, as the scan will modulate it
   profile: (i) => { const g = grp(i), d = g.autoMA?.auto ? groupDw(g) : null; return d && d.map((w) => Con.autoMA(g.autoMA, w, phantomFor(g.sfovMM))); },
   spin: (rot) => { if (rot) startGantrySpin(rot); else stopGantrySpin(); },
   // the gantry comes up to a speed over some seconds, or runs down (0), without x-rays
   gantry: (rot, secs) => { if (rot) gantryUp(rot, secs); else gantryDown(); }, keepTurning: (on) => { spinOn = on; }, spun: () => spinTo > 0 && performance.now() >= spinEnd,
-  gantryName(name) { ctx.S.ct.gantryName = name; updateGantryDisplays(); },
+  // the gantry's own display: the patient, and the procedure with its landmark
+  gantryName(name, proc = null) { ctx.S.ct.gantryName = name; ctx.S.ct.gantryProc = proc; updateGantryDisplays(); },
   // a coronal view of a stored scan, to set a retrospective range on
   coronal: (scan) => ({ ...reconSliceImage(scan, { pane: 'coronal' }, 0, { thk: 5, algo: 'standard' }), ...(({ z0, zExt }) => ({ z0, zExt }))(mprGeom(scan)) }),
   tilt(deg) { setGantryTilt?.(deg); ctx.S.ct.gantryTilt = deg; updateGantryDisplays(); },
@@ -5271,6 +5291,16 @@ const bridge = {
     ctx.syncScene();
   },
   newExam: () => resetCTSession(true),
+  /* The scanner made ready for a protocol. The couch stays where it is, and a zero already set still counts. When the
+     protocol brings its own patient, that patient is laid with its landmark on the zero that was set. */
+  async prepare(subject, ref, keep = true) {
+    const c = ctx.S.ct, had = keep && c.isocentred, y = c.tableY, was = ctx.S.subject; if (subject) await this.setSubject(subject);
+    const other = ctx.S.subject !== was; resetCTSession(true, keep && !other); if (!other || !had) return;
+    const mm = landDepth(ctx.S.subject, ref); if (mm == null) return;
+    this.layAt(mm); c.isoZ = c.patient.z; c.tablePos = 0; c.zeroX = c.patient.x; c.isocentred = true; const hl = tableYLimits(); c.tableY = clampV(y, hl.lo, hl.hi); ctx.syncScene(); updateCTReadouts(); updateConsoleFlash();
+  },
+  // the couch where this many mm down the patient lies under the lights
+  layAt(mm) { const c = ctx.S.ct; c.patient.z = clampPatientZ(ctx.S.voxelModel.extentMM[2] / 20 - mm / MM_PER_UNIT); c.tablePos = (c.isoZ - c.patient.z) * MM_PER_UNIT; ctx.syncScene(); },
   // the console's live picture: the room from the tube, painted into a canvas (null: off), from the top or the side
   // (seldom, while nothing moves)
   feed(cv, view = 'ap', slow = false) { ctx.S.ct.feed = cv && { cv, view, slow }; },
@@ -5336,7 +5366,7 @@ export async function ctSetIface(iface) {
   const c = ctx.S.ct; if ((c.iface || 'radsim') === iface) return;
   if (c.phase === 'scanning' || c.phase === 'scout' || c.phase === 'tracking') bridge.stop();
   c.iface = iface; document.body.classList.toggle('ct-viface', iface === 'vendor');
-  const pov = c.pov; resetCTSession(true); if (ctx.S.bayContent !== '3d') { ctx.setContent('3d'); ctx.setCTPov(pov); }   // the camera stays where it is
+  const pov = c.pov; resetCTSession(true, true); if (ctx.S.bayContent !== '3d') { ctx.setContent('3d'); ctx.setCTPov(pov); }   // the camera stays where it is
   setGantryTilt?.(0); c.scanType = 'helical'; ctApplyVendor(); applyProtocol(c.protocol || 'whole');
   if (iface === 'vendor') await useConsole(); else { console_?.leave(); console_ = conHook = null; }
   document.querySelectorAll('#ctIfaceSeg [data-iface]').forEach((b) => b.classList.toggle('on', b.dataset.iface === iface));

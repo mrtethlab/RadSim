@@ -652,7 +652,7 @@ export const CONSOLE_STEPS = [
       + 'patient and prescribe the scan. The strip on the right is the desk: the three keys that stop, '
       + 'start and move the table, the table position, a live picture from the tube\'s side, and the scouts. Nothing on the '
       + 'large screen can expose the patient. Only the keys can.',
-    before: () => ccOpen(),
+    before: async () => { await ccOpen(); CC()?.app.clearTable(); },          // a zero left from before would skip that step
   },
   {
     sel: '.cc [data-a="nav:schedule"]',
@@ -685,8 +685,8 @@ export const CONSOLE_STEPS = [
     sel: '.cc .scrn table.t',
     title: 'Series 1: the scouts',
     text: 'Each row is one scout. Click any cell to change it, type the new value and press Enter. <b>S</b> and <b>I</b> are millimetres '
-      + 'superior and inferior to the landmark, so S60 to I280 starts 6 cm above the sternal notch '
-      + 'and ends 28 cm below it. Plane 0 is the frontal view and 90 the lateral. The locations are '
+      + 'superior and inferior to the landmark, so S40 to I300 starts 4 cm above the sternal notch '
+      + 'and ends 30 cm below it. Plane 0 is the frontal view and 90 the lateral. The locations are '
       + 'red until the table has been zeroed. On the picture, click the feet or the space in front of the '
       + 'face to change how the patient lies.',
     before: ccExam(0),
@@ -705,7 +705,7 @@ export const CONSOLE_STEPS = [
     text: 'The couch has been driven in for you, with the light on the sternal notch (<b>SN</b>, the '
       + 'reference this protocol asks for). Zero the table here. Every location on the console is '
       + 'counted from this point, so a wrong landmark shifts the whole scan.',
-    before: async () => { await ccExam(0)(); if (!S().ct.isocentred) CC()?.app.bringTo(45); CC()?.app.close(); },
+    before: async () => { await ccExam(0)(); if (!S().ct.isocentred) CC()?.app.bringTo(); CC()?.app.close(); },
     goal: { label: 'Set the landmark', done: () => !!S().ct.isocentred },
   },
   {
@@ -878,7 +878,7 @@ export const CONSOLE2_STEPS = [
     text: 'One screen for the whole exam. The panel at the top left never changes: disk space, the queues, '
       + 'couch position and height, and how hot the tube is. The strip along the bottom is the key panel. '
       + 'Only its keys can move the couch or make x-rays.',
-    before: cxOpen(),
+    before: async () => { await cxOpen()(); CC()?.app.clearTable(); },
   },
   {
     sel: '.c2 [data-a="appoint"]',
@@ -919,7 +919,7 @@ export const CONSOLE2_STEPS = [
     title: 'Zero at the sternal notch',
     text: 'The couch has been driven in for you, with the light on the sternal notch (<b>SN</b>). Zero it here. '
       + 'If the zero is in the wrong place, every scan in the list is off by the same amount.',
-    before: async () => { await cxExam()(); if (!S().ct.isocentred) CC()?.app.bringTo(45); CC()?.app.close(); },
+    before: async () => { await cxExam()(); if (!S().ct.isocentred) CC()?.app.bringTo(); CC()?.app.close(); },
     goal: { label: 'Set the couch zero', done: () => !!S().ct.isocentred },
   },
   {
@@ -934,7 +934,7 @@ export const CONSOLE2_STEPS = [
     title: 'Confirm',
     text: 'Confirm sends the settings to the scanner. It does not move anything or make x-rays. '
       + 'The message at the corner of the picture says what the scanner is waiting for next.',
-    before: async () => { await cxExam()(); if (CC() && !S().ct.isocentred) { CC().app.bringTo(45); $('ctIsocentre')?.click(); } },   // zeroed for whoever skipped it
+    before: async () => { await cxExam()(); if (CC() && !S().ct.isocentred) { CC().app.bringTo(); $('ctIsocentre')?.click(); } },   // zeroed for whoever skipped it
     goal: { label: 'Press Confirm', done: () => !!CC()?.state.armed || cxScouted() },
   },
   {

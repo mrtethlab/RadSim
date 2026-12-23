@@ -8,6 +8,7 @@
    a series on this screen IS the scanner's scan groups. */
 import './ctConsole.css';
 import * as C from './core/ctConsole.js';
+import { landDepth } from './core/ctLand.js';
 import { fits } from './ctConsoleShared.js';
 import { makeScreens } from './ctConsoleScreens.js';
 import { makeDialogs } from './ctConsoleDialogs.js';
@@ -132,7 +133,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     ...p.series.map((s, i) => ({ kind: 'rx', number: i + 2, ...(s.recons?.[0]?.film ? C.copy(s) : C.mkSeries({ ref: p.ref, ...s })), stage: 'rx', scanned: false }))];
   async function startExam(p, patient, from = null) {
     st.busy = 'Loading patient…'; dirty(); mute = true;
-    try { if (!fits(p.subject, b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
+    try { await b.prepare(!fits(p.subject, b.S.subject) && p.subject, p.ref); } finally { mute = false; st.busy = ''; }
     st.exam = { number: st.nextExam++, date: Date.now(), patient, protocol: p, from, series: seriesOf(p), cur: 0, dlp: 0, cardiac: p.series.some((s) => s.groups?.some((g) => g.type === 'Cardiac')) };
     st.screen = 'rx'; st.over = []; st.armed = st.after = null; st.sel = 0; st.slot = 1; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
     if (!st.recent.some((q) => C.libKey(q) === C.libKey(p))) st.recent.unshift(C.copy(p)); st.recent.length = Math.min(st.recent.length, 12);
@@ -140,10 +141,11 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   }
   // an added protocol for another part of the body: its own patient model where it needs one, landmark and scouts
   async function newLocalizers(p) {
-    const x = st.exam, s0 = x.series[0]; st.busy = 'Loading patient…'; dirty(); mute = true; try { if (!fits(p.subject, b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
-    s0.scouts = seriesOf(p)[0].scouts; s0.ref = p.ref; s0.scanned = false; s0.stage = 'rx'; st.armed = null; st.ssel = 0; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
+    const x = st.exam, s0 = x.series[0]; st.busy = 'Loading patient…'; dirty(); mute = true; const other = !fits(p.subject, b.S.subject); try { await b.prepare(other && p.subject, p.ref, other || s0.ref === p.ref); } finally { mute = false; st.busy = ''; }
+    x.part = p; s0.scouts = seriesOf(p)[0].scouts; s0.ref = p.ref; s0.scanned = false; s0.stage = 'rx'; st.armed = null; st.ssel = 0; b.setScout(p.scout[0], p.scout[1]); showName(); show(0);
   }
-  const showName = () => b.gantryName(st.exam && st.gantryInfo ? st.exam.patient.name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '');
+  // on the gantry's display: the procedure and its landmark, and the patient unless that was turned off
+  const showName = () => { const x = st.exam, p = x && (x.part || x.protocol); b.gantryName(x && st.gantryInfo ? x.patient.name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '', p && { name: p.name, land: p.ref }); };
   // put a series on the console and on the scanner
   function show(i) {
     const e = st.edit || st.exam; e.cur = Math.max(0, Math.min(e.series.length - 1, i)); st.sel = 0; const s = cur();
@@ -283,7 +285,8 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
     else if (type === 'stored') { const s = st.armed?.s; if (s) { Object.assign(d.entry, { exam: st.exam.number, series: s.number, group: d.i + 1, desc: s.desc, v: C.copy(d.g.v), ref: s.ref }); (s.scans ||= []).push(d.entry.id); d.entry.label = `${st.exam.number}/${s.number} · ${s.desc}` + (s.groups.length > 1 ? ' · G' + (d.i + 1) : ''); const jobs = enqueue(d.entry, s, st.exam); A.mpr.stored(s, d.i, d.entry, jobs); d.g.v.done = true; b.renderStorage(); if (A.mon.popped) A.mon.show('img'); } }
     else if (type === 'drag') { const s = cur(); d.g.v.setS = d.g.v.setE = true; if (s?.kind === 'rx') { if (s.stage !== 'rx') { s.stage = 'rx'; st.armed = null; } dirty(); } }
     else if (type === 'table') { if (st.open && !st.scanning) dirty(); if (b.ct.isocentred && examOpen()) document.getElementById('ctConsoleOpen')?.classList.add('flash'); }
-    else if (type === 'reset' && !mute && st.exam) {   // the patient on the couch was changed in the room: the localizers go with them
+    else if (((type === 'reset' && !mute) || type === 'rezero') && st.exam) {   // another patient, or another zero, in the room: the localizers go with it
+      if (type === 'rezero' && st.armed) halt();
       st.exam.series[0].scanned = false; st.exam.series[0].stage = 'rx'; st.exam.series[0].scouts.forEach((r) => { r.taken = false; }); st.armed = st.after = null; st.scanning = false; st.sp = null; st.hold = null; st.run = null; st.exam.cur = 0; setTimeout(() => { const s = st.exam?.series[0]; if (s) b.setScout(s.scouts[0].start, s.scouts[0].end); }, 0); dirty();
     }
   }
@@ -312,7 +315,7 @@ ${C2.on && b.ctx().contrastReady?.() && !A.linked() ? `<button class="db ${clock
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') dirty(); };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { pause, fence, finished, closePartial, newLocalizers, close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
+  Object.assign(A, { pause, fence, finished, closePartial, newLocalizers, close: () => { close(); b.ctx().setContent('3d'); }, log, cur, examOpen, screenName, dirty, push, pop, ask, keys, key, stopAll, startExam, show, showName, edited, select, linked, canEnhance, setContrast, doseRows, noteFor, confirm, enqueue, bringTo: (mm = landDepth(b.S.subject, (st.exam?.part || st.exam?.protocol)?.ref) ?? 0) => b.layAt(mm), clearTable: () => { if (!st.exam) { mute = true; b.newExam(); mute = false; dirty(); } }, endExam, findProtocol, findAny, seriesOf, open, reload: push2,
     actions: { close: () => A.close(), key, mon: () => A.mon.toggle(), monpop: () => A.mon.popOut(), inject: () => { const x = b.ctx(); if (x.contrastRunning?.()) x.contrastReset(); else x.contrastStart(); } }, inputs: {} });
   makePrep(A); A.mpr = makeMPR(A); A.dlg = makeDialogs(A); A.mon = makeMonitor(A); A.screens = makeScreens(A);
   return { key, open, state: st, app: A, start() { b.attach(hook, A.voice); }, leave() { if (st.scanning) stopAll(); if (st.exam) { st.exams.unshift(st.exam); st.exam.ended = Date.now(); } st.exam = null; st.edit = null; st.armed = st.after = null; st.draft = null; st.hint = ''; st.screen = 'new'; st.over = []; st.dialogs = []; A.mon.toggle(false); close(); b.gantryName(undefined); } };

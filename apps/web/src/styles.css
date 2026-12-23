@@ -278,6 +278,8 @@ body.mode-ct .ct-only{display:block}
 /* CT: a vendor console does its own planning, so its button takes the place of the scout and scan planners */
 body.ct-viface #ctSettings, body.ct-viface #ctScouts .scangroups, body.ct-viface #ctScouts .scanplan-hdr{display:none!important}
 body:not(.ct-viface) #ctConsoleGrp{display:none!important}
+/* a vendor's machine keys are on its own desk */
+body.ct-viface #ctConsole :is(.ctbtns,.ctbtns-lab){display:none!important}
 #ctConsoleOpen{width:100%;padding:12px;font-size:14px}
 #ctConsoleOpen.flash{animation:ccflash 1s steps(2) infinite}
 @keyframes ccflash{50%{filter:brightness(1.6)}}

@@ -10,6 +10,7 @@
 import './ctConsole2.css';
 import * as C from './core/ctConsole2.js';
 import { copy, ageYears, LANGUAGES, SCHEDULE } from './core/ctConsole.js';
+import { landDepth } from './core/ctLand.js';
 import { fits, makeVoice } from './ctConsoleShared.js';
 import { makeScreens } from './ctConsole2Screens.js';
 import { makeViews } from './ctConsole2Views.js';
@@ -203,7 +204,8 @@ export function initConsole(b) {
     } else if (type === 'scan') { const r = st.run; if (r?.elOf) { r.el = r.elOf(d.g); r.t0 = Date.now(); r.s = d.s; r.plan = r.plans.get(r.el); A.views.follow(); dirty(); } }
     else if (type === 'stored') stored(d);
     else if (type === 'table') { if (!st.run && st.open) A.live(); if (b.ct.isocentred && st.exam) document.getElementById('ctConsoleOpen')?.classList.add('flash'); }
-    else if (type === 'reset' && !mute && st.exam) {          // the patient on the couch was changed in the room: the scanograms go with them
+    else if (((type === 'reset' && !mute) || type === 'rezero') && st.exam) {          // another patient, or another zero, in the room: the scanograms go with it
+      if (type === 'rezero') { if (st.run) stopAll(); stopSpin(); }
       for (const e of st.exam.els) if (C.isScano(e)) { e.done = false; e.dose = null; } st.run = null; st.mon = null; st.sv = null; st.armed = false; st.view = 'gantry'; st.exam.from = 0; st.sel = 0; const s = st.exam.els.find(C.isScano); setTimeout(() => { if (st.exam && s) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); }, 0); dirty();
     }
   }
@@ -234,11 +236,11 @@ export function initConsole(b) {
   const protocols = () => (st.lib === 'User' ? C.LIBRARY.map((p) => st.user[p.no] || p).filter((p) => !p.gone).concat(Object.values(st.user).filter((p) => p.own)) : st.lib === 'Default' ? C.LIBRARY : []);
   async function openExam(p) {
     st.busy = 'Loading the exam plan.'; mute = true; dirty();
-    try { if (!fits(p.subject, b.S.subject)) await b.setSubject(p.subject); b.newExam(); } finally { mute = false; st.busy = ''; }
+    try { await b.prepare(!fits(p.subject, b.S.subject) && p.subject, p.ref); } finally { mute = false; st.busy = ''; }
     const pt = st.pt, name = [pt.last, pt.first].filter(Boolean).join(', ') || pt.id; Object.assign(st.voice, { lang: pt.lang }); if (p.hr) st.hr = p.hr; else st.hr = 62;
     st.exam = { no: st.nextStudy++, date: Date.now(), name, pt, study: { ...st.study, pos: st.study.pos, ins: st.study.ins, desc: st.study.desc || p.name }, protocol: p, els: p.els.map((e) => C.mkElement(e)), ce: p.ce && { sync: true, conc: 350, ...p.ce }, from: 0, shots: [], scans: [] };
     Object.assign(st, { screen: 'scan', view: 'gantry', sel: 0, tab: 'Protocol', rtab: 'a1', armed: false, run: null, mon: null, sv: null, roi: null, sure: null, notice: '', edit: null }); st.main.mpr = null; A.views.reset();
-    const s = st.exam.els.find(C.isScano); if (s) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); b.gantryName(st.env.name ? name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '');
+    const s = st.exam.els.find(C.isScano); if (s) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); b.gantryName(st.env.name ? name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '', { name: p.name, ref: p.ref });
     inject(!!st.exam.ce); program(); dirty();
   }
   // the room's injector takes the programme written here, where the model's bolus can be worked out afresh
@@ -296,7 +298,7 @@ export function initConsole(b) {
 
   Object.assign(A, { els, cur, rows, book, next, mains, slotOf, edited, select, reload, doseOf, maOf, totals, targetOf, armedEl, keyNow, message, key, glideTo, stopAll, stopSpin, complete, confirm, start, protocols, openExam, quitExam, nextPatient, newStudy, inject, program, canEnhance, scanosDone, enqueue, send, film, dirty, push, drop, ask, open, vOf, age: (iso) => ageYears(iso, new Date()), LANGUAGES,
     close: () => { close(); b.ctx().setContent('3d'); }, toPlan: () => { if (!scanosDone()) return; st.view = 'plan'; const f = els().findIndex((e) => !C.isScano(e)); st.exam.from = f < 0 ? 0 : f; const n = els().findIndex((e) => !e.done && C.isMain(e)); st.sel = n < 0 ? f : n; st.notice = ''; reload(); dirty(); },
-    bringTo: (mm) => { b.ct.patient.z = b.S.voxelModel.extentMM[2] / 20 - mm / 10; b.ctx().syncScene(); }, actions: {}, inputs: {} });
+    bringTo: (mm = landDepth(b.S.subject, st.exam?.protocol.ref) ?? 0) => b.layAt(mm), clearTable: () => { if (!st.exam) { mute = true; b.newExam(); mute = false; dirty(); } }, actions: {}, inputs: {} });
   import('./ctConsole2Figure.js').then((m) => m.poses()).then((p) => { A.poses = p; dirty(); }).catch((e) => console.warn(e));      // the pictures of the patient on the couch
   A.views = makeViews(A); A.screens = makeScreens(A); A.dlg = makeDialogs(A);
   // the scan room's own keys: Start works from there only for a scan set to start at the gantry (GantrySW)

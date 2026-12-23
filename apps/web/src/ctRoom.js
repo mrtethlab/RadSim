@@ -143,9 +143,18 @@ export function buildCTRoom(renderer, { frame } = {}) {
       c.fillStyle = '#7d8b92'; c.fillRect(0, ch * 0.05, cw, ch * 0.03); c.fillStyle = 'rgba(255,246,222,.75)'; for (const q of [0.2, 0.62]) c.fillRect(cw * q, ch * 0.09, cw * 0.16, ch * 0.03);
       c.fillStyle = '#2b353b'; c.fillRect(cw * 0.7, ch * 0.3, cw * 0.2, ch * 0.6); c.fillStyle = '#566771'; c.fillRect(cw * 0.715, ch * 0.33, cw * 0.17, ch * 0.5);
       c.fillStyle = '#5a676e'; c.fillRect(0, ch * 0.82, cw, ch * 0.18); c.fillStyle = '#6d7b82'; c.fillRect(0, ch * 0.8, cw, ch * 0.03);
-      const mon = (x0, tint) => { const mw = cw * 0.14, mh = mw * 0.8, y0 = ch * 0.8 - mh - ch * 0.05; c.fillStyle = '#0c1013'; c.fillRect(x0 - 8, y0 - 8, mw + 16, mh + 16); c.fillRect(x0 + mw * 0.42, y0 + mh, mw * 0.16, ch * 0.05); c.fillStyle = tint; c.fillRect(x0, y0, mw, mh); return [x0, y0, mw, mh]; };
-      { const [a, b, mw, mh] = mon(cw * 0.16, '#8f98d0'); c.fillStyle = '#c9cde6'; c.fillRect(a, b, mw, mh * 0.35); c.fillStyle = '#eef0f8'; for (let i = 0; i < 3; i++) c.fillRect(a + 6, b + mh * (0.45 + i * 0.13), mw - 12, mh * 0.09); c.fillStyle = '#2e3566'; c.fillRect(a, b + mh * 0.88, mw, mh * 0.12); }
-      { const [a, b, mw, mh] = mon(cw * 0.34, '#050708'); c.fillStyle = '#6c7479'; c.beginPath(); c.ellipse(a + mw / 2, b + mh / 2, mw * 0.36, mh * 0.34, 0, 0, 7); c.fill(); c.fillStyle = '#23282b'; for (const q of [-1, 1]) { c.beginPath(); c.ellipse(a + mw / 2 + q * mw * 0.16, b + mh / 2, mw * 0.11, mh * 0.2, 0, 0, 7); c.fill(); } }
+      // two screens on the desk, turned to the operator: from the room, their backs, and their light on what is behind them
+      const mon = (x0, glow) => {
+        const mw = cw * 0.15, mh = mw * 0.66, y0 = ch * 0.8 - mh - ch * 0.055, X = x0 + mw / 2, Y = y0 + mh / 2;
+        const g = c.createRadialGradient(X, Y, mw * 0.3, X, Y, mw * 0.95); g.addColorStop(0, glow); g.addColorStop(1, 'rgba(150,180,215,0)'); c.fillStyle = g; c.fillRect(x0 - mw, y0 - mh, mw * 3, ch * 0.8 - y0 + mh);
+        c.fillStyle = '#0f1417'; c.beginPath(); c.roundRect(X - mw * 0.2, ch * 0.8 - ch * 0.014, mw * 0.4, ch * 0.02, 5); c.fill();        // foot
+        const b = c.createLinearGradient(0, y0, 0, y0 + mh); b.addColorStop(0, '#2b3338'); b.addColorStop(1, '#161b1f'); c.fillStyle = b; c.beginPath(); c.roundRect(x0, y0, mw, mh, 9); c.fill(); c.strokeStyle = '#3d484e'; c.lineWidth = 2; c.stroke();
+        c.fillStyle = '#20272b'; c.beginPath(); c.roundRect(x0 + mw * 0.2, y0 + mh * 0.2, mw * 0.6, mh * 0.6, 10); c.fill();                // the thicker middle
+        c.fillStyle = '#0e1215'; for (let i = 0; i < 9; i++) c.fillRect(x0 + mw * (0.31 + i * 0.043), y0 + mh * 0.27, mw * 0.018, mh * 0.1);      // vents
+        c.fillStyle = '#181e22'; c.fillRect(X - mw * 0.06, y0 + mh * 0.45, mw * 0.12, ch * 0.8 - y0 - mh * 0.45); c.fillStyle = '#2f383d'; c.beginPath(); c.arc(X, y0 + mh * 0.52, mw * 0.075, 0, 7); c.fill();
+        c.strokeStyle = '#0b0e10'; c.lineWidth = 4; c.beginPath(); c.moveTo(X + mw * 0.16, y0 + mh * 0.78); c.quadraticCurveTo(X + mw * 0.2, y0 + mh * 1.1, X + mw * 0.05, ch * 0.79); c.stroke();      // its cable
+      };
+      mon(cw * 0.14, 'rgba(176,196,232,.5)'); mon(cw * 0.33, 'rgba(150,170,180,.32)');
       const gl = c.createLinearGradient(0, 0, cw, ch); gl.addColorStop(0.1, 'rgba(210,232,240,.16)'); gl.addColorStop(0.32, 'rgba(210,232,240,.03)'); gl.addColorStop(0.6, 'rgba(210,232,240,.12)'); gl.addColorStop(0.72, 'rgba(210,232,240,0)'); c.fillStyle = gl; c.fillRect(0, 0, cw, ch);
     }, w, h, 1400); view.position.set(x, y, 4.6); left.add(view); lamp(left, x, y + h / 2 + 24); }
   const door = (at, x, w, leaves) => {

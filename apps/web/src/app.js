@@ -1654,7 +1654,7 @@ function buildPhantom(){
   const vm=S.voxelModel;
   if(!vm) return new Phantom();          // nothing loaded yet (first frames during boot)
   if(standing()) S.objOff.z=wallStandZ();
-  const cx = S.mode==='ct' ? S.ct.patient.x : S.objOff.x-BK().x;
+  const cx = S.mode==='ct' ? (S.ct.patientX ?? S.ct.patient.x) : S.objOff.x-BK().x;
   // x-ray: the object rests on the receptor plus the height offset — which is where OID
   // comes from. Lifting it moves the anatomy toward the source: real magnification and
   // real geometric unsharpness, because the divergent rays do the rest.
