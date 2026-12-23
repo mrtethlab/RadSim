@@ -1,16 +1,14 @@
-/* CT FILM, chapter 5: contrast and dose. The power injector and its saline flush; bolus tracking,
-   the monitoring slice's aorta crossing the threshold and triggering the scan; the arterial and
-   portal venous phases on the model's own slice (enhancement curves in slice.js); the dose
+/* CT FILM: dose. The dose
    phantom and its pencil chamber, CTDIw and CTDIvol; DLP and effective dose (the app's ctDose);
    tube current modulation along the body from the scout and round each rotation. */
 import { setOpacity } from '../../kit/stage.js';
 import { ctdiVol, dlp, effectiveDose } from '../../../core/ctDose.js';
-import { ENH, huTable, drawSlice, drawGrey, drawTissue } from './slice.js';
-import { ZP, PZ } from './rig.js';
+import { drawGrey, drawTissue } from './slice.js';
+import { ZP } from './rig.js';
 import { hud, box, spinAngle, fanStream } from './kit.js';
 
-export function contrastDose(api, S) {
-  const { px, sfx, span, lerp, clamp01 } = api;
+export function dose(api, S) {
+  const { px, sfx, span, lerp } = api;
   const fanPhotons = fanStream(api, S);
   const A = S.img.ax_abd, scout = S.img.scout;
   const COUCH = 75;
@@ -21,30 +19,6 @@ export function contrastDose(api, S) {
     S.setCouch(COUCH, 0); S.setLasers(0); S.setAngle(0); S.setBeam(4, false);
     S.chamber.position.set(0, 0, 0);
   };
-  // where the line meets the patient: the left side of the upper chest, where an arm would lie
-  const lineEnd = () => [21, S.ISO_Y + 3, COUCH + PZ - 29];
-  let lineCurve = null;
-
-  // ---------------------------------------------------------------- the aorta on the slice
-  const aortaPx = (() => {
-    let sx = 0, sy = 0, n = 0;
-    for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (A.ids[y * A.w + x] === 29) { sx += x; sy += y; n++; }
-    return n ? [sx / n, sy / n] : [A.w / 2, A.h / 2];
-  })();
-  const liverPx = (() => {
-    let sx = 0, sy = 0, n = 0;
-    for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) if (A.ids[y * A.w + x] === 11) { sx += x; sy += y; n++; }
-    return n ? [sx / n, sy / n] : [A.w / 3, A.h / 2];
-  })();
-  // monitoring scans: every 1.5 s of the injection's clock from 8 s; the HU tables kept by time
-  const tables = new Map();
-  const tableAt = (ts) => { const k = Math.round(ts * 10) / 10; let tb = tables.get(k); if (!tb) { tb = huTable(k); tables.set(k, tb); } return tb; };
-  const aortaHU = (ts) => 45 + ENH.aorta(ts);
-  const MON = []; for (let ts = 8; ts < 40; ts += 1.5) MON.push(ts);
-  const THR = 150, DELAY = 7;
-  const TRIG = MON.find((ts) => aortaHU(ts) >= THR);
-  const SCAN = TRIG + DELAY;
-
   // ---------------------------------------------------------------- tube current modulation
   /* Along the body, from the scout: a row's projections summed across it are the slice's
      attenuation integrated over its area, so they give its water-equivalent area and diameter
@@ -65,95 +39,6 @@ export function contrastDose(api, S) {
   const pRef = [...pmax].sort((a, b) => a - b)[Math.floor(pmax.length / 2)];
 
   const steps = [
-    {
-      title: 'The power injector', dur: 12, fadeIn: 0.5, scale: '10 cm',
-      enter() { roomBase(); S.setSyringe(0, 1); S.setSyringe(1, 1); lineCurve = S.setLine(lineEnd()); },
-      cam: [[0, [290, 120, 300], [24, -10, 40], 38], [12, [225, 90, 235], [26, -6, 40], 36]],
-      frame(t) {
-        const a = span(t, 2, 9, api.ease.linear), b = span(t, 9.4, 11.4, api.ease.linear);
-        S.setSyringe(0, 1 - a); S.setSyringe(1, 1 - 0.4 * b);
-        S.sync();
-        // the bolus along the line: contrast (amber), then saline (clear) behind it
-        if (lineCurve && t > 2 && t < 11.8) for (let i = 0; i < 18; i++) {
-          const f = ((t * 0.45 + i / 18) % 1), p = lineCurve.getPoint(f);
-          const [x, y, ok] = api.toPx(p);
-          const sal = t > 9.4 && f < (t - 9.4) * 0.45;
-          if (ok && (t < 9.4 || f < 1)) px.rect(x - 1, y - 1, 2, 2, sal ? 'white' : 'orange', 0.9);
-        }
-        const ml = Math.round(100 * a), sec = (25 * a + 10 * b).toFixed(1);
-        hud(api, [['mL/s', '4.0', 'yellow'], ['mL', String(ml), 'orange'], ['s', sec, 'white']], { w: 56 });
-        if (t > 1 && t < 6.5) api.mark(S.injHead, 'orange', t);
-        if (t > 6.5) api.mark(S.injHead, 'cyan', t);
-      },
-      cues: [[2, () => sfx.power()]],
-      caption: [
-        { from: 1, to: 6.5, text: 'Intravenous <b>iodinated contrast</b> comes from a <b>power injector</b>: a set volume at a set rate, here 100 mL at 4 mL/s into an arm vein.' },
-        { from: 6.5, to: 12, text: 'A <b>saline flush</b> follows from the second syringe, pushing the last of the contrast on toward the heart as one tight bolus.' },
-      ],
-    },
-    {
-      title: 'Bolus tracking', dur: 16, view: 'pixel', scale: '10 cm',
-      cues: [...MON.filter((ts) => ts <= TRIG).map((ts) => [(ts - 6) / 1.6, () => sfx.tick()]), [(TRIG - 6) / 1.6 + 0.05, () => sfx.chime()], [(SCAN - 6) / 1.6, () => sfx.zap()]],
-      frame(t) {
-        px.fillAll('ink');
-        const ts = 6 + 1.6 * Math.min(t, 15.5);                   // the injection's clock (s)
-        const done = MON.filter((m) => m <= Math.min(ts, TRIG));
-        const scanned = ts >= SCAN;
-        const last = scanned ? SCAN : done.length ? done[done.length - 1] : null;
-        const s = Math.min(0.62, (px.W - 20) / 2 / A.w), ox = 6, oy = 24;
-        if (last != null) drawSlice(px, A, ox, oy, s, { table: tableAt(last), L: 50, W: 400, sigma: scanned ? 8 : 22, seed: 13 });
-        else px.rect(ox, oy, A.w * s, A.h * s, 'black');
-        // the ROI on the aorta
-        const [ax, ay] = aortaPx, R = 5 * s;
-        px.circle(ox + ax * s, oy + ay * s, Math.max(3, R + 2), 'yellow');
-        // the HU-time plot
-        const gx = Math.round(ox + A.w * s + 12), gw = px.W - gx - 6, gy = 20, gh = 120;
-        box(api, gx, gy, gw, gh);
-        const X = (tt) => gx + 4 + (tt / 40) * (gw - 8), Y = (hu) => gy + gh - 4 - clamp01(hu / 400) * (gh - 8);
-        px.line(gx + 4, Y(THR), gx + gw - 4, Y(THR), 'red', 0.9, 2);
-        px.text(String(THR), gx + 3, Y(THR) - 7, 'red');
-        for (const m of done) { const v = aortaHU(m); px.rect(X(m) - 1, Y(v) - 1, 3, 3, v >= THR ? 'yellow' : 'cyan'); }
-        if (ts >= TRIG) { px.rect(X(TRIG), gy + 3, 1, gh - 6, 'yellow', 0.5); }
-        if (scanned) { px.rect(X(SCAN), gy + 3, 2, gh - 6, 'lime', 0.9); }
-        px.rect(X(Math.min(40, ts)), gy + gh - 4, 1, 3, 'white');
-        px.text('s', gx + gw - 3, gy + gh + 2, 'mid', 1, 1, 'right');
-        px.text('HU', gx + 3, gy + 3, 'mid');
-        const roi = last != null ? Math.round(aortaHU(last)) : 45;
-        hud(api, [['ROI', roi + ' HU', roi >= THR ? 'yellow' : 'cyan'], ['s', ts.toFixed(1), 'white']], { x: gx, y: gy + gh + 10, w: gw });
-        if (t < 6) api.mark([ox + ax * s - R - 4, oy + ay * s - R - 4, 2 * R + 8, 2 * R + 8], 'yellow', t);
-        else api.mark([gx, gy, gw, gh], 'yellow', t);
-      },
-      caption: [
-        { from: 0.8, to: 6, text: '<b>Bolus tracking</b>: a low-dose scan repeated at one level as the contrast travels, a <b>region of interest</b> on the aorta.' },
-        { from: 6, to: 10.5, text: 'When the aorta’s value crosses the set <b>threshold</b>, here 150 HU, the scan is triggered...' },
-        { from: 10.5, to: 16, text: '...after a short delay for the breath-hold instruction and for the couch to reach the start: the arterial phase.' },
-      ],
-    },
-    {
-      title: 'Arterial and portal venous phases', dur: 14, view: 'pixel', scale: '10 cm',
-      frame(t) {
-        px.fillAll('ink');
-        const s = Math.min(0.56, (px.W - 18) / 2 / A.w), w = A.w * s, h = A.h * s, x0 = 6, x1 = px.W - 6 - w, y0 = 8;
-        drawSlice(px, A, x0, y0, s, { table: tableAt(28), L: 50, W: 400, sigma: 8, seed: 21 });
-        drawSlice(px, A, x1, y0, s, { table: tableAt(70), L: 50, W: 400, sigma: 8, seed: 21, a: span(t, 6.5, 7.5) });
-        // the enhancement curves over the first 90 s: aorta, portal vein, liver
-        const gx = 10, gy = Math.round(y0 + h + 12), gw = px.W - 20, gh = px.H - gy - 6;
-        box(api, gx, gy, gw, gh);
-        const X = (tt) => gx + 4 + (tt / 90) * (gw - 8), Y = (hu) => gy + gh - 3 - clamp01(hu / 320) * (gh - 6);
-        for (const [f, c] of [[ENH.aorta, 'red'], [ENH.portal, 'violet'], [ENH.liver, 'brown']]) {
-          let lx = null, ly = null;
-          for (let tt = 0; tt <= 90; tt += 1) { const xx = X(tt), yy = Y(f(tt)); if (lx != null) px.line(lx, ly, xx, yy, c); lx = xx; ly = yy; }
-        }
-        for (const [tt, c] of [[28, 'yellow'], [70, 'cyan']]) { px.rect(X(tt), gy + 2, 1, gh - 4, c, 0.8); px.text(String(tt), X(tt), gy + 3, c, 1, 1, 'center'); }
-        api.keepOut([gx, gy, gw, gh]);
-        if (t > 0.8 && t < 7) api.mark([x0 + aortaPx[0] * s - 6, y0 + aortaPx[1] * s - 6, 12, 12], 'yellow', t);
-        if (t > 7) api.mark([x1 + liverPx[0] * s - 14, y0 + liverPx[1] * s - 14, 28, 28], 'cyan', t);
-      },
-      caption: [
-        { from: 0.8, to: 7, text: 'At about 25–30 s, the <b>arterial phase</b> (left): the aorta and its branches bright, the kidneys lit, the liver barely enhanced yet.' },
-        { from: 7, to: 14, text: 'At about 70 s, the <b>portal venous phase</b> (right): the portal vein and the whole liver enhanced, the arteries fading toward the blood’s mean.' },
-      ],
-    },
     {
       title: 'Measuring dose: CTDI', dur: 13, scale: '10 cm',
       enter() {
@@ -266,5 +151,5 @@ export function contrastDose(api, S) {
       caption: [{ from: 2, to: 9, text: 'A scan of seconds: raw data in; reconstructed, windowed and reformatted images out, to the radiologist and the archive (PACS).' }],
     },
   ];
-  return { title: 'Contrast and dose', steps };
+  return { title: 'Dose', steps };
 }

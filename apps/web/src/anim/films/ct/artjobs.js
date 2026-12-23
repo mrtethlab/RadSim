@@ -19,7 +19,7 @@ export function artJobs(api, img) {
     w.onerror = () => w.terminate();
     const plain = {};
     for (const k of ['ax_head', 'ax_metal', 'ax_shoulder', 'ax_pelvis', 'ax_chest', 'ax_abd', 'slab']) plain[k] = { w: I[k].w, h: I[k].h, ids: I[k].ids };
-    plain.slabTile = SLAB;
+    plain.slabTile = SLAB; plain.heart = I.heart;
     w.postMessage({ I: plain, order });
     api.onDispose(() => w.terminate());
   } catch (_) { /* no workers: each is computed when first asked for */ }
