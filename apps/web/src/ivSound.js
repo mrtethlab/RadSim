@@ -26,13 +26,13 @@ const SOUNDS = {
   // the strap drawn round and tucked: a long soft drag, a little rubber in it
   strap: (t) => { hush(t, { from: 420, to: 760, peak: 0.75, up: 0.16, down: 0.3, hold: 0.12, q: 0.7 }); tone(t + 0.1, { from: 150, to: 205, peak: 0.1, up: 0.14, down: 0.22, type: 'triangle' }); hush(t + 0.5, { from: 300, to: 220, peak: 0.6, up: 0.02, down: 0.12 }); },
   slip: (t) => { hush(t, { from: 700, to: 340, peak: 0.6, up: 0.05, down: 0.26 }); tone(t + 0.03, { from: 190, to: 120, peak: 0.12, up: 0.02, down: 0.14, type: 'triangle' }); },
-  tear: (t) => { for (let i = 0; i < 7; i++) hush(t + i * 0.035 + Math.random() * 0.012, { from: 1500 + Math.random() * 700, to: 1900, peak: 0.16 + 0.1 * Math.random(), up: 0.012, down: 0.05, q: 0.9 }); },
+  tear: (t) => { for (let i = 0; i < 7; i++) hush(t + i * 0.035 + Math.random() * 0.012, { from: 1500 + Math.random() * 700, to: 1900, peak: 0.42 + 0.22 * Math.random(), up: 0.012, down: 0.05, q: 0.9 }); },
   peel: (t) => { hush(t, { from: 900, to: 1500, peak: 0.32, up: 0.1, down: 0.24, hold: 0.1 }); },
   click: (t) => { tone(t, { from: 760, to: 520, peak: 0.2, up: 0.004, down: 0.035 }); hush(t, { from: 1700, peak: 0.24, up: 0.003, down: 0.025 }); },
   twist: (t) => { for (const d of [0, 0.09]) { tone(t + d, { from: 540, to: 430, peak: 0.13, up: 0.005, down: 0.04 }); hush(t + d, { from: 1200, peak: 0.16, up: 0.004, down: 0.03 }); } },
-  pop: (t) => tone(t, { from: 210, to: 120, peak: 0.34, up: 0.012, down: 0.09 }),
+  pop: (t) => tone(t, { from: 210, to: 120, peak: 0.22, up: 0.012, down: 0.09 }),
   creak: (t) => { tone(t, { from: 118, to: 96, peak: 0.16, up: 0.03, down: 0.16, type: 'triangle' }); hush(t, { from: 320, peak: 0.2, up: 0.03, down: 0.12 }); },
-  drop: (t) => { hush(t, { from: 260, to: 170, peak: 0.8, up: 0.006, down: 0.12, type: 'lowpass' }); tone(t, { from: 130, to: 80, peak: 0.22, up: 0.006, down: 0.1 }); hush(t + 0.06, { from: 900, peak: 0.12, up: 0.01, down: 0.06 }); },
+  drop: (t) => { hush(t, { from: 300, to: 200, peak: 0.34, up: 0.012, down: 0.1, type: 'lowpass' }); tone(t, { from: 150, to: 95, peak: 0.12, up: 0.012, down: 0.09 }); hush(t + 0.06, { from: 900, peak: 0.2, up: 0.01, down: 0.06 }); },
   press: (t) => hush(t, { from: 520, to: 380, peak: 0.34, up: 0.04, down: 0.12 }),
 };
 export function play(kind, k = 1) {

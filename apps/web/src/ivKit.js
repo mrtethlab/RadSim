@@ -17,7 +17,7 @@ import { rbox, sheet, smooth, limb, cord } from './anim/kit/form.js';
 import { environment } from './studio.js';
 import { materials, liquid, crumple } from './ivStuff.js';
 import { loadHand, makeHand, gloveMaterial } from './ivHand.js';
-import { SLEEVE as FILM, LAID } from './core/ivFilm.js';
+import { SLEEVE as FILM, LAID, filmAt, unpack } from './core/ivFilm.js';
 import { createBarrel } from './core/ivBlood.js';
 import { v3 } from './core/ivGeometry.js';
 import { liftToClear } from './core/skinField.js';
@@ -34,9 +34,7 @@ let film = null, coming = null;
 export function loadParts(base = import.meta.env?.BASE_URL || '/') {
   coming ||= Promise.all([loadHand(base), fetch(`${base}models/ivkit/film.bin.gz`).then((r) => r.arrayBuffer()).then(async (ab) => {
     const u = new Uint8Array(ab), raw = u[0] === 31 && u[1] === 139 ? await new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : ab;
-    const b = new Uint8Array(raw), n = b.length / 2, per = 3 * (FILM.nu + 1) * (FILM.nv + 1), q = new Int16Array(n);
-    for (let i = 0; i < n; i++) { const d = b[i] | (b[n + i] << 8); q[i] = d + (i >= per ? q[i - per] : i >= 3 ? q[i - 3] : 0); }
-    film = Array.from({ length: n / per }, (_, k) => Float32Array.from(q.subarray(k * per, (k + 1) * per), (v) => v / 2000));
+    film = unpack(new Uint8Array(raw));
   })]).catch((e) => { coming = null; throw e; });
   return coming;
 }
@@ -420,8 +418,7 @@ function buildFlush(M) {
   // t: torn, 0 to 1; gone: the syringe taken out of it, 0 to 1
   function setSleeve(t, gone = 0) {
     const key = t.toFixed(4) + gone.toFixed(3); if (key === last || !film) return; last = key;
-    const n = FILM.frames - 1, f = Math.max(0, Math.min(1, t)) * n, i = Math.min(n - 1, f | 0), k = f - i, A = film[i], B = film[i + 1], C = film[n + 1], a = p.array;
-    for (let q = 0; q < a.length; q++) { const v = A[q] + (B[q] - A[q]) * k; a[q] = gone ? v + (C[q] - v) * gone : v; }
+    filmAt(film, t, gone, p.array);
     p.needsUpdate = true; geo.computeVertexNormals(); geo.boundingSphere = null;
     // (one surface across the tear while it is still whole)
     const N = geo.attributes.normal, whole = Math.floor(t * (nv + 1)); for (let j = Math.max(0, whole); j <= nv; j++) { const x = j * (nu + 1), y = x + nu, m = [0, 1, 2].map((q) => N.array[3 * x + q] + N.array[3 * y + q]), s = Math.hypot(...m) || 1; m.forEach((v, q) => { N.array[3 * x + q] = N.array[3 * y + q] = v / s; }); }

@@ -29,6 +29,33 @@ export function clearOf(x, y, z) {
   return (k - 1) * Math.min(g[0], g[1]);
 }
 
+/* The frames as they are kept in the file: int16, 1/2000 cm, each less the frame before it (the first less the
+   point before it), low bytes then high bytes. */
+export function pack(F) {
+  const n = F[0].length, q = new Int16Array(n * F.length), d = new Int16Array(q.length), b = new Uint8Array(2 * q.length);
+  F.forEach((f, k) => f.forEach((v, i) => { q[k * n + i] = Math.round(v * 2000); }));
+  for (let i = 0; i < q.length; i++) { d[i] = q[i] - (i >= n ? q[i - n] : i >= 3 ? q[i - 3] : 0); b[i] = d[i] & 255; b[q.length + i] = (d[i] >> 8) & 255; }
+  return b;
+}
+export function unpack(b) {
+  const n = b.length / 2, per = 3 * (SLEEVE.nu + 1) * (SLEEVE.nv + 1), q = new Int16Array(n);
+  for (let i = 0; i < n; i++) q[i] = (b[i] | (b[n + i] << 8)) + (i >= per ? q[i - per] : i >= 3 ? q[i - 3] : 0);
+  return Array.from({ length: n / per }, (_, k) => Float32Array.from(q.subarray(k * per, (k + 1) * per), (v) => v / 2000));
+}
+
+/* The film at a moment t (0 whole, 1 torn open) between its frames, into `out`: a point that would go straight
+   through a corner of the syringe goes round it. gone: the syringe taken out of it, 0 to 1. */
+export function filmAt(F, t, gone, out) {
+  const n = SLEEVE.frames - 1, f = Math.max(0, Math.min(1, t)) * n, i = Math.min(n - 1, f | 0), k = f - i, A = F[i], B = F[i + 1], C = F[n + 1];
+  for (let q = 0; q < out.length; q++) { const v = A[q] + (B[q] - A[q]) * k; out[q] = gone ? v + (C[q] - v) * gone : v; }
+  if (!gone && k) for (let q = 0; q < out.length; q += 3) {
+    const g = girth(out[q]); if (!g) continue;
+    const m = Math.hypot((out[q + 1] - LAID.y) / g[0], out[q + 2] / g[1]);
+    if (m < 1) { const s = 1.02 / Math.max(m, 1e-3); out[q + 1] = Math.max(0.03, LAID.y + (out[q + 1] - LAID.y) * s); out[q + 2] *= s; }
+  }
+  return out;
+}
+
 export function simulate({ settle = 260, per = 26, rest = 150, sub = 14, skin = 0.035, onFrame = null } = {}) {
   const { L, W, nu, nv, frames, seal } = SLEEVE, per1 = nu + 1, N = per1 * (nv + 1), P = new Float64Array(3 * N), Q = new Float64Array(3 * N), w = new Float64Array(N).fill(1);
   const I = (i, j) => j * per1 + i, du = 2 * W / nu, dv = L / nv;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeCaster, makeField, liftToClear } from '../src/core/skinField.js';
+import { makeCaster, makeField, liftToClear, withFloor } from '../src/core/skinField.js';
 
 /* A limb for the tests: a tube of radius R along z, bent a little, closed at both ends, meshed as finely as the scans. */
 const R = 4, LEN = 30, bend = (z) => 0.01 * (z - 15) ** 2;
@@ -49,4 +49,11 @@ test('a syringe lying along the limb is tilted just clear of it, and no farther'
   const t = liftToClear(field, at, [0, 0, 1], [1, 0, 0], balls), low = (k) => Math.min(...balls.map(([l, r]) => field.dist([at[0] + Math.sin(k) * l, 0, at[2] + Math.cos(k) * l]) - r));
   assert.ok(t > 0.02 && t < 0.5, `tilt ${t}`); assert.ok(low(t) >= 0.015, `clear by ${low(t)}`); assert.ok(low(t - 0.03) < 0.02, 'no more than it needs');
   assert.equal(liftToClear(field, [bend(12) + R + 1.9, 0, 12], [0, 0, 1], [1, 0, 0], [[0, 0.2]]), 0);
+});
+test('with the board under it: what goes below the board comes up onto it, and the skin still counts above', () => {
+  const f = withFloor(field, -3), side = [9, -5, 15];
+  const up = f.push(side, 0.2); assert.ok(Math.abs(up[1] + 2.8) < 0.01 && Math.abs(up[0] - 9) < 0.01, up.join());
+  const q = f.push([0, 3.5, 15], 0.1); assert.ok(field.dist(q) > 0.08 && q[1] > -3);
+  const d = f.settle([9, 4, 15], 0.1); assert.ok(f.dist(d) > 0.08 && f.dist(d) < 0.12);
+  assert.deepEqual(f.push([9, 0, 15], 0.1), [9, 0, 15]);
 });

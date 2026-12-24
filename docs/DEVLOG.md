@@ -8,6 +8,20 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
+### IV placement: a room, new models, hands that touch, and blood that flows; a loading screen everywhere
+- **A loading screen** (`loading.js`) blurs the app while a room, a patient, a console or an animation loads. The page opens on the menu: it used to show X-ray mode for a moment, because start-up lays that mode out first and only went to the menu at the end.
+- **The room** (`ivRoom.js`): the patient on a stretcher in a procedure room, the arm on a board and a pillow, the supplies on a prep table beside it.
+- **Every model but the arm is new** (`ivKit.js`, `ivStuff.js`): the catheter and its line, the packs, the swab, the dressing, the tourniquet, the sharps bin. The flush lies in a loose plastic sleeve that was simulated as a film (`core/ivFilm.js`, `tools/bake_iv_film.mjs`), so it creases, tears along its top and falls open.
+- **Gloved hands from a scan** (`ivHand.js`, `build_iv_hand.py`): they feel for the vein, scrub, hold the skin taut and break the seal. The fingers are solid and the rest of the hand fades, so the work stays in sight.
+- **Nothing passes through the arm.** The skin is a distance field (`core/skinField.js`): the tourniquet, the line, the dressing and the syringe lie on it, the needle's angle stops where the kit would touch it, and the skin dents under a finger, a pad or the tourniquet.
+- **The veins** are soft blue-green shadows under the skin that fill with the tourniquet, wander a little and swell at their valves (`ivArm.js`).
+- **The flush is 5 mL in a 10 mL syringe**, so there is room to draw back. The blood drawn in is a fluid simulation: a jet that curls, sinks and thins into the saline.
+- **The port's cap comes off right before the syringe goes on**, after the dressing.
+- **The camera** eases between the arm and the tray, and sees more (52 degrees).
+- **Softer sounds** (`ivSound.js`). The tourniquet's middle pitch went from 3.1 to 0.56 kHz and the scrub's from 11 to 0.75 kHz, and neither starts at once any more.
+- **The animation** uses the same room, kit, hands and blood, with a new power injector.
+- The film's test found the sleeve cutting 0.8 mm into the syringe between two stored frames; it goes round it now.
+
 ### BMD: a room, a real laser, zones that land on the bone, and the last scan beside this one
 - **The report's boxes are on the vertebrae.** The levels are found as a chain of discs and named from the iliac crest (`core/dxaSpine.js`). Checked at 126 laser positions.
 - **The hip has two zones**, femoral neck and total hip (`core/dxaFemur.js`). The neck's box is off the femoral head.
