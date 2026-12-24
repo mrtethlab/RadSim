@@ -119,7 +119,7 @@ function renderPanel() {
     const done = X.plan.map((s) => X.results[s]).filter(Boolean);
     const worst = done.slice().sort((a, b) => a.T - b.T)[0];
     el.innerHTML = head + `<div class="dxe-h">Exam complete</div>${done.map(resultLine).join('')}`
-      + (worst ? `<div class="dxe-sum">Reported on the lowest T-score: <b>${esc(worst.dx)}</b> (${esc(worst.regionLabel)}, T ${worst.T.toFixed(1)})</div>` : '')
+      + (worst ? `<div class="dxe-sum">Reported on the lowest T-score: <b>${esc(worst.dx)}</b> (${esc(worst.regionLabel)}${worst.dxSite ? `, ${esc(worst.dxSite)}` : ''}, T ${worst.T.toFixed(1)})</div>` : '')
       + imageActs() + `<button class="dxe-b" data-act="intro">&#9654; Next patient</button>`;
     return;
   }
