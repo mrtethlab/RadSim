@@ -15,7 +15,7 @@
    ============================================================================ */
 import { makeIntake } from './dxaIntake.js';
 import { makePatient } from './dxaReport.js';
-import { dxa, registerExam, precisionStats, precisionVerdict, ISCD_MIN_PRECISION, ISCD_MIN_DF } from './dxa.js';
+import { dxa, headline, registerExam, precisionStats, precisionVerdict, ISCD_MIN_PRECISION, ISCD_MIN_DF } from './dxa.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -126,7 +126,7 @@ function renderPanel() {
   el.innerHTML = head + `<button class="dxe-b" data-act="intake">Back to the intake form</button>`;
 }
 const imageActs = () => `<button class="dxe-b" data-act="image">Check the image and zones</button><button class="dxe-b" data-act="report">Open the report</button><button class="dxe-b ghost" data-dx="rescan">Rescan</button>`;
-const resultLine = (r) => r ? `<div class="dxe-res"><b>${esc(r.regionLabel)}</b> BMD ${r.mean.toFixed(3)} &middot; T ${r.T.toFixed(1)} &middot; Z ${r.Z.toFixed(1)}<br><span>${esc(r.dx)}</span></div>` : '';
+const resultLine = (r) => r ? `<div class="dxe-res"><b>${esc(r.regionLabel)}</b> BMD ${r.mean.toFixed(3)} &middot; T ${headline(r).T.toFixed(1)} &middot; Z ${headline(r).Z.toFixed(1)}<br><span>${esc(r.dx)}${r.dxSite ? ` &middot; ${esc(r.dxSite)}` : ''}</span></div>` : '';
 
 /* ---- the intro and the intake form ---- */
 function showModal(html) {

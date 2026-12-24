@@ -1000,6 +1000,9 @@ function patientOf() {
    can be adjusted later and laid beside the next one. What the PAGE says is a copy of the numbers, made
    when the report was: the zones can be moved about without the filed report changing under them, until
    Regenerate Report writes it again. */
+/* A study's BMD with the scores of that same BMD. A hip's T and Z are those of whichever site classifies
+   it, often the neck, while its mean is the total hip's: written side by side they belong to two bones. */
+export const headline = (e) => ({ bmd: e.mean, T: e.totT ?? e.T, Z: e.totZ ?? e.Z });
 const figures = (sc) => ({
   rois: sc.rois.map((r) => ({ label: r.label, area: r.area, bmc: r.bmc, bmd: r.bmd, site: r.site })),
   mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx, dxSite: sc.dxSite, totT: sc.totT, totZ: sc.totZ, area: sc.areaT, bmc: sc.bmcT,
@@ -1089,7 +1092,7 @@ export function regenerate() {
   Object.assign(e, figures(sc)); e.analyzed = new Date(); sc.dirty = false; match(e);
   for (const h of seriesOf(e)) if (previousOf(h) === e) match(h);
   render(sc, sc.bmdMap); report(sc); exam?.onReport?.(e);
-  setStatus(`Report regenerated: ${e.regionLabel}, BMD ${e.mean.toFixed(3)}, T ${e.T.toFixed(1)}.`);
+  setStatus(`Report regenerated: ${e.regionLabel}, BMD ${e.mean.toFixed(3)}, T ${headline(e).T.toFixed(1)}.`);
   ctx.setContent?.('report');
 }
 /* RESCAN. The scan just made was no good: back to the room to put the arm right, and the next scan of
@@ -1144,7 +1147,7 @@ function renderArchive() {
   const el = $('dxStrip'); if (!el) return;
   const list = D.history || [], on = shown();
   el.innerHTML = list.map((h, i) => `<button class="dxthumb${h === on ? ' on' : ''}${h.prior ? ' prior' : ''}" `
-    + `data-i="${i}" title="${h.regionLabel} · ${fmtDate(h.when)} · BMD ${h.mean.toFixed(3)} · T ${h.T.toFixed(1)}">`
+    + `data-i="${i}" title="${h.regionLabel} · ${fmtDate(h.when)} · BMD ${h.mean.toFixed(3)} · T ${headline(h).T.toFixed(1)}">`
     + (h.img ? `<img src="${h.img}" alt="">` : '')
     + `<span>${h.mean.toFixed(3)}</span></button>`).join('');
 }
@@ -1223,7 +1226,7 @@ export function changeVs(prev, cur, lsc) {
 }
 export function keepScan(sc) {
   if (!sc || !sc.rois) return;
-  D.scans.unshift({ region: sc.region, who: patientOf().id, mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx,
+  D.scans.unshift({ region: sc.region, who: patientOf().id, mean: sc.mean, T: headline(sc).T, Z: headline(sc).Z, dx: sc.dx,
                     loss: sc.loss, when: D.scans.length });
   if (D.scans.length > 6) D.scans.length = 6;
   renderSerial();
