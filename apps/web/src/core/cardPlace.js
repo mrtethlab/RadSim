@@ -9,22 +9,24 @@ const NEAR = 26;                    // controls closer than this are lit as one
 /* The sheet as an SVG path: the window without its openings. The openings may overlap (a control
    inside the room is both), which an even-odd path would fill in again, so the window is divided
    along every edge and the covered cells are written out, joined into runs. */
-export function sheetPath(W, H, holes) {
+export const sheetPath = (W, H, holes) => sheetRects(W, H, holes).map(([x0, y0, x1, y1]) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`).join('') || 'M0 0Z';
+// the same as rectangles, [x0, y0, x1, y1] each: what is not cut out
+export function sheetRects(W, H, holes) {
   const R = holes.map((h) => ({
     x0: clamp(Math.round(h.l), 0, W), y0: clamp(Math.round(h.t), 0, H),
     x1: clamp(Math.round(h.l + h.w), 0, W), y1: clamp(Math.round(h.t + h.h), 0, H),
   })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
   const xs = edges([0, W, ...R.flatMap((r) => [r.x0, r.x1])]), ys = edges([0, H, ...R.flatMap((r) => [r.y0, r.y1])]);
-  let d = '';
+  const d = [];
   for (let j = 0; j < ys.length - 1; j++) {
     let from = null;
     for (let i = 0; i < xs.length; i++) {
       const covered = i < xs.length - 1 && !R.some((r) => r.x0 <= xs[i] && r.x1 >= xs[i + 1] && r.y0 <= ys[j] && r.y1 >= ys[j + 1]);
       if (covered && from === null) from = xs[i];
-      if (!covered && from !== null) { d += `M${from} ${ys[j]}H${xs[i]}V${ys[j + 1]}H${from}Z`; from = null; }
+      if (!covered && from !== null) { d.push([from, ys[j], xs[i], ys[j + 1]]); from = null; }
     }
   }
-  return d || 'M0 0Z';
+  return d;
 }
 
 /* Rects { left, top, width, height } that all but touch become one. */

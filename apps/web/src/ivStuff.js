@@ -3,17 +3,22 @@
 import * as THREE from 'three';
 import { canvasTex } from './solids.js';
 
+export const add = (g, ...m) => { g.add(...m); return g; };
+export const shade = (o, cast = true) => { o.traverse((m) => { if (!m.isMesh) return; const see = [].concat(m.material).some((x) => x.transparent); m.castShadow = cast && !see; m.receiveShadow = !see; }); return o; };
+export const print = { font: (c, s, w = 'bold') => { c.font = `${w} ${s}px Arial, sans-serif`; } };
+
 /* Clear plastic: nearly nothing looked through square on, white at its edges, and its highlights as bright as
    on something solid. */
 function edged(m, edge) {
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{
+    s.uniforms.edge = { value: edge };
+    s.fragmentShader = 'uniform float edge;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `{
       float sl = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition)));
       float hi = dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.4));
-      diffuseColor.a = clamp(max(diffuseColor.a + ${edge.toFixed(3)} * pow(sl, 2.4) * diffuseColor.a / max(0.02, opacity), hi * step(0.01, diffuseColor.a)), 0.0, 1.0); }
+      diffuseColor.a = clamp(max(diffuseColor.a + edge * pow(sl, 2.4) * diffuseColor.a / max(0.02, opacity), hi * step(0.01, diffuseColor.a)), 0.0, 1.0); }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'edged' + edge.toFixed(3);
+  m.customProgramCacheKey = () => 'edged';      // (one shader for them all: each its own number)
   return m;
 }
 
@@ -25,10 +30,15 @@ export function crumple(kind = 'film') {
   const spec = kind === 'film' ? { folds: 74, w: [5, 34], a: 1 } : { folds: 120, w: [3, 14], a: 0.6 };
   for (let k = 0; k < spec.folds; k++) {
     const x = rnd() * n, y = rnd() * n, t = rnd() * Math.PI, c = Math.cos(t), s = Math.sin(t), w = spec.w[0] + rnd() ** 2 * (spec.w[1] - spec.w[0]), len = n * (0.12 + 0.5 * rnd()), a = (rnd() - 0.35) * w * 0.22 * spec.a;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const dx = i - x, dy = j - y, u = dx * c + dy * s; if (Math.abs(u) > len) continue;
+    // (only the strip the crease can reach: its half width, and the 6 it wanders)
+    const far = w + 6, down = Math.abs(s) * len + Math.abs(c) * far;
+    for (let j = Math.max(0, Math.floor(y - down)); j < Math.min(n, y + down + 1); j++) {
+      const dy = j - y; let a0 = x - Math.abs(c) * len - Math.abs(s) * far, a1 = x + Math.abs(c) * len + Math.abs(s) * far;
+      if (Math.abs(s) > 1e-6) { const m = x + dy * c / s, h2 = far / Math.abs(s); a0 = Math.max(a0, m - h2); a1 = Math.min(a1, m + h2); }
+      for (let i = Math.max(0, Math.floor(a0)); i < Math.min(n, a1 + 1); i++) {
+      const dx = i - x, u = dx * c + dy * s; if (Math.abs(u) > len) continue;
       const v = Math.abs(-dx * s + dy * c + 6 * Math.sin(u * 0.03 + k)); if (v < w) h[j * n + i] += a * (1 - v / w) * Math.min(1, (len - Math.abs(u)) / 24);
-    }
+    } }
   }
   const d = new Uint8Array(n * n * 4), at = (i, j) => h[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

@@ -457,6 +457,12 @@ export function advance(A, mm) {
   return { ok: true };
 }
 
+// the tip against the vein's wall, from above or from the side, and not yet through it
+function leaning(A) {
+  if (!A.mark || !A.needle.inSkin || A.pierce.front) return false;
+  const q = tipPos(A), r = veinR(A), across = Math.abs(q[1] - A.vein.dy), b = r * (1 - A.vein.flat) + A.P.vein.wallMM;
+  return (across <= r && q[2] >= A.mark.depth && q[2] <= veinCentreZ(A)) || (across > 0.8 * r && across <= r + A.P.vein.wallMM + 0.3 && Math.abs(q[2] - veinCentreZ(A)) <= b);
+}
 /* One sub-step of the needle against the vein: pushes, pierces, enters, passes. */
 function interact(A, ds) {
   if (!A.mark) return;
@@ -802,8 +808,10 @@ export function update(A, dt) {
   if (A.clean.dryFrom != null && !A.clean.dry && A.t - A.clean.dryFrom >= P.clean.dryS) {
     A.clean.dry = true; A.clean.dryAt = A.t; complete(A, 'clean'); log(A, 'dry');
   }
-  // a pushed vein springs back when the needle stops pushing
-  if (!A.vein.pushing) {
+  // a pushed vein stays pushed while the needle rests on it, its wall no deeper than the tip; let go of, it springs back
+  const on = leaning(A);
+  if (on) A.vein.dz = Math.min(A.vein.dz, Math.max(0, A.needle.tip[2] - A.mark.depth));
+  if (!A.vein.pushing && !on) {
     const k = Math.exp(-dt / P.vein.reboundS);
     if (!A.pierce.front) {               // let go of, the vein springs back whole
       A.vein.dz *= k; A.vein.flat *= k; if (!A.needle.inSkin) A.vein.dy *= k;

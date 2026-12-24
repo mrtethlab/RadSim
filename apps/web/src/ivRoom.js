@@ -136,7 +136,8 @@ export function buildRoom(renderer) {
 
   // who is on the stretcher: laid with their shoulder where the arm's is, under a blanket, the head on a pillow
   const who = new THREE.Group(); g.add(who); let sleeve = null, base = null, arms = null, trayAt = new THREE.Group(); g.add(trayAt);
-  const patient = loadPatient(M).then((P) => {
+  // (only what the blanket leaves to be seen of the body: services/compute/app/build_iv_patient.py)
+  const patient = loadPatient(M, 'ivpatient').then((P) => {
     // (body mm: x to its left, z to its head, -y up; on the stretcher its head is to +x and its right arm to -z)
     const lie = new THREE.Group(); lie.add(P.group, mesh(drape(P, -742, 486, { half: 320, nz: 120, thick: 1.4 }), M.blanket)); lie.rotation.set(Math.PI / 2, 0, 0, 'XYZ'); who.add(lie);
     P.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); api.lie = lie; api.P = P; lay();

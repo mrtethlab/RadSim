@@ -12,6 +12,7 @@
 //
 //  Step shape:
 //    sel    CSS selector of the control to isolate
+//    also   lit too, but not ringed: what the control is used on. The card may lie over its edge
 //    title  short heading
 //    text   the explanation (HTML allowed)
 //    goal   { label, done(arm), arm? }  — omit for explanation-only steps
@@ -322,7 +323,7 @@ export const XRAY_STEPS = [
     },
     goal: {
       label: 'Set the top and the bottom',
-      done: () => { const p = window.__pasting?.(); return !!p && (!!p.plan || (!!p.upper && !!p.lower)); },
+      done: () => { const p = window.__pasting?.(); return !!p && (!!p.plan || (!!p.upper && !!p.lower && p.upper.z > p.lower.z)); },
     },
   },
   {
@@ -330,7 +331,7 @@ export const XRAY_STEPS = [
     title: 'Pasting: take the images',
     view: '3d',
     needs: 'Choose a Long length protocol first.',
-    text: 'Press <b>✓</b> to work out how many images are needed. Press ROTOR, then hold EXPOSE until every '
+    text: 'Press <b>✓</b> and wait for the tube to stop moving. Press ROTOR, then hold EXPOSE until every '
       + 'image is taken. If you let go early, part of the leg is missing. <b>COI</b> is the height of the '
       + 'bone above the cover. It keeps the measurements correct.',
     goal: {
@@ -565,7 +566,8 @@ export const CONSOLE_STEPS = [
     before: async () => { await ccOpen(); CC()?.app.clearTable(); },          // a zero left from before would skip that step
   },
   {
-    sel: ['.cc-fit', '.cc [data-a="ask"]'],
+    sel: '.cc [data-a="ask"]',
+    also: '.cc-fit',
     title: 'Ask what a button does',
     text: 'Press the <b>?</b> key, then press any button or setting to read what it does. Nothing is changed '
       + 'while it is on. Press <b>?</b> again to finish.',
@@ -582,7 +584,7 @@ export const CONSOLE_STEPS = [
     goal: { label: 'Open the Patient Schedule', done: () => CC()?.app.screenName() === 'sched' },
   },
   {
-    sel: ['.cc .pg', '.cc [data-a="sact:select"]'],
+    sel: ['.cc .sch .sl', '.cc [data-a="sact:select"]'],
     title: 'Choose the patient',
     text: 'Click the row for <b>QUILL, MARLOW</b>, then press <b>Select Patient</b>. In a real department, '
       + 'check the wristband now.',
@@ -694,7 +696,7 @@ export const CONSOLE_STEPS = [
     title: 'Auto Apps: automatic reformats',
     text: 'Let the scanner make coronal images for you.<ul><li>Click <b>Auto Apps</b> and choose '
       + '<b>DirectMPR</b>.</li><li>Press <b>Start New</b>, then click an <b>Unused</b> key.</li><li>Pick '
-      + '<b>2MM AVG CORONAL</b> and leave <b>Auto Batch</b> on.</li></ul>',
+      + '<b>2MM AVG CORONAL</b>, then turn <b>Auto Batch</b> on.</li></ul>',
     before: async () => { await ccExam(1)(); if (CC()) { CC().state.tab = 'recon'; CC().app.dirty(); } },
     goal: { label: 'Set up the coronal images with Auto Batch on', done: () => !!ccScan()?.groups.some((v) => Object.values(v.mpr || {}).some((q) => q.batch.some((p) => p.auto))) },
   },
@@ -777,7 +779,8 @@ export const CONSOLE2_STEPS = [
     before: async () => { await cxOpen()(); CC()?.app.clearTable(); },
   },
   {
-    sel: ['.c2-fit', '.c2 [data-a="ask"]'],
+    sel: '.c2 [data-a="ask"]',
+    also: '.c2-fit',
     title: 'Ask what a button does',
     text: 'Press the <b>?</b> key, then press any button or setting to read what it does. Nothing is changed '
       + 'while it is on. Press <b>?</b> again to finish.',
@@ -1374,6 +1377,12 @@ export const BARIUM_STEPS = [
 
 // ---------------------------------------------------------------- FLUOROSCOPY
 // where every part of the C-arm and the workstation stands, as one value to compare
+// a patient with a heart, vessels and breathing, for whoever skipped choosing one
+const flTrunk = async () => {
+  const sel = $('subjectSel'); if (!sel || S().mode !== 'fluoro' || S().subject === 'chestabdopelvis') return;
+  sel.value = 'chestabdopelvis'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+  for (let i = 0; i < 200 && S().subject !== 'chestabdopelvis'; i++) await new Promise((r) => setTimeout(r, 100));
+};
 const armed = (f) => JSON.stringify([f.orbital, f.tilt, f.wig, f.lift, f.ext, f.long, f.tower]);
 export const FLUORO_STEPS = [
   {
@@ -1482,20 +1491,26 @@ export const FLUORO_STEPS = [
     },
   },
   {
-    sel: '.oekg:has(#flWorkstation)',
+    sel: ['.oekg:has(#flWorkstation)', '#flPedalRow'],
     title: 'Save, workstation, mode',
     text: '<b>SAVE</b> keeps the image on the monitor, with no new exposure. <b>WORKSTATION</b> swaps the two '
-      + 'monitors. <b>MODE</b> changes the type of imaging.',
+      + 'monitors. <b>MODE</b> changes the type of imaging. If there is no image yet, hold the pedal first.',
     goal: {
       label: 'Swap the monitors',
       done: () => !!$('flWorkstation')?.classList.contains('on'),
     },
   },
   {
-    sel: ['.grp:has(#flHold)', '#flPedalRow'],
+    sel: '.grp:has(#flHold)',             // (the pedal is at the other end of this column: Space, or its own bar on a phone)
+    block: false,
     title: 'Movement and breath hold',
-    text: 'The patient starts still. Click <b>Motion off</b> to let them breathe. <b>Breath hold</b> stops '
-      + 'the breathing, but the heart keeps beating. <b>Swallow</b> sends a wave down the oesophagus.',
+    text: 'The patient starts still. Click <b>Motion off</b> to let them breathe, and hold <b>Space</b> to see it. '
+      + '<b>Breath hold</b> stops the breathing, but the heart keeps beating. <b>Swallow</b> sends a wave down the '
+      + 'oesophagus.',
+    touch: 'The patient starts still. Tap <b>Motion off</b> to let them breathe, and hold the pedal to see it. '
+      + '<b>Breath hold</b> stops the breathing, but the heart keeps beating. <b>Swallow</b> sends a wave down the '
+      + 'oesophagus.',
+    before: flTrunk,
     goal: {
       label: 'Click Motion off',
       done: () => !S().fluoro.still,
@@ -1507,6 +1522,7 @@ export const FLUORO_STEPS = [
     text: 'DSA takes a first image, then shows only what has changed since. Inject contrast from the CONTRAST '
       + 'panel, and only the vessels appear. Movement spoils it, so hold the breath. The <b>roadmap</b> '
       + 'keeps the vessels on screen to guide a wire.',
+    before: flTrunk,
     goal: {
       label: 'Turn DSA on',
       done: () => $('flDsa')?.classList.contains('on'),
@@ -1518,6 +1534,7 @@ export const FLUORO_STEPS = [
     text: 'Insert the wire and advance it up the vessel. At a branch, it goes where its bent tip points. Use '
       + '<b>torque</b> to turn the tip, then advance. If it takes the wrong branch, pull it back and try '
       + 'again.',
+    before: flTrunk,
     goal: {
       label: 'Insert the wire and advance it',
       done: () => !!$('flWireIn')?.classList.contains('on') && !/^\s*(—|&mdash;)?\s*$/.test($('flWireLenV')?.textContent || ''),
@@ -1528,8 +1545,9 @@ export const FLUORO_STEPS = [
     title: 'Cine',
     text: 'Turn the recorder on, and each run is saved as a video. You can play it again as often as you '
       + 'like, with no more dose.',
+    before: () => { if ($('flLiveLock')?.classList.contains('on')) $('flLiveLock').click(); },   // a run ends when the beam does
     goal: {
-      label: 'Record a run and play it back',
+      label: 'Record a run',
       arm: () => document.querySelectorAll('.cinerow').length,
       done: (a) => document.querySelectorAll('.cinerow').length > a,
     },
@@ -1572,6 +1590,206 @@ export const FLUORO_STEPS = [
     },
   },
 ];
+
+// ---------------------------------------------------------------- IV placement
+// One guided attempt, start to finish. Each step carries the attempt to where it begins (iv.js carryTo), so any
+// can be skipped or gone back to; an attempt that fails is set up again at the same step.
+const VI = () => window.radsimIV, VA = () => VI()?.attempt();
+const ivAt = (step, last = step, prep) => () => VI().carryTo(step, last, prep);
+const ivDid = (step, met) => {
+  let again = 0;
+  return () => {
+    const A = VA(); if (!A) return false;
+    if (A.ended && !again) again = setTimeout(async () => { await VI().carryTo(step); again = 0; }, 3200);
+    return !again && !!met(A);
+  };
+};
+const ivDone = (step, last = step) => ivDid(step, (A) => A.done.has(last));
+
+export const IV_STEPS = [
+  {
+    sel: '#ivSetup',
+    title: 'Set up the attempt',
+    text: 'Choose the <b>site</b>, the <b>gauge</b> and how hard the veins are to see.<ul><li><b>Guided</b> shows each '
+      + 'step and stops mistakes.</li><li><b>Practice</b> lets you make them.</li><li><b>Assessment</b> gives no '
+      + 'help and a score.</li></ul>Stay in Guided for now.',
+    touch: 'Choose the <b>site</b>, the <b>gauge</b> and how hard the veins are to see. <b>Guided</b> stops '
+      + 'mistakes, so stay in it for now.',
+    phone: 'page',
+    goal: { label: 'Press Start', done: () => !!VA() },
+    before: () => { VI().lesson(); VI().toSetup(); },
+  },
+  {
+    sel: ['#ivStep', '#ivChecklistWrap'],
+    title: 'Before you touch the arm',
+    text: 'The card at the top says what to do next, and with which control. The list at the side shows every '
+      + 'step.',
+    touch: 'The card at the top says what to do next. The <b>Setup</b> tab below lists every step.',
+    goal: { label: 'Tick the four checks', done: ivDone('prep') },
+    before: ivAt('prep'),
+  },
+  {
+    sel: '.bay',
+    title: 'Tourniquet',
+    text: 'It holds the blood back, so the veins fill and are easier to hit. Take it from the tray, then click the '
+      + 'arm above the elbow. The timer starts: it should be off within a minute or two.',
+    goal: { label: 'Put the tourniquet on', done: ivDone('tourniquet') },
+    before: ivAt('tourniquet'),
+  },
+  {
+    sel: '.bay',
+    title: 'Find a vein',
+    text: 'Hold <b>F</b> and move over the arm to feel it. A good vein is straight and springs back. Stay off '
+      + 'the forks, the valves and the bend. Let go, then click the vein to mark it.',
+    touch: 'Turn on <b>Feel</b> and drag over the arm. A good vein is straight and springs back. Stay off the '
+      + 'forks, the valves and the bend. Turn Feel off, then tap the vein to mark it.',
+    goal: { label: 'Mark a vein', done: ivDone('palpate') },
+    before: ivAt('palpate'),
+  },
+  {
+    sel: '.bay',
+    title: 'Clean the site',
+    text: 'Pick the swab. Drag across its top to tear it, then drag the swab out. Scrub the whole circle, and '
+      + 'let it dry by itself. Do not touch the site again.',
+    goal: { label: 'Scrub the circle and let it dry', done: ivDone('clean') },
+    before: ivAt('clean'),
+  },
+  {
+    sel: '.bay',
+    title: 'Open the IV',
+    text: 'Pick the IV. Drag the lid back from its corner, then drag the IV up out of the pack.',
+    goal: { label: 'Take the IV out of its pack', done: ivDid('seal', (A) => A.done.has('seal') || VI().prep().pack === 'out') },
+    before: ivAt('seal'),
+  },
+  {
+    sel: '.bay',
+    title: 'Break the seal',
+    text: 'The catheter sticks to the needle a little. Free it now, so it slides off smoothly later. Drag right '
+      + 'until it clicks, about a millimetre, then drag back.',
+    goal: { label: 'Slide it off a little and back', done: ivDone('seal') },
+    before: ivAt('seal', 'seal', { pack: 'out', packT: 1, lift: 1 }),
+  },
+  {
+    sel: '.bay',
+    title: 'Line up',
+    text: 'Turn the needle with <b>Q</b> and <b>E</b> until it points straight up the vein. The blue strip under '
+      + 'the section shows the vein from above.',
+    touch: 'Turn the needle with <b>◀</b> and <b>▶</b> until it points straight up the vein. The blue strip '
+      + 'under the section shows the vein from above.',
+    goal: { label: 'Point it along the vein', done: ivDid('align', (A) => A.done.has('align') && Math.abs(A.needle.yaw) <= 2) },
+    before: ivAt('align', 'anchor'),
+  },
+  {
+    sel: '.bay',
+    title: 'Insert',
+    text: 'Hold <b>Space</b> to pull the skin tight, so the vein cannot roll. Right-drag to set the angle, 15 to '
+      + '30°. Then left-drag up, slowly, to push the needle in. Stop when blood shows: the <b>flash</b>.',
+    touch: 'Hold <b>Hold</b> to pull the skin tight, so the vein cannot roll. Set the angle to 15 to 30° with '
+      + '<b>▲</b> and <b>▼</b>. Then drag up, slowly, to push the needle in. Stop when blood shows: the '
+      + '<b>flash</b>.',
+    goal: { label: 'Go in until you see the flash', done: ivDone('insert') },
+    before: ivAt('anchor', 'insert'),
+  },
+  {
+    sel: '.bay',
+    title: 'Lower the needle',
+    text: 'Only the tip of the needle is in the vein. Lower it to 15° or less, so it does not go out the back. '
+      + 'Then push in a millimetre or two more. Now the catheter is in the vein too.',
+    goal: { label: 'Lower it, then go in a little more', done: ivDone('flash') },
+    before: ivAt('flash'),
+  },
+  {
+    sel: '.bay',
+    title: 'Thread the catheter',
+    text: 'Keep the needle still and roll the mouse wheel up. The soft catheter slides off the needle and up '
+      + 'the vein, all the way to its hub.',
+    touch: 'Keep the needle still and hold <b>Thread</b>. The soft catheter slides off the needle and up the '
+      + 'vein, all the way to its hub.',
+    goal: { label: 'Thread it to the hub', done: ivDone('thread') },
+    before: ivAt('thread'),
+  },
+  {
+    sel: '.bay',
+    title: 'Take the needle out',
+    text: 'Drag down to pull the <b>light grey grip</b> straight back. The dark grey piece stays until the end, '
+      + 'then clicks shut over the needle’s point.',
+    goal: { label: 'Pull the grip until it clicks', done: ivDid('withdraw', (A) => A.needle.shielded) },
+    before: ivAt('withdraw'),
+  },
+  {
+    sel: '.bay',
+    title: 'Into the sharps box',
+    text: 'A used needle goes straight in the sharps box. Never put it down. Drag it over the hole and let go.',
+    goal: { label: 'Drop the needle in the box', done: ivDone('withdraw') },
+    before: async () => { await VI().carryTo('withdraw'); VI().IV.withdrawNeedle(VA(), 99); VI().refresh(); },
+  },
+  {
+    sel: '.bay',
+    title: 'Clamp, then tourniquet',
+    text: 'Click the blue clamp to close it, so no blood runs out. Then click the tourniquet to take it off. '
+      + 'Leaving it on is a common mistake.',
+    goal: { label: 'Close the clamp and take the tourniquet off', done: ivDone('clamp1', 'tqoff') },
+    before: ivAt('clamp1', 'tqoff'),
+  },
+  {
+    sel: '.bay',
+    title: 'Dressing',
+    text: 'Pick the clear dressing and click the site. Its window must cover where the catheter goes in. Then '
+      + 'click each edge to press it down.',
+    goal: { label: 'Put it on and press all four edges', done: ivDone('dressing') },
+    before: ivAt('dressing'),
+  },
+  {
+    sel: '.bay',
+    title: 'Get the flush ready',
+    text: 'Pick the flush. Drag along the sleeve to tear it, drag the syringe out, then drag the white cap off. '
+      + 'Do this first, so the line is open for as short a time as possible.',
+    goal: { label: 'Open the syringe and take its cap off', done: ivDid('portcap', () => VI().prep().flush === 'ready') },
+    before: ivAt('portcap', 'syringe'),
+  },
+  {
+    sel: '.bay',
+    title: 'Put it on',
+    text: 'Click the cap on the end of the line to take it off. Click the open port to put the syringe on, then '
+      + 'press <b>E</b> to twist it tight. Open the clamp.',
+    touch: 'Tap the cap on the end of the line to take it off. Tap the open port to put the syringe on, then '
+      + 'hold <b>▶</b> to twist it tight. Open the clamp.',
+    goal: { label: 'Attach the syringe and open the clamp', done: ivDone('portcap', 'clamp2') },
+    before: async () => { await VI().carryTo('portcap', 'clamp2', { flush: 'ready', flushT: 1, flushLift: 1, capOff: 1 }); VI().setTool('syringe'); },
+  },
+  {
+    sel: '.bay',
+    title: 'Flush',
+    text: 'Roll the wheel <b>down</b> to pull the plunger back. Blood in the syringe shows the catheter is in the '
+      + 'vein. Then roll it <b>up</b>, steadily, to push all 5 mL. Swelling means it is not in the vein: stop.',
+    touch: 'Hold <b>Pull</b> to draw the plunger back. Blood in the syringe shows the catheter is in the vein. '
+      + 'Then hold <b>Push</b> to push all 5 mL. Swelling means it is not in the vein: stop.',
+    goal: { label: 'Pull back for blood, then push 5 mL', done: ivDone('flush') },
+    before: ivAt('flush'),
+  },
+  {
+    sel: '.bay',
+    title: 'Clamp and cap',
+    text: 'Close the clamp first, then twist the syringe off with <b>Q</b>. Pick the cap, click the port, and '
+      + 'twist it on with <b>E</b>.',
+    touch: 'Close the clamp first, then twist the syringe off with <b>◀</b>. Pick the cap, tap the port, and '
+      + 'twist it on with <b>▶</b>.',
+    goal: { label: 'Cap the port', done: ivDid('clamp3', (A) => A.done.has('cap')) },
+    before: ivAt('clamp3', 'cap'),
+  },
+  {
+    sel: '.ivd-card',
+    title: 'How it went',
+    text: 'Every attempt ends with a score and a list of what to fix. Critical mistakes fail it, whatever the '
+      + 'score.',
+    before: async () => { if (!VA()?.finished || !$('ivDebrief')?.classList.contains('show')) { await VI().carryTo('cap'); VI().finishUp(); } },
+  },
+];
+export const IV_END = {
+  title: 'That is a whole IV',
+  text: 'Try it again in Practice, then on the hand, where the veins are smaller and roll. When it feels easy, '
+    + 'take an Assessment.',
+};
 
 // ---------------------------------------------------------------- MAMMOGRAPHY
 export const MAMMO_STEPS = [
@@ -1765,11 +1983,12 @@ export const US_STEPS = [
     },
   },
   {
-    sel: ['.grp:has(#usPwGate)', '#usDispSeg'],
+    sel: '#usDispSeg',
     title: 'Spectral Doppler: what the gate hears',
-    text: 'Press <b>seat on the aorta</b>, then choose <b>PW Doppler</b>. The gate is the spot where flow is '
-      + 'measured. The graph shows its speed over time. Line the angle cursor up with the vessel, and keep '
+    text: 'The probe is now over the aorta. Choose <b>PW Doppler</b>. The gate is the spot where flow is '
+      + 'measured, and the graph shows its speed over time. Line the angle cursor up with the vessel, and keep '
       + 'it under 60°.',
+    before: () => { $('usAorta')?.click(); document.querySelector('#usDispSeg [data-disp="b"]')?.click(); },
     goal: {
       label: 'Choose PW Doppler',
       done: () => S().us.disp === 'pw',
@@ -1786,7 +2005,10 @@ export const US_STEPS = [
 // ---------------------------------------------------------------- DENSITOMETRY
 // free scanning, for whoever skipped the choice: the form would stay over the machine
 const dxArt = (k = '') => { const s = $('dxArt'); if (s && s.value !== k) { s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); } };
+// a scan of (region) that is finished: while one is running the region cannot be changed
+const dxDone = (region, ok = () => true) => { const D = window.__dxa?.(), sc = D?.scan; return !!sc?.rois && !D.isScanning() && region.test(sc.region || '') && ok(sc); };
 const dxFree = (region) => () => {
+  if (window.__dxa?.().isScanning()) window.__dxa().abortScan();      // (Next, pressed over a scan)
   const E = window.__dxaExam?.(); if ($('dxModal')?.classList.contains('show') || E?.X) E?.act('free');
   dxArt();
   if (region && !document.querySelector(`#dxRegionSeg .on[data-region^="${region}"]`)) document.querySelector(`#dxRegionSeg [data-region^="${region}"]`)?.click();
@@ -1817,7 +2039,7 @@ const dxPress = (q) => { const b = document.querySelector(q); if (b && !b.classL
 const dxScrews = () => dxStudy()?.region === 'spine' && !!dxStudy().art?.includes('rods');
 const dxRods = async () => {
   dxFree('spine')(); const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
-  if (!dxScrews()) { const D = DX().D, was = D.scanSpeed; await wait(300); dxArt('rods'); D.scanSpeed = 30; DX().parkAtLandmark(); $('dxScan')?.click(); for (let i = 0; i < 150 && !dxScrews(); i++) await wait(100); D.scanSpeed = was; }
+  if (!dxScrews()) { const D = DX().D, was = D.scanSpeed; await wait(300); for (let i = 0; i < 200 && $('dxScan').disabled; i++) await wait(100); dxArt('rods'); D.scanSpeed = 30; DX().parkAtLandmark(); $('dxScan')?.click(); for (let i = 0; i < 150 && !dxScrews(); i++) await wait(100); D.scanSpeed = was; }
   dxPress('#contentSeg [data-c="image"]');
 };
 export const DXA_STEPS = [
@@ -1847,7 +2069,7 @@ export const DXA_STEPS = [
       + 'watch the image build up line by line. Fast-forward makes it quicker.',
     goal: {
       label: 'Press SCAN and let it finish',
-      done: () => !!(window.__dxa && window.__dxa().scan && window.__dxa().scan.rois),
+      done: () => dxDone(/./),
     },
     before: dxFree(),
   },
@@ -1961,8 +2183,7 @@ export const DXA_STEPS = [
       + '% loss the spine reads as osteopenia. At 40 % it reads as osteoporosis.',
     goal: {
       label: 'Set the loss past 25 % and scan again',
-      done: () => S().dxa.loss >= 0.25
-        && !!(window.__dxa && window.__dxa().scan && window.__dxa().scan.loss >= 0.25),
+      done: () => S().dxa.loss >= 0.25 && dxDone(/./, (sc) => sc.loss >= 0.25),
     },
     before: dxFree('spine'),
   },
@@ -1974,8 +2195,7 @@ export const DXA_STEPS = [
       + 'the leg straight, the bone looks denser than it is. Use the same position at every visit.',
     goal: {
       label: 'Set the leg below 10° and scan the hip',
-      done: () => S().dxa.legRot < 10 && !!(window.__dxa && window.__dxa().scan
-        && /hip/.test(window.__dxa().scan.region || '')),
+      done: () => S().dxa.legRot < 10 && dxDone(/hip/),
     },
     before: dxNear('hip', 150, -45),
   },
@@ -1988,7 +2208,7 @@ export const DXA_STEPS = [
       + 'correctly.',
     goal: {
       label: 'Choose a forearm and scan it',
-      done: () => !!(window.__dxa && window.__dxa().scan && /forearm/i.test(window.__dxa().scan.region || '')),
+      done: () => dxDone(/forearm/i),
     },
     before: dxFree(),
   },

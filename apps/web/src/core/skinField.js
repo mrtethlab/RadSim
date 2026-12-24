@@ -1,8 +1,8 @@
 /* ============================================================================
    THE SKIN, FOR THINGS THAT TOUCH IT (the IV room and its film)
 
-   makeCaster(tris): rays against a limb's skin mesh, its triangles binned along z (the limb's long
-   axis) so that each ray tests only the ones near it: where the skin is along a direction.
+   makeCaster(tris): rays against a limb's skin mesh, its triangles sorted into a grid of small cells
+   which a ray walks through, testing only the ones it comes by: where the skin is along a direction.
 
    makeField(pos, nrm, tris, opts): how far any point is from the skin, positive outside, on a grid
    filled round the mesh from its own vertices and normals: what keeps a finger, a syringe or a strap
@@ -12,32 +12,47 @@
    Pure numbers, no three.js. Units: the caller's (cm).
    ============================================================================ */
 
-export function makeCaster(T, bin = 1) {
-  const nt = T.length / 9;
-  let z0 = Infinity, z1 = -Infinity;
-  for (let i = 2; i < T.length; i += 3) { if (T[i] < z0) z0 = T[i]; if (T[i] > z1) z1 = T[i]; }
-  const nb = Math.max(1, Math.ceil((z1 - z0) / bin) + 1), at = (z) => Math.floor((z - z0) / bin), count = new Int32Array(nb + 1);
-  const span = (i) => { const a = T[i * 9 + 2], b = T[i * 9 + 5], c = T[i * 9 + 8]; return [at(Math.min(a, b, c)), at(Math.max(a, b, c))]; };
-  for (let i = 0; i < nt; i++) { const [lo, hi] = span(i); for (let k = lo; k <= hi; k++) count[k + 1]++; }
-  for (let k = 0; k < nb; k++) count[k + 1] += count[k];
-  const list = new Int32Array(count[nb]), fill = count.slice();
-  for (let i = 0; i < nt; i++) { const [lo, hi] = span(i); for (let k = lo; k <= hi; k++) list[fill[k]++] = i; }
+// how far along the ray (o, d) the triangle at q is crossed, or -1
+const crossing = (T) => (q, o, d) => {
+  const e1x = T[q + 3] - T[q], e1y = T[q + 4] - T[q + 1], e1z = T[q + 5] - T[q + 2], e2x = T[q + 6] - T[q], e2y = T[q + 7] - T[q + 1], e2z = T[q + 8] - T[q + 2];
+  const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-9) return -1;
+  const inv = 1 / det, sx = o[0] - T[q], sy = o[1] - T[q + 1], sz = o[2] - T[q + 2], u = (sx * px + sy * py + sz * pz) * inv;
+  if (u < 0 || u > 1) return -1;
+  const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
+  return v < 0 || u + v > 1 ? -1 : (e2x * qx + e2y * qy + e2z * qz) * inv;
+};
+export function makeCaster(T, cell = 0.5) {
+  const cross = crossing(T);
+  const nt = T.length / 9, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < T.length; i++) { const k = i % 3, v = T[i]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+  const o0 = lo.map((v) => v - 1e-3), N = lo.map((v, k) => Math.max(1, Math.ceil((hi[k] - v + 2e-3) / cell)) || 1), [nx, ny, nz] = N, count = new Int32Array(nx * ny * nz + 1);
+  const at = (v, k) => Math.max(0, Math.min(N[k] - 1, Math.floor((v - o0[k]) / cell))), r = new Int32Array(6);
+  const span = (i) => { for (let k = 0; k < 3; k++) { const a = T[i * 9 + k], b = T[i * 9 + 3 + k], c = T[i * 9 + 6 + k]; r[k] = at(Math.min(a, b, c) - 1e-4, k); r[k + 3] = at(Math.max(a, b, c) + 1e-4, k); } };
+  const cells = (i, f) => { span(i); for (let x = r[0]; x <= r[3]; x++) for (let y = r[1]; y <= r[4]; y++) for (let z = r[2]; z <= r[5]; z++) f((x * ny + y) * nz + z); };
+  for (let i = 0; i < nt; i++) cells(i, (c) => { count[c + 1]++; });
+  for (let c = 0; c < nx * ny * nz; c++) count[c + 1] += count[c];
+  const list = new Int32Array(count[nx * ny * nz]), fill = count.slice(), seen = new Int32Array(nt); let ray = 0;
+  for (let i = 0; i < nt; i++) cells(i, (c) => { list[fill[c]++] = i; });
 
-  // every crossing of the segment from o along d (unit) up to len: distances, sorted
+  // every crossing of the segment from o along d (unit) up to len: distances, sorted. From cell to cell along it
+  const c = [0, 0, 0], step = [0, 0, 0], next = [0, 0, 0], per = [0, 0, 0];
   function hits(o, d, len = 30) {
-    const za = o[2], zb = o[2] + d[2] * len, lo = Math.max(0, at(Math.min(za, zb))), hi = Math.min(nb - 1, at(Math.max(za, zb))), out = [];
-    for (let b = lo; b <= hi; b++) for (let k = count[b]; k < count[b + 1]; k++) {
-      // (a triangle in two bins is tested twice: the same distance, dropped below)
-      const q = list[k] * 9;
-      const e1x = T[q + 3] - T[q], e1y = T[q + 4] - T[q + 1], e1z = T[q + 5] - T[q + 2], e2x = T[q + 6] - T[q], e2y = T[q + 7] - T[q + 1], e2z = T[q + 8] - T[q + 2];
-      const px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x, det = e1x * px + e1y * py + e1z * pz;
-      if (Math.abs(det) < 1e-9) continue;
-      const inv = 1 / det, sx = o[0] - T[q], sy = o[1] - T[q + 1], sz = o[2] - T[q + 2], u = (sx * px + sy * py + sz * pz) * inv;
-      if (u < 0 || u > 1) continue;
-      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
-      if (v < 0 || u + v > 1) continue;
-      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-      if (t > 1e-4 && t < len) out.push(t);
+    const out = []; let t0 = 0, t1 = len; ray++;
+    for (let k = 0; k < 3; k++) {
+      const a = o0[k], b = o0[k] + N[k] * cell; if (Math.abs(d[k]) < 1e-12) { if (o[k] < a || o[k] > b) return out; continue; }
+      const p = (a - o[k]) / d[k], q = (b - o[k]) / d[k]; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+    }
+    if (t0 > t1) return out;
+    for (let k = 0; k < 3; k++) {
+      c[k] = at(o[k] + d[k] * t0, k); step[k] = d[k] > 0 ? 1 : -1; const still = Math.abs(d[k]) < 1e-12; per[k] = still ? Infinity : cell / Math.abs(d[k]);
+      next[k] = still ? Infinity : (o0[k] + (c[k] + (d[k] > 0 ? 1 : 0)) * cell - o[k]) / d[k];
+    }
+    for (;;) {
+      const at0 = (c[0] * ny + c[1]) * nz + c[2];
+      for (let k = count[at0]; k < count[at0 + 1]; k++) { const i = list[k]; if (seen[i] !== ray) { seen[i] = ray; const t = cross(i * 9, o, d); if (t > 1e-4 && t < len) out.push(t); } }
+      const k = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : (next[1] < next[2] ? 1 : 2);
+      if (next[k] > t1) break; c[k] += step[k]; next[k] += per[k]; if (c[k] < 0 || c[k] >= N[k]) break;
     }
     out.sort((a, b) => a - b);
     const u = [];

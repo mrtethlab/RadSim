@@ -694,6 +694,7 @@ function applyMode(mode) {
     // ultrasound to DXA and the empty densitometry film still says US 3.5 MHz.
     ['fnTL', 'fnTR', 'fnBL', 'fnBR'].forEach((id) => { const e = ctx.$(id); if (e) e.textContent = ''; });
   }
+  if (mode !== 'iv') ctx.endSkin?.();       // (the IV room's patient is a skin only)
   // 'home' is a real mode, not the absence of one: it parks the app on the menu with every
   // mode torn down, so nothing from the last machine leaks into the next. (During start-up the menu
   // stays over the x-ray state laid out beneath it: dropped here, the page showed that room first.)
@@ -734,15 +735,6 @@ function applyMode(mode) {
     : mode === 'fluoro' ? 'FLUOROSCOPY' : mode === 'mammo' ? 'MAMMOGRAPHY'
     : mode === 'us' ? 'ULTRASOUND' : mode === 'iv' ? 'IV PLACEMENT' : mode === 'mri' ? 'MRI'
     : mode === 'dxa' ? 'DXA' : mode === 'dxa' ? 'DENSITOMETRY' : 'X-RAY';
-  const tag = document.querySelector('.baytag .s');
-  if (tag) tag.textContent = mode === 'ct' ? 'CT · transverse acquisition'
-    : mode === 'editor' ? 'Model editor · voxel builder'
-    : mode === 'fluoro' ? 'Fluoroscopy · General Electrons OEK C-arm'
-    : mode === 'mammo' ? 'Mammography · upright unit'
-    : mode === 'us' ? 'Ultrasound · hand-held probe'
-    : mode === 'iv' ? 'IV · peripheral cannulation'
-    : mode === 'mri' ? 'MRI · Seamens Magnetone Vidi'
-    : mode === 'dxa' ? 'DXA · bone densitometry' : 'Digit · Hand phantom';
   const imgBtn = ctx.$('contentImageBtn');   // the Image view is the Planning window in CT
   if (imgBtn) imgBtn.textContent = mode === 'ct' ? 'Planning' : 'Image';
   const consoleLbl = ctx.$('consoleLbl');    // x-ray generator vs CT console vs fluoro

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sheetPath, joinNear, bestSpot, overlap } from '../src/core/cardPlace.js';
+import { sheetPath, sheetRects, joinNear, bestSpot, overlap } from '../src/core/cardPlace.js';
 
 // is a point under the sheet? (the path is a list of M x y H x V y H x Z boxes)
 const under = (d, x, y) => [...d.matchAll(/M(\d+) (\d+)H(\d+)V(\d+)H\d+Z/g)].some(([, a, b, c, e]) => x > +a && x < +c && y > +b && y < +e);
@@ -15,6 +15,9 @@ test('the sheet is open over every hole, overlapping ones too, and shut everywhe
     const inHole = holes.some((h) => x > h.l && x < h.l + h.w && y > h.t && y < h.t + h.h);
     assert.equal(under(d, x, y), !inHole, `${x},${y}`);
   }
+  // the rectangles that stop presses are the same area
+  const R = sheetRects(1600, 900, holes), on = (x, y) => R.some(([a, b, c, e]) => x > a && x < c && y > b && y < e);
+  for (let x = 5; x < 1600; x += 41) for (let y = 5; y < 900; y += 37) assert.equal(on(x, y), under(d, x, y), `${x},${y}`);
   assert.ok(!under(sheetPath(800, 600, [{ l: -10, t: -10, w: 900, h: 700 }]), 400, 300), 'a hole larger than the window');
 });
 
@@ -52,6 +55,9 @@ test('nothing in the tutorial blurs the page, and the pictures are never under t
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), js = readFileSync(new URL('../src/tutorial.js', import.meta.url), 'utf8');
   const rule = css.match(/\.tut-mask\{[^}]*\}/)[0];
   assert.ok(!/blur/.test(rule), 'the sheet blurs what is under it');
+  // (a sheet with holes cut in it still stops the wheel and a finger over the holes: it must not take presses)
+  assert.match(css, /\.tut-mask\{pointer-events:none\}/);
+  assert.ok(!/mask\.style\.pointerEvents/.test(js), 'the dim sheet takes the presses again');
   assert.match(js, /VIEWS = '\.bay, \.monitor/);
   assert.match(js, /sheetPath\(innerWidth, innerHeight, lit\.concat\(pics\)\)/);
 });

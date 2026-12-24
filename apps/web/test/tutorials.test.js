@@ -13,7 +13,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const RUNTIME = new Set(['tutGoal', 'mrName', 'mrStart', 'mrEnd', 'mrSarV', 'mrListen']);
 const mri = readFileSync(new URL('../src/mri.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/mriDesk.js', import.meta.url), 'utf8');
 const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', ECG_STEPS: 'ECG', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
-  FLUORO_STEPS: 'fluoroscopy', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
+  FLUORO_STEPS: 'fluoroscopy', IV_STEPS: 'IV', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
 
 test('every tutorial step names controls the page has', () => {
   let n = 0;
@@ -127,7 +127,7 @@ test('one button for the vendor tutorials, which asks for the scanner', async ()
 test('every step is short and in short sentences', () => {
   let n = 0;
   for (const [k, v] of Object.entries(T)) {
-    for (const s of [].concat(v)) {
+    for (const s of [].concat(v).flatMap((q) => (q.touch ? [q, { ...q, text: q.touch }] : [q]))) {
       const lines = s.text.replace(/<\/?(ul|li)>/g, '\n').replace(/<[^>]+>/g, '').split('\n').map((x) => x.trim()).filter(Boolean);
       const words = (x) => x.split(/\s+/).length;
       n++;

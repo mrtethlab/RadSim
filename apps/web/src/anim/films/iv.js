@@ -41,7 +41,7 @@ export async function build(api) {
     S.cutaway(0);
     S.setBand(0, 0);
     S.R3.kit.visible = false; S.R3.syringe.visible = false; S.R3.luer.visible = false; S.R3.swab.visible = false;
-    S.R3.prep.spent.visible = false; S.R3.prep.sharps.trayPivot.rotation.x = 0;
+    S.R3.prep.spent.visible = false;
     S.pair.left.group.visible = S.pair.right.group.visible = false; S.hand.feel(null); S.hand.scrub(null); S.hand.taut(0); S.placeDressing(0);
     S.inj.group.visible = false;
     S.R3.gauze.visible = false; S.R3.leak.visible = false;

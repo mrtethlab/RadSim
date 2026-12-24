@@ -29,7 +29,7 @@ import { v3, buildGeometry, nearest, minDist } from './core/ivGeometry.js';
 import { during, opening } from './loading.js';
 import { play as sfx } from './ivSound.js';
 
-let ctx = null;              // { THREE, S, three, $, setSubject, phantomPose }
+let ctx = null;              // { THREE, S, three, $, showSkin, phantomPose }
 let A = null;                // the attempt
 let attempts = 0;
 const setup = { site: 'antecubital', mode: 'guided', gauge: '20', difficulty: 50 };
@@ -199,7 +199,7 @@ const orient = (obj, pos, dir, up) => KIT.orient(obj, pos, dir, up);
 const SWAB_AT = [-13, 0, 4], PACK_AT = [6, 0, -4], KIT_IN_PACK = [5.2, 0.45, 0.78];
 const SHARPS_AT = [-10, 0, -7], FLUSH_AT = [-2.5, 0, 6];
 const PREP0 = { swab: 'closed', swabT: 0, swabPop: 0, swabLift: 0, pack: 'closed', packT: 0, lift: 0, sealPeak: 0, atSite: false,
-  flush: 'closed', flushT: 0, flushLift: 0, capOff: 0, sharps: 'held', sharpT: 0, flip: 0, drop: 0 };
+  flush: 'closed', flushT: 0, flushLift: 0, capOff: 0, sharps: 'held', nx: 0, ny: 0, fall: 0 };
 const PREP = { ...PREP0 };
 function resetPrep() { Object.assign(PREP, PREP0); }
 const kitAtSite = () => !!A && (A.done.has('seal') || A.needle.inSkin || PREP.atSite);
@@ -221,9 +221,6 @@ function animatePrep(dt) {
   to('flushT', PREP.flush === 'closed' ? 0 : 1, ptr.kind === 'flushTear');
   to('flushLift', PREP.flush === 'out' || PREP.flush === 'ready' ? 1 : 0, ptr.kind === 'flushLift');
   to('capOff', PREP.flush === 'ready' ? 1 : 0, ptr.kind === 'flushCap');
-  to('sharpT', PREP.sharps === 'held' ? 0 : 1, ptr.kind === 'toTray');
-  to('flip', 0, ptr.kind === 'flip' || (PREP.sharps === 'done' && PREP.drop < 0.6));
-  to('drop', PREP.sharps === 'done' ? 1 : 0, false);
   // the swab: its top strip tears off; the pad rides out through the mouth, then up, limp, in the fingers
   const sw = P0.swab;
   if (Math.abs(PREP.swabT - (sw.t ?? -1)) > 1e-4) { sw.setStrip(PREP.swabT); sw.t = PREP.swabT; }
@@ -246,31 +243,28 @@ function animatePrep(dt) {
   S.tega.visible = !A?.dressing.placed;
   S.capIn.visible = !(A && (A.cap.on || A.cap.locked));
   S.gz.visible = true;
-  // the sharps tray flips up; the needle rides it, then slides off into the container
-  const th = 1.9 * PREP.flip;
-  P0.sharps.trayPivot.rotation.x = -th;
-  placeSpent(th);
+  placeSpent(dt, k);
 }
-// the needle out, in the table's own frame: held over the sharps tray, laid on it, tipped in
-function placeSpent(th) {
-  const sp = R3.prep.spent;
-  sp.visible = sharpsStage() || (PREP.sharps === 'done' && PREP.drop < 0.3);
-  if (!sp.visible) return;
-  const S = SHARPS_AT, hinge = [S[0], 10.55, S[2] - 2.4];
-  // on the tray: 2.7 cm in from the hinge, rotated up with it
-  const onTray = (t) => [hinge[0], hinge[1] + 0.45 * Math.cos(t) + 2.7 * Math.sin(t), hinge[2] + 2.7 * Math.cos(t) - 0.45 * Math.sin(t)];
-  const held = [S[0], 15.5, S[2] + 1.0];
-  let p, up = [0, 1, 0];
-  if (PREP.sharps === 'done' || PREP.flip > 0.45) {
-    // slid off the tray, down into the opening
-    const f = PREP.sharps === 'done' ? PREP.drop : 0;
-    p = [hinge[0], hinge[1] + 0.6 - 9 * f, hinge[2] + 1.6];
-  } else {
-    const q = onTray(th), u = PREP.sharpT;
-    p = [held[0] + (q[0] - held[0]) * u, held[1] + (q[1] - held[1]) * u, held[2] + (q[2] - held[2]) * u];
-    up = [0, Math.cos(th * u), -Math.sin(th * u)];
+/* The needle out: held beside the opening of the sharps container, taken over it by the learner, and let go
+   (ivKit.js). nx, ny: its middle, from the middle of the opening. */
+function placeSpent(dt, k) {
+  const sp = R3.prep.spent, H = KIT.SPENT.held;
+  sp.visible = PREP.sharps === 'done' || (sharpsStage() && R3.away >= 1);
+  if (!sp.visible) { [PREP.nx, PREP.ny] = H; return; }
+  if (PREP.sharps === 'done') {
+    const was = PREP.fall; PREP.fall += dt;
+    if (KIT.fallSpent(R3, PREP.fall, PREP.nx, PREP.ny) && !PREP.landed) { PREP.landed = PREP.fall; sfx('drop'); }
+    if (PREP.landed && was < PREP.landed + 0.35 && PREP.fall >= PREP.landed + 0.35) refresh();       // (then on to the next step's view)
+    return;
   }
-  orient(sp, p, [1, 0, 0], up);
+  if (ptr.kind !== 'toBox') { PREP.nx += (H[0] - PREP.nx) * k; PREP.ny += (H[1] - PREP.ny) * k; }
+  PREP.yNow = KIT.holdSpent(R3, PREP.nx, PREP.ny);
+}
+// where the cursor is in the upright plane through the opening: cm along the table, cm up
+function overBox(e, canvas, cam) {
+  const { THREE } = ctx, P0 = R3.prep, o = prepPoint([SHARPS_AT[0], 0, SHARPS_AT[2] + 0.3]), q = new THREE.Vector3();
+  if (!ray(e, canvas, cam).ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...P0.Z), new THREE.Vector3(...o)), q)) return null;
+  const d = v3.sub(q.toArray(), o); return [v3.dot(d, P0.X), v3.dot(d, P0.Y)];
 }
 function screenAxis(cam, w, dir) {
   const { THREE } = ctx, r = ctx.three.renderer.domElement.getBoundingClientRect();
@@ -289,7 +283,10 @@ function prepJob() {
 function prepDown(e, canvas, cam) {
   const P0 = R3.prep, job = prepJob();
   ptr.sx = e.clientX; ptr.sy = e.clientY;
-  if (job === 'sharps') { ptr.kind = PREP.sharps === 'held' ? 'toTray' : 'flip'; return; }
+  if (job === 'sharps') {
+    const q = PREP.sharps === 'held' && R3.away >= 1 && overBox(e, canvas, cam); if (!q) return;
+    ptr.kind = 'toBox'; ptr.at = [canvas, cam]; ptr.grab = [PREP.nx - q[0], PREP.ny - q[1]]; return;
+  }
   if (job === 'flush') {
     if (PREP.flush === 'closed') {
       const hit = ray(e, canvas, cam).intersectObject(P0.flush.group, true)[0];
@@ -330,7 +327,7 @@ function prepDown(e, canvas, cam) {
   }
   ptr.ax = screenAxis(cam, hubWorld(), P0.X); ptr.slide0 = A.kit.slide; ptr.kind = 'seal';
 }
-const PREP_KINDS = ['tear', 'swabOut', 'peel', 'lift', 'seal', 'flushTear', 'flushLift', 'flushCap', 'toTray', 'flip'];
+const PREP_KINDS = ['tear', 'swabOut', 'peel', 'lift', 'seal', 'flushTear', 'flushLift', 'flushCap', 'toBox'];
 function prepMove(e) {
   const dx = e.clientX - ptr.sx, dy = e.clientY - ptr.sy, cl = (v) => Math.max(0, Math.min(1, v));
   const along = (a) => dx * a.ux + dy * a.uy;
@@ -341,8 +338,7 @@ function prepMove(e) {
   else if (ptr.kind === 'flushTear') PREP.flushT = cl(along(ptr.ax) / (ptr.ax.px * SLEEVE.L * 0.8));
   else if (ptr.kind === 'flushLift') PREP.flushLift = cl(-dy / 130);
   else if (ptr.kind === 'flushCap') PREP.capOff = cl(along(ptr.ax) / (ptr.ax.px * 1.6));
-  else if (ptr.kind === 'toTray') PREP.sharpT = cl(dy / 120);
-  else if (ptr.kind === 'flip') PREP.flip = cl(-dy / 140);
+  else if (ptr.kind === 'toBox') { const q = overBox(e, ...ptr.at); if (q) { PREP.nx = Math.max(-12, Math.min(12, q[0] + ptr.grab[0])); PREP.ny = Math.max(6, Math.min(24, q[1] + ptr.grab[1])); } }
   else if (ptr.kind === 'seal') {
     const mm = Math.max(0, ptr.slide0 + along(ptr.ax) / (ptr.ax.px / 10));
     const r = IV.sealSlide(A, mm);
@@ -368,20 +364,17 @@ function prepUp() {
   else if (k === 'flushTear' && PREP.flushT >= 0.6) { PREP.flush = 'open'; sfx('tear'); refresh(); }
   else if (k === 'flushLift' && PREP.flushLift >= 0.5) { PREP.flush = 'out'; refresh(); }
   else if (k === 'flushCap' && PREP.capOff >= 0.6) { PREP.flush = 'ready'; sfx('twist'); refresh(); }
-  else if (k === 'toTray' && PREP.sharpT >= 0.6) { PREP.sharps = 'onTray'; sfx('click'); refresh(); }
-  else if (k === 'flip' && PREP.flip >= 0.6) {
+  else if (k === 'toBox') {
+    if (Math.abs(PREP.nx) > KIT.SPENT.hole) { toast('Hold it over the hole, then let go.'); return; }
     const r = IV.disposeNeedle(A);
-    if (r.ok) { PREP.sharps = 'done'; sfx('drop'); } else if (r.why) toast(r.why);
+    if (r.ok) { PREP.ny = PREP.yNow ?? PREP.ny; PREP.fall = 0; PREP.landed = 0; PREP.sharps = 'done'; } else if (r.why) toast(r.why);
     refresh();
   }
 }
 // the step card's own lines while a supply is being opened or put away
 function miniStep() {
   if (!A || A.ended || A.finished) return null;
-  if (sharpsStage()) {
-    return PREP.sharps === 'held' ? { do: 'Lay the needle in the sharps tray.', keys: [['Left-drag ↓', 'needle']] }
-      : { do: 'Flip the tray up to drop it in.', keys: [['Left-drag ↑', 'tray']] };
-  }
+  if (sharpsStage()) return { do: 'Drop the needle in the sharps box.', keys: [['Left-drag', 'over the hole, let go']] };
   if (tool === 'syringe' && PREP.flush !== 'ready') {
     if (PREP.flush === 'closed') return { do: 'Tear the sleeve open, down its length.', keys: [['Left-drag →', 'along it']] };
     if (PREP.flush === 'open') return { do: 'Take the syringe out.', keys: [['Left-drag ↑', 'syringe']] };
@@ -422,7 +415,7 @@ function fitView(t, n, up, R, key) {
   const tn = Math.tan(HALF), asp = cv.width / Math.max(1, cv.height);
   const far = (o) => Math.max(R / (tn * asp * (1 - o.l - o.r)), R / (tn * (1 - o.t - o.b)));
   // the section, in its corner: to the right of it or above it, whichever leaves more room
-  const x = key === 'line' && $('ivXs')?.classList.contains('show') && $('ivXs').getBoundingClientRect();
+  const x = ['line', 'needle'].includes(key) && $('ivXs')?.classList.contains('show') && $('ivXs').getBoundingClientRect();
   if (x && x.width) { const a = { ...o, l: Math.min(0.5, (x.right - cv.left + 8) / cv.width) }, b = { ...o, b: Math.max(o.b, Math.min(0.5, (cv.bottom - x.top + 8) / cv.height)) }; o = far(a) < far(b) ? a : b; }
   const d = far(o);
   const u0 = v3.norm(v3.sub(up, v3.mul(n, v3.dot(up, n)))), r0 = v3.cross(v3.mul(n, -1), u0);
@@ -473,9 +466,11 @@ function placeKit(dt) {
   R3.tilt = step(R3.tilt, A.syringe.on ? R3.tiltTo : 0, dt * 0.9);
   KIT.drape(R3, flat > 0 ? R3.lying : null, hubX, R3.tilt, flat || 1, soft(R3.swing));
   if (flat >= 1 && R3.swing >= 1 && R3.tiltFor !== R3.drapeKey) { R3.tiltFor = R3.drapeKey; R3.tiltTo = KIT.tiltClear(R3, R3.lying, hubX); }
+  // the needle, its point shut in, carried off the way it came
+  R3.away = A.needle.shielded ? step(R3.away || 0, 1, dt * 1.7) : 0;
   R3.capGo = step(R3.capGo || 0, A.portOpen || A.cap.locked ? 1 : 0, dt * 2.6);
   const inLumen = A.flash.level > 0 && (A.cathTip === 'lumen' || A.cath.inVein);
-  KIT.layKit(R3, { thr, off, back: (A.needle.withdrawn || 0) / 10, settled: flat >= 1, dip: flat, needle: !A.needle.shielded, inLumen, line: A.line.blood, flash: A.flash.level, artery: A.flash.artery, clampOpen: R3.jaw, portCap: R3.capGo < 0.98 });
+  KIT.layKit(R3, { thr, off, back: (A.needle.withdrawn || 0) / 10, settled: flat >= 1, dip: flat, needle: R3.away < 1, away: 16 * R3.away ** 2, inLumen, line: A.line.blood, flash: A.flash.level, artery: A.flash.artery, clampOpen: R3.jaw, portCap: R3.capGo < 0.98 });
   KIT.uncap(R3, soft(R3.capGo));
   KIT.conform(R3, limb.skin, flat >= 1);
   // blood out of an open port: a bead at its mouth, a pool on the skin under it
@@ -571,7 +566,8 @@ function desiredView() {
     if (key === 'prepIV') return fitView(prepPoint([PACK_AT[0], 0.6, PACK_AT[2]]), n, up, 9.6, key);
     if (key === 'prepFlush') return PREP.flush === 'closed' ? fitView(prepPoint(FLUSH_AT), n, up, 10.8, key) : fitView(v3.add(prepWorldOf(P0.flush.syr), v3.mul(P0.X, -3.5)), n, up, 9.2, key + 2);
     if (key === 'prepSharps') return fitView(prepPoint([SHARPS_AT[0], 11, SHARPS_AT[2] + 1]), v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.7))), up, 11, key);
-    return fitView(hubWorld(), n, up, 4.4, key);
+    // (the whole handle, and the needle out in front of it)
+    return fitView(v3.add(hubWorld(), v3.mul(P0.X, -1.2)), n, up, 5.8, key);
   }
   if (key === 'site') {
     // looking down on the site, the limb running up the screen
@@ -584,16 +580,16 @@ function desiredView() {
   const F = A?.mark ? veinFrame() : null;
   if (!F) return { pos: v3.add(s, v3.mul(nrm, 20)), target: s, up: [0, 1, 0], key };
   const yw = (A.needle.yaw || 0) * D, dirH = v3.add(v3.mul(F.X, Math.cos(yw)), v3.mul(F.Y, Math.sin(yw)));
-  // (behind and above, along the needle: aimed a little behind the entry so tip and hub both show)
-  const pos = v3.add(F.E, v3.add(v3.mul(dirH, -11), v3.mul(F.Z, -9)));
-  return { pos, target: v3.add(F.E, v3.mul(dirH, -1.2)), up: v3.mul(F.Z, -1), key };
+  // (behind and above, along the needle: all of it in the picture, from its grip to where it goes in)
+  const up = v3.mul(F.Z, -1), c = v3.add(F.E, v3.add(v3.mul(dirH, -3.7), v3.mul(up, 1.2)));
+  return fitView(c, v3.norm(v3.add(v3.mul(dirH, -0.62), v3.mul(up, 0.78))), dirH, 4.7, key);
 }
 function stepView() {
   if (!A) return 'overview';
   const st = IV.currentStep(A);
   if (A.ended) return 'site';
   // opening supplies, and putting the needle away, at the table
-  if (sharpsStage()) return 'prepSharps';
+  if (sharpsStage() || (PREP.sharps === 'done' && PREP.fall < (PREP.landed || 9) + 0.35)) return 'prepSharps';
   if (tool === 'syringe' && PREP.flush !== 'ready') return 'prepFlush';
   if (tool === 'pad' && PREP.swab !== 'out') return 'prepSwab';
   if (!kitAtSite() && (tool === 'catheter' || st === 'seal')) return PREP.pack === 'out' ? 'prepSeal' : 'prepIV';
@@ -748,24 +744,42 @@ function onMove(e, canvas, cam, dx, dy, dt) {
     IV.setPitch(A, Math.round(ptr.pitchRaw));
   } else if (ptr.kind === 'withdraw') {
     if (A.ended && dy <= 0) return;                 // (out, all of it, with a pull down)
-    const r = IV.withdrawNeedle(A, Math.max(0, dy) * 0.12);
+    const r = IV.withdrawNeedle(A, Math.max(0, dy) * 0.2);
     if (r && r.why) toast(r.why);
     if (A.needle.shielded || A.pressure.removed) { sfx('click'); refresh(); }
   } else if (ptr.kind === 'flush') {
-    // pulled back first: blood into the syringe if it is in; then pushed (a pause is not a slow push)
-    if (dy > 0) {
-      const r = IV.aspirate(A, dy * 0.005);
-      if (r.why) toast(r.why);
-      else if (r.blood && !ptr.sawBlood) { ptr.sawBlood = true; toast('Blood return: the catheter is in.'); }
-    } else if (dy < 0) {
-      const ml = -dy * 0.008, r = IV.flush(A, ml, Math.min(0.1, dt));
-      if (r.why) toast(r.why);
-      if (r.resist) { sfx('creak'); toast(A.clampOpen ? 'Resistance. Swelling?' : 'The clamp is closed.'); }
-      ptr.lastPush = performance.now();
-    }
+    if (dy) plunge(dy > 0 ? -dy * 0.005 : -dy * 0.008, dt);
   } else if (ptr.kind === 'press') {
     // holding still on the gauze
   }
+}
+/* The plunger moved, mL: pulled back first (below 0), blood into the syringe if the catheter is in; then pushed
+   (a pause is not a slow push). Says whether it moved. */
+function plunge(ml, dt) {
+  if (ml < 0) {
+    const r = IV.aspirate(A, -ml);
+    if (r.why) { toast(r.why); return false; }
+    if (r.blood && !ptr.sawBlood) { ptr.sawBlood = true; toast('Blood return: the catheter is in.'); }
+    return !!r.ok;
+  }
+  const r = IV.flush(A, ml, Math.min(0.1, dt));
+  if (r.why) toast(r.why);
+  if (r.resist) { sfx('creak'); toast(A.clampOpen ? 'Resistance. Swelling?' : 'The clamp is closed.'); }
+  ptr.lastPush = performance.now();
+  return !!r.ok;
+}
+/* The mouse wheel on the plunger: down pulls it back, up pushes it in. Each notch asks for a little more, and the
+   plunger follows smoothly, so that a steady roll is a steady flush. */
+const NOTCH = 0.3 / 100;                                   // mL to the wheel's pixel: 0.3 mL a notch
+const plunger = { want: 0, at: 0 };
+const wheelPx = (e) => Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1)));
+function followWheel(dt) {
+  const w = plunger.want; if (!w) return;
+  if (!A?.syringe.locked || IV.currentStep(A) !== 'flush') { plunger.want = 0; return; }
+  const go = Math.sign(w) * Math.min(Math.abs(w), Math.max(Math.abs(w) * (1 - Math.exp(-dt * 9)), 1.1 * dt));
+  plunger.want = Math.abs(w - go) < 1e-4 ? 0 : w - go;
+  if (!plunge(go, dt)) plunger.want = 0;
+  if (IV.currentStep(A) !== 'flush') { plunger.want = 0; refresh(); }
 }
 function onUp() {
   if (ptr.kind === 'scrub') sfx('hush');
@@ -773,19 +787,15 @@ function onUp() {
   if (R3) R3.swab.visible = false;
   ptr.kind = null;
 }
-function markAt(a, l) {
-  if (A.needle.inSkin) return;
-  // the vein under the mark, and an artery near it
+// the vein under a point of the skin, and an artery near it, for the engine to judge; null off any vein
+function siteAt(a, l) {
   let best = null;
   for (const f of G.feats) {
     if (f.kind !== 'vein') continue;
     const n = nearest(f, a, l);
     if (!best || n.dist < best.n.dist) best = { f, n };
   }
-  if (!best || best.n.dist * 10 > best.f.radius + 4) {
-    const r = IV.markSite(A, null);
-    toast(r.why || 'No vein there.'); paint(); return;
-  }
+  if (!best || best.n.dist * 10 > best.f.radius + 4) return null;
   const f = best.f, n = best.n;
   // up the vein from the mark, the way the catheter will run: how far to the next valve, and to
   // the first joint it would lie across (the site's avoid zones); a nerve counts under the mark only
@@ -810,9 +820,15 @@ function markAt(a, l) {
     const dn = nearest(d, a, l);
     if (dn.dist < 2.5) site.artery = { lateral: site.lateral - dn.across * 10 * Math.sign(n.tan[0] * dn.tan[0] + n.tan[1] * dn.tan[1] || 1), depth: d.depth, radius: d.radius };
   }
-  const r = IV.markSite(A, site);
+  return { site, tan: n.tan };
+}
+function markAt(a, l) {
+  if (A.needle.inSkin) return;
+  const at = siteAt(a, l);
+  if (!at) { const r = IV.markSite(A, null); toast(r.why || 'No vein there.'); paint(); return; }
+  const r = IV.markSite(A, at.site);
   if (!r.ok && r.why) toast(r.why);
-  if (A.mark) Object.assign(A.mark, { a, l, tan: n.tan });
+  if (A.mark) Object.assign(A.mark, { a, l, tan: at.tan });
   if (A.mode !== 'assessment' && r.reasons?.length) toast(r.reasons.map((c) => IV.errorText(A, c).msg).join(' · '));
   paint(); refresh();
 }
@@ -940,6 +956,11 @@ export function ivWheel(e) {
     }
     refresh(); return true;
   }
+  if (A.syringe.locked && st === 'flush') {
+    const by = -wheelPx(e) * NOTCH; plunger.want = (Math.sign(by) === Math.sign(plunger.want) ? plunger.want : 0) + by; plunger.at = performance.now();
+    return true;
+  }
+  if (performance.now() - plunger.at < 700) { plunger.at = performance.now(); return true; }       // (the wheel still turning when it is empty)
   // (the cap twists on with the wheel too; the syringe only with Q / E)
   if (A.cap.on && !A.cap.locked) {
     IV.twistCap(A, e.deltaY < 0 ? 15 : -15);
@@ -1147,7 +1168,7 @@ function refresh() {
   if (cl) cl.innerHTML = guided ? cfg.steps.map((s, i) => `<li class="${A.done.has(IV.STEP_IDS[i]) ? 'done' : i === si ? 'cur' : ''}">${IV.stepText(A, i).title}</li>`).join('') : '';
   $('ivChecklistWrap')?.classList.toggle('hide', !guided);
   // the cross-section shows from the seal to the withdrawal, Guided and Practice
-  const xs = !assess && A.mark && (A.done.has('seal') || A.needle.inSkin || PREP.atSite) && (!A.needle.shielded || st === 'clamp1') && !A.finished;
+  const xs = !assess && A.mark && (A.done.has('seal') || A.needle.inSkin || PREP.atSite) && (!A.needle.shielded || st === 'clamp1') && stepView() !== 'prepSharps' && !A.finished;
   $('ivXs')?.classList.toggle('show', !!xs);
   viewKey = stepView();
   const want = touchPadFor(st);
@@ -1160,7 +1181,7 @@ const chip = (k, v) => `<span class="ivk"><b>${k}</b>${v}</span>`;
 /* ---------------------------------------------------------------- the touch pad
    A phone has no right button, no wheel and no keys: these buttons stand in for them, the same
    handlers behind them. Hold for traction; tap or hold the arrows to angle (▲▼) and turn or
-   twist (◀▶); Thread is the wheel; Feel makes a finger drag palpate. Each shows only when its
+   twist (◀▶); Thread, Pull and Push are the wheel; Feel makes a finger drag palpate. Each shows only when its
    step wants it. */
 const TOUCH = [
   { id: 'feel', label: 'Feel', toggle: true },
@@ -1169,7 +1190,9 @@ const TOUCH = [
   { id: 'down', label: '\u25BC', rep: 'z', tip: 'Flatter' },
   { id: 'left', label: '\u25C0', rep: 'q', tip: 'Turn / twist' },
   { id: 'right', label: '\u25B6', rep: 'e', tip: 'Turn / twist' },
-  { id: 'thread', label: 'Thread', thread: true },
+  { id: 'thread', label: 'Thread', wheel: -100, every: 260 },
+  { id: 'pull', label: 'Pull', wheel: 60, tip: 'Pull the plunger back' },
+  { id: 'push', label: 'Push', wheel: -60, tip: 'Push the plunger' },
 ];
 const fakeKey = (k, down) => onKey({ key: k, code: k === ' ' ? 'Space' : 'Key' + k.toUpperCase(), repeat: false, preventDefault() {} }, down);
 function wireTouchPad() {
@@ -1186,8 +1209,8 @@ function wireTouchPad() {
       if (b.toggle) { keys.f = !keys.f; el.classList.toggle('on', keys.f); if (!keys.f) ptr.felt = false; return; }
       el.classList.add('down');
       if (b.hold) { fakeKey(b.hold, true); return; }
-      const once = () => (b.thread ? ivWheel({ deltaY: -100, preventDefault() {} }) : (fakeKey(b.rep, true), fakeKey(b.rep, false)));
-      once(); timer = setInterval(once, b.thread ? 260 : 120);
+      const once = () => (b.wheel ? ivWheel({ deltaY: b.wheel, preventDefault() {} }) : (fakeKey(b.rep, true), fakeKey(b.rep, false)));
+      once(); timer = setInterval(once, b.every || 120);
     });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, stop);
   }
@@ -1201,6 +1224,7 @@ function touchPadFor(st) {
   if (atSite && ['align', 'anchor', 'insert', 'flash', 'thread'].includes(st)) { show.add('traction'); show.add('left'); show.add('right'); }
   if (atSite && ['anchor', 'insert', 'flash', 'thread'].includes(st)) { show.add('up'); show.add('down'); }
   if (A.pierce.front && !A.cath.hubbed) show.add('thread');
+  if (A.syringe.locked && st === 'flush') { show.add('pull'); show.add('push'); }
   if ((A.syringe.on && (st === 'syringe' || st === 'syringeOff')) || (A.cap.on && !A.cap.locked)) { show.add('left'); show.add('right'); }
   return show;
 }
@@ -1223,9 +1247,9 @@ function hotspots(cam) {
     if (tool === 'pad' && PREP.swab === 'open') list.push({ id: 'cuePad', at: prepPoint([SWAB_AT[0], 0.5, SWAB_AT[2] - 2.4]), cue: true });
     if (tool === 'syringe' && PREP.flush !== 'ready' && PREP.flushT < 0.05 || (tool === 'syringe' && PREP.flush !== 'ready' && PREP.flush !== 'closed')) {
       const fl = R3.prep.flush;
-      list.push({ id: 'cueFlush', at: PREP.flush === 'closed' ? prepPoint([FLUSH_AT[0] - SLEEVE.L / 2 + 0.8, 1.7, FLUSH_AT[2]]) : prepWorldOf(PREP.flush === 'open' ? fl.syr : fl.wcap), cue: true });
+      list.push({ id: 'cueFlush', at: PREP.flush === 'closed' ? prepPoint([FLUSH_AT[0] - SLEEVE.L / 2 + 1.3, 0.4, FLUSH_AT[2]]) : prepWorldOf(PREP.flush === 'open' ? fl.syr : fl.wcap), cue: true });
     }
-    if (sharpsStage()) list.push({ id: 'cueSharps', at: PREP.sharps === 'held' ? prepWorldOf(R3.prep.spent) : prepPoint([SHARPS_AT[0], 11.2, SHARPS_AT[2] + 2.9]), cue: true });
+    if (sharpsStage()) list.push({ id: 'cueSharps', at: ptr.kind === 'toBox' ? prepPoint([SHARPS_AT[0], KIT.SPENT.rim, SHARPS_AT[2] + 0.3]) : prepWorldOf(R3.prep.spent), cue: true });
     if ((tool === 'catheter' || IV.currentStep(A) === 'seal') && !kitAtSite() && !A.kit.off) {
       if (PREP.pack === 'closed') { if (PREP.packT < 0.05) list.push({ id: 'cueTab', at: prepPoint([PACK_AT[0] + LID.x0 + 0.45, LID.y + 0.2, PACK_AT[2] + LID.W / 2 - 0.45]), cue: true }); } else list.push({ id: 'cueKit', at: hubWorld(), cue: true });
     }
@@ -1321,7 +1345,7 @@ function frame(now) {
   if (!ctx || ctx.S.mode !== 'iv' || !R3 || !G || !R3.patch) return;
   const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
   if (A && !A.finished) {
-    IV.update(A, dt);
+    IV.update(A, dt); followWheel(dt);
     if (A.ended && ptr.kind === 'press' && ptr.down) IV.holdPressure(A, dt);
     // events worth a sound or a redraw
     if (A.tip === 'lumen' && prevTip !== 'lumen' && A.mode === 'guided') sfx('pop');
@@ -1412,27 +1436,32 @@ function showSetup(on) {
 let loading = 0;
 async function loadSite() {
   const site = cfg.sites[setup.site], S = ctx.S, mine = ++loading, gone = () => mine !== loading || S.mode !== 'iv';
-  if (S.subject !== site.subject) await ctx.setSubject(site.subject);
-  if (!KIT) await during('Loading the IV room', loadParts());
+  // (the skin of the limb and the room's own things, side by side: over a network that is most of the wait)
+  if (!KIT || S.subject !== site.subject) { const [ok] = await during('Loading the IV room', Promise.all([ctx.showSkin(site.subject, openSite), loadParts()])); if (!ok) return false; }
   if (gone()) return false;
   await opening('Setting up the site', () => { if (!gone()) laySite(); });
   return !gone();
 }
-// the arm laid on its board with everything round it, and the first picture drawn (so that nothing halts later)
+const openSite = () => loadSite().then((ok) => { if (ok) ctx.syncScene(); }).catch((e) => { console.error('IV room', e); toast('The room did not load.'); });
+/* The arm laid on its board with everything round it, and the first picture drawn (so that nothing halts later).
+   laid: what is out now. An attempt uses it up; the next one gets its things new, on the same limb. */
+let laid = null;
 function laySite() {
   const { S, three } = ctx;
   S.objRot = { x: 0, y: 0, z: 0 }; S.objOff.x = 0; S.objOff.z = 0; S.objOff.y = 0; S.joints = {}; S.legRot = 0;
   ctx.syncScene(); disposeRoom(); makeRoom();
-  limb = skinOf(three.chestGroup); G = buildGeometry(cfg.sites[setup.site], setup.site, limb.caster, ctx.phantomPose());
+  const under = skinOf(three.chestGroup);
+  if (!G || G.siteKey !== setup.site || under !== limb) { limb = under; G = buildGeometry(cfg.sites[setup.site], setup.site, limb.caster, ctx.phantomPose()); }
   placeBoard(); buildPatch(); ivSyncScene();
   if (three.ivView) three.ivView.q = null;
-  three.renderer.compile(three.scene, three.cam);
+  three.renderer.compile(three.scene, three.cam); laid = { site: setup.site, gauge: setup.gauge };
 }
 // the board under the limb, the table beside it, the room round them (ivRoom.js), and the overview framing
 function placeBoard() { SUITE.layOut(R3, G, limb, suite, new ctx.THREE.Box3().setFromObject(ctx.three.chestGroup)); }
 async function start() {
   attempts += 1;
-  if (!KIT || !G || G.siteKey !== setup.site) { if (!await loadSite()) return; } else await opening('Setting up the site', laySite);
+  if (!KIT || !G || G.siteKey !== setup.site) { if (!await loadSite()) return; } else if (!R3 || laid?.site !== setup.site || laid.gauge !== setup.gauge) await opening('Setting up the site', laySite);
+  laid = null;
   A = IV.createAttempt(cfg, { ...setup, number: attempts });
   // (Assessment: somewhere between some veins seen and none, unannounced)
   A.difficulty = (setup.mode === 'assessment' ? 25 + 5 * Math.floor(Math.random() * 16) : setup.difficulty) / 100;
@@ -1468,16 +1497,78 @@ export function ivApplyMode(on) {
   if (on) {
     attempts = 0; A = null;
     showSetup(true);
-    loadSite().then((ok) => { if (ok) ctx.syncScene(); }).catch((e) => { console.error('IV room', e); toast('The room did not load.'); });
+    openSite();
     cancelAnimationFrame(loop); lastT = 0; loop = requestAnimationFrame(frame);
   } else {
     cancelAnimationFrame(loop); loop = 0;
-    loading++; disposeRoom(); G = null; A = null;
+    loading++; disposeRoom(); G = null; A = null; laid = null;
     ctx.three.ivView = null;
     const { amb, key, rim } = ctx.three; if (amb) amb.intensity = 0.9; if (key) key.intensity = 0.9; if (rim) rim.intensity = 0.35;
     $('ivDebrief')?.classList.remove('show');
   }
   ivSyncScene();
+}
+
+/* ---------------------------------------------------------------- the guided tutorial's hold on the room
+   Each of its steps starts from the point of the attempt it is about, whatever was skipped, gone back over or
+   gone wrong: what comes before is done for the learner, properly, in Guided on the inside of the elbow. */
+const LESSON = { site: 'antecubital', mode: 'guided', gauge: '20', difficulty: 25 };
+function lesson() {
+  for (const [id, k] of [['ivSiteSeg', 'site'], ['ivModeSeg', 'mode'], ['ivGaugeSeg', 'gauge']]) { const b = document.querySelector(`#${id} [data-v="${LESSON[k]}"]`); if (b && setup[k] !== LESSON[k]) b.click(); }
+  const d = $('ivDiff'); if (d && +d.value !== LESSON.difficulty) { d.value = LESSON.difficulty; d.dispatchEvent(new Event('input')); }
+}
+// the best place on this arm to mark: on a big vein with nothing against it, nearest the middle of the site
+function bestSite() {
+  let best = null;
+  for (const f of G.feats) if (f.kind === 'vein') for (const [a, l] of f.pts) {
+    if (a > 0.5 || a < -5) continue;                              // (in the open, clear of the strap's tails)
+    const at = siteAt(a, l); if (!at || at.site.veinId !== f.id || (at.site.artery && Math.abs(at.site.artery.lateral) < 8)) continue;
+    const T = structuredClone(A); T.finished = T.ended = null; T.step = Math.max(T.step, IV.stepIndex('palpate')); IV.STEP_IDS.slice(0, IV.stepIndex('palpate')).forEach((s) => T.done.add(s)); T.done.delete('clean');
+    const r = IV.markSite(T, at.site); if (!r.ok || r.reasons.length) continue;
+    const n = nearest(f, a, l), k = Math.min(f.pts.length - 1, n.i + 13), e = [f.pts[k][0] - a, f.pts[k][1] - l], bend = Math.abs(e[0] * n.tan[1] - e[1] * n.tan[0]);   // (how far it strays from straight in 2.5 cm)
+    const v = at.site.radius - 0.3 * at.site.depth - 0.35 * Math.hypot(a + 1.5, l) - 6 * bend; if (!best || v > best.v) best = { v, a, l };
+  }
+  return best;
+}
+const pass = (s) => { for (let t = 0; t < s; t += 0.05) IV.update(A, 0.05); };
+const DO = {
+  prep: () => P.prep.forEach((p) => IV.tickPrep(A, p)),
+  tourniquet: () => { IV.applyTourniquet(A, true); buildBand(G.site.tourniquetAboveCm + 3); R3.band.visible = true; R3.taut = 1; pass(25); },
+  palpate: () => { const b = bestSite(); markAt(b.a, b.l); },
+  clean: () => { cleanCells().fill(1); IV.cleanStroke(A, 1, P.clean.scrubS); pass(P.clean.dryS + 0.2); Object.assign(PREP, { swab: 'out', swabT: 1, swabPop: 1, swabLift: 1 }); },
+  seal: () => { IV.sealSlide(A, 2); IV.sealRelease(A, 2); Object.assign(PREP, { pack: 'out', packT: 1, lift: 1 }); },
+  align: () => IV.setYaw(A, 0),
+  anchor: () => IV.setTraction(A, true),
+  insert: () => { IV.setPitch(A, 22); for (let d = 0; d < 20 && !A.flash.level; d += 0.2) { IV.advance(A, 0.2); IV.update(A, 0.05); } pass(1.1); },
+  flash: () => { IV.setPitch(A, 12); for (let d = 0; d < 4 && A.cathTip !== 'lumen'; d += 0.2) { IV.advance(A, 0.2); IV.update(A, 0.05); } IV.setPitch(A, 10); },
+  thread: () => { for (let i = 0; i < 40 && !A.cath.hubbed; i++) IV.thread(A, 1); },
+  withdraw: () => { IV.setTraction(A, false); IV.withdrawNeedle(A, 99); IV.disposeNeedle(A); Object.assign(PREP, { sharps: 'done', nx: 0, fall: 9, landed: 1 }); R3.away = 1; },
+  clamp1: () => IV.toggleClamp(A),
+  tqoff: () => IV.releaseTourniquet(A),
+  dressing: () => { A.dressingAt = { a: A.mark.a, l: A.mark.l }; IV.placeDressing(A, 0, dressingCovers(A.dressingAt)); for (let i = 0; i < 4; i++) IV.pressEdge(A, i); },
+  portcap: () => IV.removePortCap(A),
+  syringe: () => { Object.assign(PREP, { flush: 'ready', flushT: 1, flushLift: 1, capOff: 1 }); IV.attachSyringe(A); IV.twistSyringe(A, 90); },
+  clamp2: () => IV.toggleClamp(A),
+  flush: () => { IV.aspirate(A, 1); for (let i = 0; i < 99 && !A.done.has('flush'); i++) { IV.flush(A, 0.2, 0.1); IV.update(A, 0.1); } },
+  clamp3: () => IV.toggleClamp(A),
+  syringeOff: () => IV.twistSyringe(A, -90),
+  cap: () => { IV.attachCap(A); IV.twistCap(A, 90); },
+};
+async function anew() {
+  $('ivDebrief')?.classList.remove('show'); lesson();
+  for (let i = 0; i < 200; i++) { const was = A; await start(); if (A && A !== was) return; await new Promise((r) => setTimeout(r, 60)); }
+}
+// (last: how far on it may already be and still count as there; prep: how the supplies are then)
+async function carryTo(id, last = id, prep = null) {
+  const want = IV.stepIndex(id), at = () => IV.stepIndex(IV.currentStep(A));
+  if (!A || A.finished || A.ended || A.kit.off || at() > IV.stepIndex(last) || A.mode !== LESSON.mode || G?.siteKey !== LESSON.site) await anew();
+  for (let n = 0, again = 0; n < 60 && at() < want; n++) {
+    const was = at(); DO[IV.currentStep(A)](); IV.update(A, 0.02);
+    if ((at() <= was || A.ended) && !again++) await anew();           // (it could not be done from there, as when the vein was missed)
+  }
+  if (tool && STEP_TOOL[id] !== tool) setTool(null);
+  if (prep) Object.assign(PREP, prep);
+  viewPinned = null; paint(); refresh();
 }
 
 export function initIV(context) {
@@ -1527,7 +1618,7 @@ export function initIV(context) {
   window.addEventListener('blur', () => { if (keys.space && A && A.mark) IV.setTraction(A, false); keys.space = false; keys.f = false; });
   // the hook the browser checks drive the room with: where a site point is on the screen
   if (typeof window !== 'undefined') window.radsimIV = { attempt: () => A, IV, cfg, geometry: () => G, room: () => R3, start, setup, view: () => ctx.three.ivView, THREE: () => ctx.THREE, three: () => ctx.three,
-    prep: () => PREP, setTool, refresh, mark: markAt, band: (a) => { buildBand(a); R3.band.visible = true; }, limb: () => limb, suite: () => suite, dress: (a, l) => { A.dressingAt = { a, l }; refresh(); },
+    prep: () => PREP, setTool, refresh, mark: markAt, lesson, carryTo, bestSite, finishUp: () => { DO.cap(); refresh(); }, toSetup: () => { A = null; $('ivDebrief')?.classList.remove('show'); showSetup(true); }, band: (a) => { buildBand(a); R3.band.visible = true; }, limb: () => limb, suite: () => suite, dress: (a, l) => { A.dressingAt = { a, l }; refresh(); },
     hit: (x, y) => hitPatch({ clientX: x, clientY: y }, ctx.three.renderer.domElement, ctx.three.cam), tool: () => tool,
     screen: (a, l) => {
       const { THREE, three } = ctx, w = G.worldAt(a, l), v = new THREE.Vector3(...w).project(three.cam);
