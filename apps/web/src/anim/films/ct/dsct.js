@@ -11,19 +11,10 @@ import { electron } from '../../kit/micro.js';
 import { plot } from '../mri/draw.js';
 import { drawGrey, drawSlice, huTable, parallelSinogram } from './slice.js';
 import { grids } from './simct.js';
-import { beam, drawE, stops } from './beams.js';
+import { beam, drawE, hu, light, monoGrey, muB, muI, muW, stops } from './beams.js';
 import { guard, ROW, ROWS, sideGeo } from './rows.js';
 
 const PIX = { view: 'pixel', scale: null, minW: 170 }, LOW = 'cyan', HIGH = 'pink';
-const muI = (E) => BodyMaterials.muIodinePerConc(E), muW = (E) => BodyMaterials.muWater(E), muB = (E) => BodyMaterials.muById(18, E) - muW(E);
-// both scaled to 300 HU at 65 keV (about a 120 kV beam's mean)
-const hu = (f) => (E) => 300 * (f(E) / muW(E)) / (f(65) / muW(65));
-/* How bright iodine is at E keV, against the ordinary picture; and the grey a pixel then has: what is
-   left without iodine, and its iodine at that strength (the baked iodine map is 0.56 of the picture's grey). */
-export const iodineAt = (E) => hu(muI)(E) / 300;
-export const monoGrey = (water, iodine, E) => water + 0.56 * iodine * iodineAt(E);
-// the detector's light at time u (in views) with a glow lasting `tau` views: each view's own, and what is left of the one before
-export const light = (u, tau, on = 0.7) => { const g = (n) => { const s = u - n; if (s < 0) return 0; const a = n % 2 ? 1 : 0.45; return a * (s < on ? 1 - Math.exp(-s / 0.03) : Math.exp(-(s - on) / tau)); }; let v = 0; for (let n = Math.max(0, Math.floor(u) - 6); n <= u; n++) v += g(n); return v; };
 
 export function dsct(api, S) {
   const { px, span, lerp, sfx, ease, rng } = api, P = S.pics, T = (g, n) => P.tile(g, n), A = S.img.ax_abd;
