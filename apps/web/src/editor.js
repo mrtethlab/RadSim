@@ -11,6 +11,7 @@
    ============================================================================ */
 import { loadVoxelModel } from './model/voxelLoader.js';
 import { VoxelPhantom } from './core/voxelPhantom.js';
+import { begin } from './loading.js';
 import { BodyMaterials } from './core/materials.js';
 import { ROLLED_180 } from './core/orientation.js';
 
@@ -151,7 +152,7 @@ async function loadPreset(id) {
   const $ = ctx.$; const hint = $('edHint');
   try {
     if (hint) hint.textContent = 'Loading ' + id + '…';
-    const vm = await loadVoxelModel(import.meta.env.BASE_URL + 'models/' + id, id);
+    const job = begin('Loading ' + id), vm = await loadVoxelModel(import.meta.env.BASE_URL + 'models/' + id, id, (k) => job.progress(k)).finally(job.done);
     if (!vm.data) throw new Error('backend-only model — no volume in the browser');
     const { nx, ny, nz, sp, data, k } = editablePreset(vm, id);
     adoptModel({ nx, ny, nz, sp, data, name: id + (k > 1 ? ' (÷' + k + ')' : '') });

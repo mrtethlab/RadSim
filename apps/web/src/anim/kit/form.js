@@ -12,9 +12,9 @@ export const rbox = (w, h, d, r = 0.5, seg = 3) => new RoundedBoxGeometry(w, h, 
 
 /* A sheet fn(u, v) -> [x, y, z], u and v 0..1, in nu x nv cells, its face the side dP/du x dP/dv
    points to. closeU: u 1 is u 0 again (a tube), its seam shaded as one surface. */
-export function sheet(nu, nv, fn, { closeU = false } = {}) {
+export function sheet(nu, nv, fn, { closeU = false, closeV = false } = {}) {
   const pos = [], uv = [], idx = [];
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { pos.push(...fn(closeU && i === nu ? 0 : i / nu, j / nv)); uv.push(i / nu, j / nv); }
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { pos.push(...fn(closeU && i === nu ? 0 : i / nu, closeV && j === nv ? 0 : j / nv)); uv.push(i / nu, j / nv); }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, c = a + nu + 1; idx.push(a, a + 1, c, c, a + 1, c + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -23,6 +23,7 @@ export function sheet(nu, nv, fn, { closeU = false } = {}) {
     const n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
     for (let j = 0; j <= nv; j++) { const a = j * (nu + 1), b = a + nu; v.fromBufferAttribute(n, a).add(w.fromBufferAttribute(n, b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); }
   }
+  if (closeV) { const n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3(), e = nv * (nu + 1); for (let i = 0; i <= nu; i++) { v.fromBufferAttribute(n, i).add(w.fromBufferAttribute(n, e + i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); n.setXYZ(e + i, v.x, v.y, v.z); } }
   return g;
 }
 

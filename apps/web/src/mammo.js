@@ -25,6 +25,7 @@
 import { VoxelPhantom } from './core/voxelPhantom.js';
 import { dockConsole } from './core/paneDock.js';
 import { agdMGy, relativeOutput } from './core/mammoDose.js';
+import { during } from './loading.js';
 import { patientFor, POS_DEFAULT, ROLL_DEG, edgeLossCm, imfGapCm, nippleTiltDeg, mloMuscleDepthCm,
   mloPecLossCm, mloPecDrapeCm, ccMuscleDepthCm, measureView, judgeView, GRADE_NAME, TH } from './core/mammoPosition.js';
 
@@ -216,7 +217,7 @@ let meshLoading = false;
 function ensureBreastMesh() {
   if (breastMesh || meshLoading || !ctx.loadModelUrl) return;
   meshLoading = true;
-  ctx.loadModelUrl(ctx.baseUrl + 'models/breast/breast.glb').then((g) => {
+  during('Loading the patient', ctx.loadModelUrl(ctx.baseUrl + 'models/breast/breast.glb')).then((g) => {
     g.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = false; o.receiveShadow = false;

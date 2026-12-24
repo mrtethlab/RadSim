@@ -49,13 +49,13 @@ test('a textbook attempt runs all 21 steps, with nothing logged against it', () 
   IV.withdrawNeedle(A, 40);
   IV.disposeNeedle(A);                          // into the sharps container
   IV.toggleClamp(A);                            // close
-  IV.removePortCap(A);
   IV.releaseTourniquet(A);
   IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
+  IV.removePortCap(A);                          // open only for as long as it takes to put the syringe on
   IV.attachSyringe(A); IV.twistSyringe(A, 90);
   IV.toggleClamp(A);                            // open
   assert.equal(IV.flush(A, 1, 1).ok, false, 'Guided: no flush before the pull-back');
-  assert.equal(IV.aspirate(A, 0.5).blood, true, 'blood comes back');
+  assert.equal(IV.aspirate(A, 1).blood, true, 'blood comes back');
   for (let i = 0; i < 12 && !A.done.has('flush'); i++) { IV.flush(A, 1, 0.8); IV.update(A, 0.8); }
   IV.toggleClamp(A);                            // close
   IV.twistSyringe(A, -90);
@@ -211,12 +211,32 @@ test('the flush cannot push more than the syringe holds', () => {
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
   IV.setTraction(A, false); IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
-  IV.toggleClamp(A); IV.removePortCap(A); IV.releaseTourniquet(A);
+  IV.toggleClamp(A); IV.releaseTourniquet(A);
   IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
-  IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
-  IV.aspirate(A, 0.5);
+  IV.removePortCap(A); IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
+  IV.aspirate(A, 1);
   for (let i = 0; i < 20; i++) { IV.flush(A, 1, 1); IV.update(A, 1); }
   assert.ok(A.syringe.vol <= cfg.procedure.flush.volumeML + 1e-9, `${A.syringe.vol} mL`);
+});
+
+test('the flush is part filled: the plunger comes back a long way, and no further than the barrel', () => {
+  const F = cfg.procedure.flush, A = toFlush(placed(toSkin(), 25, 12, 8));
+  assert.ok(F.volumeML <= F.barrelML / 2, `${F.volumeML} mL in a ${F.barrelML} mL syringe`);
+  for (let i = 0; i < 40; i++) IV.aspirate(A, 0.5);
+  assert.ok(A.syringe.drawn >= 4, `${A.syringe.drawn} mL drawn back`);
+  assert.ok(F.volumeML - A.syringe.vol + A.syringe.drawn <= F.barrelML + 1e-9, 'inside the barrel');
+  // what was drawn goes back in before any saline counts, and all of the saline still has to
+  IV.flush(A, A.syringe.drawn, 2); assert.equal(A.syringe.vol, 0); assert.ok(A.syringe.blood < 1e-9);
+  for (let i = 0; i < 10; i++) IV.flush(A, 1, 0.8);
+  assert.ok(A.done.has('flush') && Math.abs(A.syringe.vol - F.volumeML) < 1e-9);
+});
+
+test('drawn back, the blood comes up what is empty of the line first, then into the syringe', () => {
+  const A = toFlush(placed(toSkin(), 25, 12, 8)), F = cfg.procedure.flush;
+  A.line.blood = 0; Object.assign(A.syringe, { drawn: 0, blood: 0, checked: false });
+  IV.aspirate(A, F.lineML * 0.5); assert.equal(A.syringe.blood, 0); assert.ok(Math.abs(A.line.blood - 0.5) < 1e-9);
+  IV.aspirate(A, F.lineML * 0.5 + F.bloodCheckML); assert.equal(A.line.blood, 1);
+  assert.ok(Math.abs(A.syringe.blood - F.bloodCheckML) < 1e-9 && A.syringe.checked);
 });
 
 test('the seal breaks off the needle and back: it counts how far the catheter went, not where it ends', () => {
@@ -301,7 +321,7 @@ test('the flush speed is judged against the gauge: over its rating, or under 1 m
     IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
     IV.toggleClamp(A); IV.removePortCap(A); IV.releaseTourniquet(A);
     IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
-    IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A); IV.aspirate(A, 0.5);
+    IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A); IV.aspirate(A, 1);
     return A;
   };
   const codes = (A) => A.errors.map((e) => e.code);
@@ -353,15 +373,19 @@ test('traction is needed until the vein is punctured, not after', () => {
   assert.ok(B.errors.some((e) => e.code === 'tractionEarly'), 'let go on the way in: an error');
 });
 
-test('the port cap may come off before or after the dressing; out of order costs nothing unless critical', () => {
+test('the port cap comes off right before the syringe goes on; out of order costs nothing unless critical', () => {
   const A = toSkin(); IV.setPitch(A, 25);
   advanceUntil(A, 20, (a) => a.flash.level > 0);
   IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
   IV.withdrawNeedle(A, 40); IV.disposeNeedle(A); IV.toggleClamp(A);
+  assert.equal(IV.STEP_IDS.indexOf('syringe') - IV.STEP_IDS.indexOf('portcap'), 1, 'the step before the syringe');
+  assert.deepEqual(cfg.steps.map((x) => x.id), IV.STEP_IDS, 'the steps\' words are in the engine\'s order');
+  assert.equal(IV.removePortCap(A).ok, false, 'Guided: not while the tourniquet is on');
   IV.releaseTourniquet(A);
-  assert.equal(IV.placeDressing(A, 2).ok, true, 'Guided: the dressing before the port cap');
+  assert.equal(IV.removePortCap(A).ok, false, 'nor before the dressing');
+  assert.equal(IV.placeDressing(A, 2).ok, true, 'the dressing over a closed port');
   [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
   assert.ok(A.done.has('dressing'));
   assert.equal(IV.attachSyringe(A).ok, false, 'but not the syringe');
@@ -402,13 +426,13 @@ function placed(A, enter, lower, thr) {
   for (let i = 0; i < 20 && !A.cath.hubbed; i++) IV.thread(A, 1);
   return A;
 }
-// on through the clamp, port, tourniquet, dressing and syringe to the pull-back
+// on through the clamp, tourniquet, dressing, port and syringe to the pull-back
 function toFlush(A) {
   IV.setTraction(A, false); IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
-  IV.toggleClamp(A); IV.removePortCap(A); IV.releaseTourniquet(A);
+  IV.toggleClamp(A); IV.releaseTourniquet(A);
   IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
-  IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
-  IV.aspirate(A, 0.5);
+  IV.removePortCap(A); IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
+  IV.aspirate(A, 1);
   return A;
 }
 const codes = (A) => A.errors.map((e) => e.code);

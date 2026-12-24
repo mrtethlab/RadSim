@@ -3,8 +3,8 @@
 
    A peripheral IV for contrast, with a closed-system catheter (BeeDee Nexivo Diffuzics style):
    prep, tourniquet, palpate and mark a vein, clean, break the seal, line up, anchor, insert,
-   catch the flash, lower and advance, thread, withdraw the needle, clamp, uncap, release the
-   tourniquet, dress, flush and cap. 21 steps (0-20), in order. Every number lives in
+   catch the flash, lower and advance, thread, withdraw the needle, clamp, release the
+   tourniquet, dress, uncap, flush and cap. 21 steps (0-20), in order. Every number lives in
    data/iv.json, so an instructor tunes the procedure without touching code.
 
    Nothing here knows about pixels or meshes. The room measures where things are on the skin
@@ -34,7 +34,7 @@
    ============================================================================ */
 
 export const STEP_IDS = ['prep', 'tourniquet', 'palpate', 'clean', 'seal', 'align', 'anchor', 'insert', 'flash',
-  'thread', 'withdraw', 'clamp1', 'portcap', 'tqoff', 'dressing', 'syringe', 'clamp2', 'flush', 'clamp3',
+  'thread', 'withdraw', 'clamp1', 'tqoff', 'dressing', 'portcap', 'syringe', 'clamp2', 'flush', 'clamp3',
   'syringeOff', 'cap'];
 
 /* Every error: whether the attempt survives it, the score category it costs, how much, and a
@@ -142,7 +142,7 @@ export const rateLimit = (A) => Math.min(A.P.gauges[A.gauge].rateMLs, A.P.flush.
 // {name} in a step's or a tip's words, from this attempt's numbers
 export function fill(A, s) {
   if (!s || !s.includes('{')) return s;
-  const v = { ...A.P.angles, rate: rateLimit(A), minRate: A.P.flush.minRateMLs, cathLen: A.P.needle.cathLenMM,
+  const v = { ...A.P.angles, rate: rateLimit(A), minRate: A.P.flush.minRateMLs, flushML: A.P.flush.volumeML, cathLen: A.P.needle.cathLenMM,
     gauges: (A.S.gauges || Object.keys(A.P.gauges)).join(' or ') };
   return s.replace(/\{(\w+)\}/g, (m, k) => (v[k] ?? m));
 }
@@ -182,8 +182,7 @@ export function gate(A, id) {
   const k = stepIndex(id);
   if (k <= A.step || A.done.has(id)) return { ok: true };
   // (lining up is its own error when skipped — 'misaligned' — so only Guided waits for it)
-  const missing = STEP_IDS.slice(0, k).filter((s) => !A.done.has(s) && (s !== 'align' || A.mode === 'guided')
-    && !(s === 'portcap' && k < stepIndex('syringe')));
+  const missing = STEP_IDS.slice(0, k).filter((s) => !A.done.has(s) && (s !== 'align' || A.mode === 'guided'));
   if (!missing.length) return { ok: true };
   if (A.mode === 'guided') return { ok: false, why: `First: ${A.cfg.steps[stepIndex(missing[0])].title.toLowerCase()}.` };
   const critical = missing.some((s) => CRITICAL.has(s)) || CRITICAL.has(id);
@@ -208,7 +207,7 @@ export function tickPrep(A, item) {
   return true;
 }
 
-/* ---- 1 / 13 tourniquet ------------------------------------------------------------------ */
+/* ---- 1 / 12 tourniquet ------------------------------------------------------------------ */
 export function applyTourniquet(A, aboveElbow = true) {
   const g = gate(A, 'tourniquet'); if (!g.ok) return g;
   if (A.step === 1 && !A.done.has('prep')) addError(A, 'prepSkipped');
@@ -635,7 +634,7 @@ export function disposeNeedle(A) {
 }
 const P_len = (A) => A.P.needle.needleLenMM;
 
-/* ---- 11 / 16 / 18 the clamp, 12 the port cap ----------------------------------------------------- */
+/* ---- 11 / 16 / 18 the clamp, 14 the port cap ----------------------------------------------------- */
 // The clamp starts open. Its first close is step 11, opening it is 16, the close after that 18.
 export function toggleClamp(A) {
   const id = !A.clampOpen ? 'clamp2' : (!A.done.has('clamp1') ? 'clamp1' : 'clamp3');
@@ -654,7 +653,7 @@ export function removePortCap(A) {
   return { ok: true };
 }
 
-/* ---- 14 dressing -------------------------------------------------------------------------------- */
+/* ---- 13 dressing -------------------------------------------------------------------------------- */
 export function placeDressing(A, offsetMM, covers) {
   const g = gate(A, 'dressing'); if (!g.ok) return g;
   A.dressing.placed = true;
@@ -698,8 +697,10 @@ export function twistSyringe(A, deg) {
   }
   return { ok: true };
 }
-/* Pull the plunger back: mL. With the catheter in the vein, blood comes back into the syringe and
-   clouds the saline — the check that it is in before anything is pushed. */
+/* Pull the plunger back: mL. With the catheter in the vein, blood comes back: up what is left of
+   the line first, then into the syringe, where it clouds the saline — the check that the catheter
+   is in before anything is pushed. The syringe is a barrel only part filled (barrelML), so there is
+   length to pull. */
 export function aspirate(A, ml) {
   if (!A.syringe.locked) return { ok: false };
   const g = gate(A, 'flush'); if (!g.ok) return g;
@@ -708,8 +709,12 @@ export function aspirate(A, ml) {
   ml = Math.min(ml, Math.max(0, P.aspirateMaxML - s.drawn));
   s.drawn += ml;
   const tipIn = A.cath.inVein && A.cath.hubbed && !A.pierce.back && !A.pierce.side;
-  if (tipIn) { s.blood += ml * 0.8; A.line.blood = 1; }
-  if (s.blood >= P.bloodCheckML) s.checked = true;
+  if (tipIn) {
+    const line = Math.min(ml, (1 - A.line.blood) * P.lineML);
+    A.line.blood = Math.min(1, A.line.blood + line / P.lineML); if (1 - A.line.blood < 1e-9) A.line.blood = 1;
+    s.blood += ml - line;
+  }
+  if (s.blood >= P.bloodCheckML - 1e-9) s.checked = true;
   return { ok: true, blood: tipIn };
 }
 /* Push the plunger: mL, over dtS seconds. What was drawn back goes in first. */

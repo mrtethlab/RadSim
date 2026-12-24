@@ -7,7 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="mode-home">
+<!-- ============ THE LOADING SCREEN (loading.js) ============ -->
+<div class="veil boot" id="veil" role="status" aria-live="polite">
+  <div class="veil-card"><i class="veil-ring"></i><b id="veilText">Loading</b><span class="veil-bar"><i id="veilBar"></i></span></div>
+</div>
 <!-- ============ TUTORIAL — dim mask, ring and blurb ============ -->
 <div class="tut" id="tutLayer">
   <div class="tut-mask" id="tutMask"></div>

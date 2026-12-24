@@ -4,10 +4,25 @@
 // Loads the header + material volume; the mesh is loaded separately via loadModelFile.
 import { VoxelPhantom } from '../core/voxelPhantom.js';
 
+// a file read as it arrives, telling how far it has come (bytes: its size once unpacked, which the header knows)
+async function readBytes(url, bytes, tell) {
+  const r = await fetch(url);
+  if (!tell || !r.ok || !r.body?.getReader) return new Uint8Array(await r.arrayBuffer());
+  const rd = r.body.getReader(), parts = []; let n = 0, last = 0;
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    parts.push(value); n += value.length;
+    if (n - last > bytes / 100) { last = n; tell(n / bytes); }
+  }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
 const MM_PER_UNIT = 10;   // 1 world unit = 10 mm = 1 cm (matches app.js / ct.js)
 
 // baseUrl: folder holding the model, e.g. "/models/chest". name: e.g. "chest".
-export async function loadVoxelModel(baseUrl, name) {
+// tell: called with how much of the volume has arrived, 0..1.
+export async function loadVoxelModel(baseUrl, name, tell = null) {
   const hdr = await (await fetch(`${baseUrl}/${name}.model.json`)).json();
   const [nx, ny, nz] = hdr.dims;
   const vs = hdr.spacing.map(s => s / MM_PER_UNIT);   // mm → world units (cm)
@@ -17,8 +32,7 @@ export async function loadVoxelModel(baseUrl, name) {
   const backendOnly = !!hdr.backendOnly;
   let data = null;
   if (!backendOnly) {
-    const buf = await (await fetch(`${baseUrl}/${hdr.volume}`)).arrayBuffer();
-    data = new Uint8Array(buf);
+    data = await readBytes(`${baseUrl}/${hdr.volume}`, nx * ny * nz, tell);
     if (data.length !== nx * ny * nz) throw new Error(`voxel volume size mismatch: ${data.length} vs ${nx * ny * nz}`);
   }
   return {
