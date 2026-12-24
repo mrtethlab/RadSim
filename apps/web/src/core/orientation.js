@@ -25,3 +25,28 @@ export function rightOnScreen(rightVec, detU, detV, flipH, flipV, rotDeg) {
   const t = rotDeg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
   return [ax * c - ay * s, ax * s + ay * c];
 }
+
+/* Models stored rolled 180° about the long axis relative to the house convention.
+   The house convention (chest, wholebody, upper/lower extremity, THR) is volume
+   x=Left, y=Posterior, z=Superior. These models came out of their build with x=Right,
+   y=Anterior instead — the patient lying the other way up — because the per-model
+   --flip in build_model.py was set by eye and the source NIfTIs did not agree.
+   Measured from the volumes themselves, not guessed:
+     chestabdopelvis  iliac artery R vx 129.4 vs L 78.3, subclavian R 128.2 vs L 82.6,
+                      liver 143.1 vs spleen 51.6  -> +x = patient RIGHT;
+                      vertebral body vy 48.2 < thorax centroid 76.5 < heart 95.7
+                      -> +y = ANTERIOR.
+     headneck         nasal/sinus airway vy 206.7 vs head centroid 179.0 -> +y = ANTERIOR.
+   Flipping x AND y rolls them back: a true rotation (chirality preserved), the patient
+   turned over, never a mirror — a mirror would swap the patient's left and right.
+   Left uncorrected this shows up as a mirrored image: with chestabdopelvis the heart
+   landed on the viewer's LEFT, where a radiograph hung as if facing the patient must
+   put it on the viewer's right. New models should be checked the same way.
+   Checked and NOT on this list, so do not add them without re-measuring:
+     hand             the metacarpal arch is convex toward -y and the thumb's metacarpal
+                      lies palmar of the other four, so -y = dorsal; the thumb is at low x
+                      (its digit falls 24 mm short of the fingers) and the radius and ulna
+                      sit at low z. That is a RIGHT hand, and the house flips put the
+                      dorsum toward the tube with the thumb to the image left — which is a
+                      pronated right hand seen from above, i.e. a correct PA hand. */
+export const ROLLED_180 = new Set(['chestabdopelvis','headneck']);

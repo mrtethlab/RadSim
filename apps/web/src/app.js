@@ -45,6 +45,7 @@ import { ComputeClient } from './compute/client.js';
 import { initTutorial } from './tutorial.js';
 import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctSetIface, ctOpenConsole, ctApplyMode, ctOpenMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
+import { ROLLED_180 } from './core/orientation.js';
 import { initMobile } from './mobile.js';
 import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
 import { initMammo, mammoApplyMode, mammoSyncScene, mammoImageToBay } from './mammo.js';
@@ -1530,32 +1531,9 @@ function setGroupRot(grp,R){ const m=new THREE.Matrix4();
 
 /* Build the world-space physics phantom: the selected voxel model, placed at the CT
    patient offset / x-ray object offset so the traced volume and the 3D scene agree. */
-/* Models stored rolled 180° about the long axis relative to the house convention.
-   The house convention (chest, wholebody, upper/lower extremity, THR) is volume
-   x=Left, y=Posterior, z=Superior. These models came out of their build with x=Right,
-   y=Anterior instead — the patient lying the other way up — because the per-model
-   --flip in build_model.py was set by eye and the source NIfTIs did not agree.
-   Measured from the volumes themselves, not guessed:
-     chestabdopelvis  iliac artery R vx 129.4 vs L 78.3, subclavian R 128.2 vs L 82.6,
-                      liver 143.1 vs spleen 51.6  -> +x = patient RIGHT;
-                      vertebral body vy 48.2 < thorax centroid 76.5 < heart 95.7
-                      -> +y = ANTERIOR.
-     headneck         nasal/sinus airway vy 206.7 vs head centroid 179.0 -> +y = ANTERIOR.
-   Flipping x AND y rolls them back: a true rotation (chirality preserved), the patient
-   turned over, never a mirror — a mirror would swap the patient's left and right.
-   Left uncorrected this shows up as a mirrored image: with chestabdopelvis the heart
-   landed on the viewer's LEFT, where a radiograph hung as if facing the patient must
-   put it on the viewer's right. New models should be checked the same way.
-   Checked and NOT on this list, so do not add them without re-measuring:
-     hand             the metacarpal arch is convex toward -y and the thumb's metacarpal
-                      lies palmar of the other four, so -y = dorsal; the thumb is at low x
-                      (its digit falls 24 mm short of the fingers) and the radius and ulna
-                      sit at low z. That is a RIGHT hand, and the house flips put the
-                      dorsum toward the tube with the thumb to the image left — which is a
-                      pronated right hand seen from above, i.e. a correct PA hand. */
-const ROLLED_180 = new Set(['chestabdopelvis','headneck']);
 // Anatomical axis flips for the voxel subjects (house convention: volume x=Left,
-// y=Posterior, z=Superior). World: x lateral, y up, z couch/long. CT = supine head-first
+// y=Posterior, z=Superior; the models stored otherwise are ROLLED_180, core/orientation.js).
+// World: x lateral, y up, z couch/long. CT = supine head-first
 // (anterior up, head toward −z into the bore). X-ray = AP supine (anterior up toward the
 // tube, posterior on the detector).
 function voxelFlips(){

@@ -4,51 +4,24 @@
    Slices use the predetermined HU materials list (the same legend the baked
    models ship with). Models load from the presets, save to the session, and
    download / re-upload as .rsmodel.json files (gzip-compressed volume).
-   Volume axes match the baked models: x=Left, y=Posterior, z=Superior,
-   x-fastest (i = x + nx*(y + ny*z)). Display = axial CT convention
-   (anterior at the top, patient left on the viewer's right).
+   Volume axes are the house convention: x=Left, y=Posterior, z=Superior,
+   x-fastest (i = x + nx*(y + ny*z)). The presets stored the other way up are turned
+   to it as they load (editablePreset), so everything here has one frame. Display =
+   axial CT convention (anterior at the top, patient left on the viewer's right).
    ============================================================================ */
 import { loadVoxelModel } from './model/voxelLoader.js';
 import { VoxelPhantom } from './core/voxelPhantom.js';
 import { begin } from './loading.js';
+import { BodyMaterials } from './core/materials.js';
+import { ROLLED_180 } from './core/orientation.js';
 
-// The predetermined HU materials list (matches the baked models' legend).
-export const ED_MATERIALS = [
-  { id: 0,  name: 'Air',                 hu: -1000, color: '#000000' },
-  { id: 1,  name: 'Lung',                hu: -700,  color: '#3a4a63' },
-  { id: 2,  name: 'Fat',                 hu: -90,   color: '#f2e2b0' },
-  { id: 3,  name: 'Water',               hu: 0,     color: '#2f6fb0' },
-  { id: 4,  name: 'Cerebrospinal fluid', hu: 12,    color: '#4a90c0' },
-  { id: 5,  name: 'Simple fluid',        hu: 10,    color: '#3f80b8' },
-  { id: 6,  name: 'Bile',                hu: 20,    color: '#6b8e23' },
-  { id: 7,  name: 'Muscle',              hu: 45,    color: '#9e4b4b' },
-  { id: 8,  name: 'Blood',               hu: 45,    color: '#b23a3a' },
-  { id: 9,  name: 'Clotted blood',       hu: 75,    color: '#7a2222' },
-  { id: 10, name: 'Soft tissue',         hu: 40,    color: '#c07a6a' },
-  { id: 11, name: 'Liver',               hu: 60,    color: '#8a4b32' },
-  { id: 12, name: 'Spleen',              hu: 50,    color: '#6d3b52' },
-  { id: 13, name: 'Kidney',              hu: 40,    color: '#9c5a3c' },
-  { id: 14, name: 'Pancreas',            hu: 40,    color: '#c9a15a' },
-  { id: 15, name: 'Heart / myocardium',  hu: 45,    color: '#a83232' },
-  { id: 16, name: 'Cartilage',           hu: 110,   color: '#cfd8e0' },
-  { id: 17, name: 'Trabecular bone',     hu: 300,   color: '#e8dfc0' },
-  { id: 18, name: 'Cortical bone',       hu: 1200,  color: '#faf3dc' },
-  { id: 19, name: 'Tooth enamel',        hu: 2500,  color: '#ffffff' },
-  { id: 20, name: 'Iodine contrast',     hu: 350,   color: '#ffd24d' },
-  { id: 21, name: 'Calcification',       hu: 600,   color: '#f0ead2' },
-  { id: 22, name: 'Kidney stone',        hu: 800,   color: '#d8cba0' },
-  { id: 23, name: 'Skin',                hu: 30,    color: '#d8a07a' },
-  { id: 24, name: 'Aluminum',            hu: null,  color: '#9fb4c0' },
-  { id: 25, name: 'Titanium',            hu: null,  color: '#b8c2cc' },
-  { id: 26, name: 'Stainless steel',     hu: null,  color: '#d0d4d8' },
-  { id: 27, name: 'Lead',                hu: null,  color: '#6a6f77' },
-  { id: 28, name: 'Acrylic',             hu: 120,   color: '#9fb6a8' },
-];
-const MAT_BY_ID = Object.fromEntries(ED_MATERIALS.map(m => [m.id, m]));
-const MAT_RGB = {};   // id -> [r,g,b]
-for (const m of ED_MATERIALS) {
-  const h = m.color; MAT_RGB[m.id] = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-}
+// The materials: the app's own legend (core/materials.js), which every model header repeats and
+// scripts/check-legends.mjs holds to the builder's. The index is the voxel id.
+export const ED_MATERIALS = BodyMaterials.LIST.map(m =>
+  ({ id: m.id, name: m.name, hu: m.hu, color: '#' + m.color.toString(16).padStart(6, '0') }));
+const UNKNOWN = '#ff00ff';      // an id no material has (a damaged or foreign file)
+const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const MAT_RGB = ED_MATERIALS.map(m => rgb(m.color)), UNKNOWN_RGB = rgb(UNKNOWN);
 
 let ctx = null;                 // { THREE, S, $, three, setCameraView, setOrbitRad, syncScene }
 let ED = null;                  // the working model (S.editor points here)
@@ -159,24 +132,29 @@ function adoptModel(m) {
   $('edSlice').max = ED.nz - 1; $('edSlice').value = ED.slice;
   fitCanvas(); drawSlice(); schedule3D(0);
 }
+/* A loaded preset as the editor works on it: downsampled if big, so slice painting and the live
+   3D rebuild stay practical, and in the house axes whatever way up it is stored. A saved copy is
+   a new subject, which the rooms take to be in the house axes. */
+export function editablePreset(vm, id) {
+  const [nx, ny, nz] = vm.dims, { data } = vm;
+  let k = 1;
+  while (Math.max(nx, ny, nz) / k > EDITABLE_MAX_AXIS
+         || (nx / k) * (ny / k) * (nz / k) > EDITABLE_MAX_VOXELS) k++;
+  const mx = Math.floor(nx / k), my = Math.floor(ny / k), mz = Math.floor(nz / k);
+  const roll = ROLLED_180.has(id), out = new Uint8Array(mx * my * mz);
+  for (let z = 0; z < mz; z++) for (let y = 0; y < my; y++) for (let x = 0; x < mx; x++) {
+    const sx = (roll ? mx - 1 - x : x) * k, sy = (roll ? my - 1 - y : y) * k;
+    out[x + mx * (y + my * z)] = data[sx + nx * (sy + ny * (z * k))];
+  }
+  return { nx: mx, ny: my, nz: mz, sp: vm.spacingMM.map(s => s * k), data: out, k };
+}
 async function loadPreset(id) {
   const $ = ctx.$; const hint = $('edHint');
   try {
     if (hint) hint.textContent = 'Loading ' + id + '…';
     const job = begin('Loading ' + id), vm = await loadVoxelModel(import.meta.env.BASE_URL + 'models/' + id, id, (k) => job.progress(k)).finally(job.done);
     if (!vm.data) throw new Error('backend-only model — no volume in the browser');
-    let [nx, ny, nz] = vm.dims, sp = vm.spacingMM.slice(), data = vm.data;
-    // downsample big presets so slice painting + the live 3D rebuild stay practical
-    let k = 1;
-    while (Math.max(nx, ny, nz) / k > EDITABLE_MAX_AXIS
-           || (nx / k) * (ny / k) * (nz / k) > EDITABLE_MAX_VOXELS) k++;
-    if (k > 1) {
-      const mx = Math.floor(nx / k), my = Math.floor(ny / k), mz = Math.floor(nz / k);
-      const out = new Uint8Array(mx * my * mz);
-      for (let z = 0; z < mz; z++) for (let y = 0; y < my; y++) for (let x = 0; x < mx; x++)
-        out[x + mx * (y + my * z)] = data[x * k + nx * (y * k + ny * (z * k))];
-      nx = mx; ny = my; nz = mz; data = out; sp = sp.map(s => s * k);
-    }
+    const { nx, ny, nz, sp, data, k } = editablePreset(vm, id);
     adoptModel({ nx, ny, nz, sp, data, name: id + (k > 1 ? ' (÷' + k + ')' : '') });
     if (hint) hint.textContent = 'Loaded ' + id + ' · ' + nx + '×' + ny + '×' + nz + ' @ ' + sp[0].toFixed(1) + ' mm';
   } catch (err) { if (hint) hint.textContent = 'Load failed: ' + err.message; }
@@ -194,17 +172,21 @@ function fitCanvas() {
   ov.width = ED.nx; ov.height = ED.ny;
   drawSlice();
 }
+/* The slice as RGBA pixels, one per voxel: columns run along x (the patient's right at the left),
+   rows along y (anterior at the top). A canvas pixel IS its voxel's (x, y). */
+export function slicePixels({ nx, ny, data }, slice) {
+  const px = new Uint8ClampedArray(nx * ny * 4), base = nx * ny * slice;
+  for (let i = 0, o = 0; i < nx * ny; i++, o += 4) {
+    const c = MAT_RGB[data[base + i]] || UNKNOWN_RGB;
+    px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
+  }
+  return px;
+}
 function drawSlice() {
   const $ = ctx.$; const cv = $('edCanvas'); if (!cv || !ED) return;
-  const { nx, ny, data, slice } = ED, g = cv.getContext('2d');
-  const img = g.createImageData(nx, ny), d8 = img.data;
-  for (let j = 0; j < ny; j++) {
-    const y = ny - 1 - j;                                         // anterior (high y = posterior) at the bottom
-    for (let x = 0; x < nx; x++) {
-      const id = data[x + nx * (y + ny * slice)], c = MAT_RGB[id] || [255, 0, 255];
-      const o = (j * nx + x) * 4; d8[o] = c[0]; d8[o + 1] = c[1]; d8[o + 2] = c[2]; d8[o + 3] = 255;
-    }
-  }
+  const { nx, ny, slice } = ED, g = cv.getContext('2d');
+  const img = g.createImageData(nx, ny);
+  img.data.set(slicePixels(ED, slice));
   g.putImageData(img, 0, 0);
   $('edSliceLab').textContent = 'slice ' + (slice + 1) + ' / ' + ED.nz + ' · ' + ((slice + 0.5) * ED.sp[2]).toFixed(0) + ' mm';
 }
@@ -213,7 +195,7 @@ function evtCell(e) {
   const ov = ctx.$('edOverlay'), r = ov.getBoundingClientRect();
   const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
   if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) return null;
-  return { x: Math.floor(fx * ED.nx), y: ED.ny - 1 - Math.floor(fy * ED.ny) };
+  return { x: Math.floor(fx * ED.nx), y: Math.floor(fy * ED.ny) };
 }
 
 /* ---- painting primitives (operate on the CURRENT slice) ---- */
@@ -263,7 +245,7 @@ function drawShapePreview() {
   const ov = ctx.$('edOverlay'), g = ov.getContext('2d');
   g.clearRect(0, 0, ov.width, ov.height);
   g.strokeStyle = '#35c6d6'; g.lineWidth = 1;
-  const P = (x, y) => [x + 0.5, ED.ny - 1 - y + 0.5];             // volume -> canvas px
+  const P = (x, y) => [x + 0.5, y + 0.5];                         // volume -> canvas px
   const [ax, ay] = P(drag.x0, drag.y0), [bx, by] = P(drag.x1, drag.y1);
   g.beginPath();
   if (drag.t === 'line') { g.moveTo(ax, ay); g.lineTo(bx, by); }
@@ -279,9 +261,14 @@ function schedule3D(delay) {
   rebuildTimer = setTimeout(rebuild3D, delay ?? 280);
 }
 /* Surface voxels (any 6-neighbour empty) as one InstancedMesh in mm, centred at the
-   origin. viewFlip=true negates y for the editor preview (anterior up); false keeps the
+   origin. supine=true rolls the model for the editor preview, anterior up: x AND y negated, a
+   turn about the long axis (y alone would show the patient's mirror image); false keeps the
    RAW volume axes — what applyVoxelMeshTransform expects of a subject display mesh. */
-function buildVoxelInstanced(model, viewFlip) {
+export function voxelCentre({ nx, ny, nz, sp }, x, y, z, supine) {
+  const s = supine ? -1 : 1;
+  return [s * (x + 0.5 - nx / 2) * sp[0], s * (y + 0.5 - ny / 2) * sp[1], (z + 0.5 - nz / 2) * sp[2]];
+}
+function buildVoxelInstanced(model, supine) {
   const { THREE } = ctx;
   const { nx, ny, nz, data, sp } = model, nxy = nx * ny;
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) ? 0 : data[x + nx * y + nxy * z];
@@ -297,13 +284,11 @@ function buildVoxelInstanced(model, viewFlip) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 });
   const mesh = new THREE.InstancedMesh(geo, mat, n);
   const m = new THREE.Matrix4(), col = new THREE.Color();
-  const cx = nx * sp[0] / 2, cy = ny * sp[1] / 2, cz = nz * sp[2] / 2;
   for (let i = 0; i < n; i++) {
     const x = idx[i * 4], y = idx[i * 4 + 1], z = idx[i * 4 + 2], id = idx[i * 4 + 3];
-    const py = viewFlip ? cy - (y + 0.5) * sp[1] : (y + 0.5) * sp[1] - cy;
-    m.makeTranslation((x + 0.5) * sp[0] - cx, py, (z + 0.5) * sp[2] - cz);
+    m.makeTranslation(...voxelCentre(model, x, y, z, supine));
     mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, col.set(MAT_BY_ID[id]?.color || '#ff00ff'));
+    mesh.setColorAt(i, col.set(ED_MATERIALS[id]?.color || UNKNOWN));
   }
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -312,7 +297,7 @@ function buildVoxelInstanced(model, viewFlip) {
 function rebuild3D() {
   if (!ED) return;
   if (edMesh) { edGroup.remove(edMesh); edMesh.geometry.dispose(); edMesh.material.dispose(); edMesh = null; }
-  const built = buildVoxelInstanced(ED, true);   // preview convention: anterior up
+  const built = buildVoxelInstanced(ED, true);   // lying supine: anterior up
   if (!built) return;
   const n = built.count;
   edMesh = built.mesh;
