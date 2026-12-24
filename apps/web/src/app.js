@@ -2613,7 +2613,7 @@ function setContent(c){
   const slices=(c==='slices');   // CT cross-sectional viewer (reconstructed transverse slices)
   document.body.classList.toggle('bay-flat', c!=='3d');   // (the room's 3D-only overlays step aside)
   const recons=(c==='recons');   // CT reconstruction planning / multiplanar viewer
-  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?245:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
+  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
   // switching the bay to 3D in CT defaults to Orbit (whole-scene view), not a fixed PoV
   if(!img && !slices && !recons && S.mode==='ct') setCTPov('orbit');
   // In CT with scouts acquired, the Image (Scout) view IS the scout window (AP+LAT

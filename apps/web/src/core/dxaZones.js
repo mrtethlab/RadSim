@@ -233,7 +233,7 @@ export function compareZones(cur, prev, sameLoss = null) {
   } else if (isHip(cur.region)) {
     const N = Zc.neck, M = Zp.neck, dl = Math.round(N.len - M.len), dw = Math.round(N.wid - M.wid), cutC = N.c[1] - Zc.cut, cutP = M.c[1] - Zp.cut, dc = Math.round(cutC - cutP);
     const n = row('Neck', dl, by(cur, 'Neck'), by(prev, 'Neck')), t = row('Total', dc, by(cur, 'Total'), by(prev, 'Total'), true);
-    if (!n.lenOk) fix.push(`The neck box is ${spell(dl, 'longer', 'shorter')}`); if (!n.areaOk) fix.push(`Neck: area ${n.area > 0 ? '+' : ''}${n.area.toFixed(0)} %`);
+    if (!n.lenOk) fix.push(`The neck box is ${spell(dl, 'longer', 'shorter')}`); if (!n.areaOk) fix.push(`Femoral neck: area ${n.area > 0 ? '+' : ''}${n.area.toFixed(0)} %`);
     if (!t.lenOk && dc < 0 && Zc.cut <= 1) { rescan = true; fix.push('The image ends above last time\'s distal line'); } else if (!t.lenOk) fix.push(`The total hip zone is ${spell(dc, 'longer', 'shorter')}`); else if (!t.areaOk) fix.push(`Total hip: area ${t.area > 0 ? '+' : ''}${t.area.toFixed(0)} %`);
     checks.push({ label: 'Neck box width', ok: Math.abs(dw) <= LIMIT.len, value: `${dw > 0 ? '+' : ''}${dw} px` }); if (Math.abs(dw) > LIMIT.len) fix.push(`The neck box is ${spell(dw, 'wider', 'narrower')}`);
     const turn = (Math.atan2(N.n[1], Math.abs(N.n[0])) - Math.atan2(M.n[1], Math.abs(M.n[0]))) * 180 / Math.PI; checks.push({ label: 'Neck box angle', ok: Math.abs(turn) <= LIMIT.turn, value: `${turn > 0 ? '+' : ''}${turn.toFixed(0)}°` }); if (Math.abs(turn) > LIMIT.turn) fix.push('The neck box lies at another angle');

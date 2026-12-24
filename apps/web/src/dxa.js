@@ -525,7 +525,7 @@ export function acquire(onRow, onDone, onPass) {
 export function abortScan() {
   scanning = false; scanClock = null;
   if (rasterTimer) cancelAnimationFrame(rasterTimer);
-  if (D) { D.scanArmZ = null; D.redo = null; syncHead(); }
+  if (D) { D.scanArmZ = null; D.redo = null; syncHead(); suite?.xray(false); drawScreen(); }
 }
 export function isScanning() { return scanning; }
 export function lastScan() { return scan; }
@@ -1140,7 +1140,7 @@ export function dxaReportToBay() {
 }
 /* The strip of stored studies, shared by both views. */
 function renderArchive() {
-  dueUI();
+  dueUI(); drawScreen();
   const el = $('dxStrip'); if (!el) return;
   const list = D.history || [], on = shown();
   el.innerHTML = list.map((h, i) => `<button class="dxthumb${h === on ? ' on' : ''}${h.prior ? ' prior' : ''}" `
@@ -1283,7 +1283,7 @@ export function dxaApplyMode(on) {
    carriage under the table) travels along it. */
 // (the room's model is loaded when the room is built: it needs three.js, and the analysis in this
 // module is tested in node without it)
-let R3 = null, room = null, laser = null, block = null, holder = null, legs = null, legsKey = '';
+let R3 = null, room = null, aim = null, suite = null, suiteAsked = null, screen = null, block = null, holder = null, legs = null, legsKey = '';
 const TABLE_LEN_CM = 263;            // the table's length (dxaRoom.js LOONAR.LEN)
 const HOLDER_AT = 67;                 // cm from the thighs' stumps to the foot holder: the heels
 export function dxaSyncScene() {
@@ -1291,6 +1291,8 @@ export function dxaSyncScene() {
   const on = ctx.S.mode === 'dxa';
   room.table.visible = room.arm.visible = on;
   const three = ctx.three;
+  if (on) needSuite();
+  lightSuite(on);
   if (!on) { dxaHideExtras(); return; }
   syncHead();
   syncProps();
@@ -1309,7 +1311,7 @@ export function dxaSyncScene() {
 /* Leaving the mode has to take the laser with it — it is parented to the room, not to the
    rig group, so that it can sit above the patient rather than inside the machine. */
 export function dxaHideExtras() {
-  if (laser) laser.visible = false;
+  aim?.laser({ on: false, x: 0, z: 0, y: 0 });
   for (const o of [block, holder, legs]) if (o) o.visible = false;
 }
 
@@ -1321,10 +1323,62 @@ function syncHead() {
   if (!room) return;
   const z = D.scanArmZ ?? D.headZ;
   room.arm.position.set(0, 0, z);
-  if (laser) {
-    laser.visible = ctx.S.mode === 'dxa' && D.scanArmZ == null;
-    laser.position.set(D.crossX, LASER_Y, D.headZ);
-  }
+  if (!aim) return;
+  const S = ctx.S, on = S.mode === 'dxa', lit = D.scanArmZ == null, ph = on && lit ? ctx.buildPhantom?.() : null, pose = on ? ctx.phantomPose?.() : null;
+  aim.laser({ on, lit, x: D.crossX, z: D.headZ, y: skinAt(ph, D.crossX, D.headZ), points: D.points !== false });
+  if (on && lit && pose) aim.place(D.region, S.subject, S.voxelModel, pose.flip, pose, isForearm(D.region) ? styloidSkin(ph) : null);
+}
+// is a place in the room inside the patient, as they are turned
+function inBody(ph, p) {
+  if (ph.rotated) { const R = ph.rotT, c = [0, 1, 2].map((k) => (ph.min[k] + ph.max[k]) / 2), d = p.map((v, k) => v - c[k]); p = [0, 1, 2].map((k) => c[k] + R[3 * k] * d[0] + R[3 * k + 1] * d[1] + R[3 * k + 2] * d[2]); }
+  return ph.idAtWorld(p) > 0;
+}
+/* How high the patient's skin stands over the pad at (x, z), cm: 0 off the patient. */
+function skinAt(ph, x, z) {
+  if (ph?.data) for (let y = 38; y > 0; y -= 0.25) if (inBody(ph, [x, y, z])) return y;
+  return 0;
+}
+// the ulnar styloid, on the skin at the forearm's little-finger side and a little above
+function styloidSkin(ph) {
+  const fa = ph?.data ? forearmWorld(ph) : null; if (!fa) return null;
+  const dir = [fa.med * 0.8, 0.6, 0]; let t = 0; while (t < 4 && inBody(ph, fa.styl.map((v, k) => v + dir[k] * t))) t += 0.1;
+  return { at: fa.styl.map((v, k) => v + dir[k] * t), dir };
+}
+
+/* THE ROOM (dxaSuite.js), loaded when the mode is first opened; in it the machine takes the room's light. */
+function needSuite() {
+  if (suiteAsked || !ctx.three?.renderer || typeof document === 'undefined') return;
+  suiteAsked = import('./dxaSuite.js').then((m) => {
+    screen = document.createElement('canvas'); screen.width = m.SCREEN.W; screen.height = m.SCREEN.H;
+    suite = m.buildSuite(ctx.three.renderer, { screen }); suite.group.visible = false; ctx.three.handGroup.parent.add(suite.group);
+    suite.dress = (...g) => m.dress(ctx.three.renderer, ...g.filter(Boolean)); suite.dress(room.table, room.arm, block, holder, legs);
+    drawScreen(); dxaSyncScene();
+  }).catch((e) => { console.warn('densitometry room unavailable', e); suiteAsked = null; });
+}
+function lightSuite(on) {
+  const { three } = ctx, up = !!suite;
+  if (suite) { suite.group.visible = on; if (on) suite.sync({ prop: ctx.S.subject === 'chestabdopelvis' ? D.props : null, sit: isForearm(D.region) ? seatAt() : null }); }
+  // (every mode sets its own lights as it is shown: this one touches them only while it is)
+  if (on) { if (three.rim) three.rim.intensity = up ? 0 : 0.35; three.amb.intensity = up ? 0.3 : 0.9; three.key.intensity = up ? 0 : 0.9; }
+}
+/* What the operator's monitor shows: the scan as it is made, then the study with its zones. */
+let screenAt = 0;
+function drawScreen(st = null) {
+  if (!suite) return;
+  const now = performance.now(); if (st && now - screenAt < 160) return; screenAt = now;
+  const g = screen.getContext('2d'), W = screen.width, H = screen.height, e = shown(), sc = st ? scan : e?.sc, font = (w, s) => { g.font = `${w} ${s}px "Barlow Condensed", Arial, sans-serif`; };
+  g.fillStyle = '#10181d'; g.fillRect(0, 0, W, H); g.fillStyle = '#1d4a5c'; g.fillRect(0, 0, W, 44); g.fillStyle = '#e6f2f5'; g.textBaseline = 'middle'; g.textAlign = 'left'; font(700, 27); g.fillText(REGIONS[sc?.region || D.region].label.toUpperCase(), 18, 23);
+  g.fillStyle = '#000'; g.fillRect(18, 60, 300, 402); if (sc) { g.save(); g.beginPath(); g.rect(18, 60, 300, 402); g.clip(); g.translate(18, 60); drawStudy(g, sc, place(sc, 300, 402), { map: st ? sc.preview : sc.bmdMap, part: st, zones: !st }); g.restore(); }
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  if (st) { font(700, 40); g.fillStyle = '#ffd27a'; g.fillText('SCANNING', 350, 110); font(600, 30); g.fillStyle = '#c9d8de'; g.fillText(`Pass ${st.pass + 1} of ${st.passes}`, 350, 156); g.fillStyle = '#26363e'; g.fillRect(350, 186, 380, 16); g.fillStyle = '#35c6d6'; g.fillRect(350, 186, 380 * st.frac, 16); }
+  else if (sc?.rois?.length) sc.rois.forEach((r, i) => { const y = 132 + i * 44; if (!i) { font(600, 23); g.fillStyle = '#6f868f'; g.textAlign = 'right'; g.fillText('g/cm²', 640, 86); g.textAlign = 'left'; } font(600, 29); g.fillStyle = '#9fb3bb'; g.fillText(NAME[r.label] || r.label, 350, y); g.fillStyle = '#eef5f7'; g.textAlign = 'right'; g.fillText(r.bmd.toFixed(3), 640, y); g.textAlign = 'left'; });
+  else { font(700, 40); g.fillStyle = '#8fd3a4'; g.fillText('READY', 350, 110); }
+  suite.redraw();
+}
+/* For a forearm the patient sits at the table's side, their elbow level with the arm on it. */
+function seatAt() {
+  const fa = dxa.forearm(); if (!fa) return null;
+  return { x: 72, z: Math.max(-60, Math.min(90, fa.olec[2] + fa.up * 26)), turn: -Math.PI / 2 };
 }
 
 /* THE KNEE BLOCK, THE FOOT HOLDER AND THE LEGS. D.props is what the operator has placed:
@@ -1394,7 +1448,7 @@ function syncProps() {
     if (legs) { legs.parent?.remove(legs); legs.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
     legs = buildLegs(stumps, prop === 'block' ? 'block' : 'holder', along,
       { holderAt: prop === 'holder' ? [holder.position.x, 0, holder.position.z] : null });
-    ctx.three.handGroup.parent.add(legs);
+    ctx.three.handGroup.parent.add(legs); suite?.dress(legs);
   }
   legs.visible = true;
 }
@@ -1499,6 +1553,7 @@ export async function useRegion(region, { park = true } = {}) {
   if (park) parkWhenReady();
   else syncPad();
   setStatus(`${REGIONS[region].label} selected — press SCAN.`);
+  drawScreen();
 }
 /* Parking has to wait for the volume. setSubject is async, so a fixed 60 ms delay was a bet
    on the load finishing in time; when it did not, landmarkTargets() had no phantom to read
@@ -1554,33 +1609,14 @@ function syncPad() {
 
 function buildRig() {
   const { three } = ctx;
-  buildLaser();
-  import('./dxaRoom.js').then((m) => {
+  Promise.all([import('./dxaRoom.js'), import('./dxaAim.js')]).then(([m, a]) => {
     R3 = m;
     room = m.buildLoonar();
     room.table.visible = room.arm.visible = false;
     three.handGroup.parent.add(room.table, room.arm);
+    aim = a.buildAim(three.handGroup.parent, room.head);
     dxaSyncScene();
   });
-}
-
-/* The centring laser: a thin cross projected on the patient, which is the only thing the
-   operator actually aims with. Drawn slightly above the couch so it reads ON the body
-   rather than through it, and left depth-testing off so it stays visible over the skin. */
-const LASER_Y = 33;                   // on the front of a supine torso
-const LASER_IN = 2;                   // the cross is 2 in across, as on the machine
-function buildLaser() {
-  const { THREE, three } = ctx;
-  const m = new THREE.LineBasicMaterial({ color: 0xff2d2d, transparent: true,
-    opacity: 0.95, depthTest: false });
-  const g = new THREE.BufferGeometry();
-  const A = (LASER_IN * INCH) / 2;    // half-length, cm — a small centring mark, not a grid
-  g.setAttribute('position', new THREE.Float32BufferAttribute(
-    [-A, 0, 0, A, 0, 0, 0, 0, -A, 0, 0, A], 3));
-  laser = new THREE.LineSegments(g, m);
-  laser.renderOrder = 999;
-  laser.visible = false;
-  three.handGroup.parent.add(laser);
 }
 
 /* The guided exam (dxaExam.js) hangs its checks on the scan here. */
@@ -1609,12 +1645,13 @@ export function initDXA(context) {
     acquire(
       (st) => {
         if (scan) render(scan, scan.preview, null, st);
+        drawScreen(st); suite?.xray(true);
         D.scanArmZ = st.armZ; syncHead();
         if (room) { room.sweep.position.x = st.sweepX; room.sweep.material.opacity = st.sweep > 0 && st.sweep < 1 ? 0.85 : 0; }
         setStatus(`Scanning… pass ${st.pass + 1} of ${st.passes} · ${Math.round(100 * st.frac)} %`);
       },
       (sc) => {
-        D.scanArmZ = null; syncHead();
+        D.scanArmZ = null; syncHead(); suite?.xray(false);
         if (room) room.sweep.material.opacity = 0;
         const { bmd } = decompose(sc);
         sc.bmdMap = bmd;
@@ -1691,6 +1728,7 @@ export function initDXA(context) {
     b.addEventListener('pointercancel', stop);
   });
   $('dxLaserHome')?.addEventListener('click', () => { D.crossX = 0; syncHead(); syncPad(); });
+  $('dxPoints')?.addEventListener('change', (e) => { D.points = e.target.checked; syncHead(); });
   $('dxSpeed')?.addEventListener('change', (e) => { D.scanSpeed = e.target.checked ? 5 : 1; });
   // clicking a stored study brings it up, in whichever of the two views is showing
   $('dxStrip')?.addEventListener('click', (e) => {
@@ -1710,7 +1748,7 @@ export function initDXA(context) {
   if (typeof window !== 'undefined') window.__dxa = () => ({ D, scan, acquire, decompose, basis,
     E_LO, E_HI, REGIONS, findLevels, analyse, shown, previousOf, cutOff, compareZones, filePrior, regenerate, rescan, edited, measure, scores, diagnosis, ageMean, REF, CAL,
     THREE: ctx.THREE,
-    room, laser, scanPlan, thighStumps: () => thighStumps(ctx.S.voxelModel),
+    room, aim, suite, scanPlan, thighStumps: () => thighStumps(ctx.S.voxelModel),
     landmarkTargets, positionError, parkAtLandmark, nudge,
     scanNow, findForearm, forearm: dxa.forearm, precisionStats, lscFor, useRegion });
 }

@@ -13,6 +13,7 @@
    hangs on a wall (or from the ceiling) is hidden with it. Loaded when CT is opened (ct.js). */
 import * as THREE from 'three';
 import { environment } from './studio.js';
+export { dress } from './studio.js';
 import { rbox, cord } from './anim/kit/form.js';
 import { mesh, cyl, canvasTex, decal, slab, lathe } from './solids.js';
 
@@ -264,10 +265,4 @@ export function buildCTRoom(renderer, { frame, ecgScreen } = {}) {
   // what hangs on a wall the camera is behind goes with it (and the ceiling, seen from above)
   floor.onBeforeRender = (r, sc, cam) => { const c = cam.matrixWorld.elements; for (const w of walls) w.at.visible = (c[12] - w.p[0]) * w.n[0] + (c[14] - w.p[1]) * w.n[1] > 0; over.visible = c[13] < top - 8; frame?.(injector); };
   return { group: g, injector, ecg, xray: (on) => { for (const [off, l] of lamps) { off.visible = !on; l.visible = !!on; } } };
-}
-/* The scanner's covers were drawn to carry their own light in a dark bay: in the room they take the
-   room's, with something to reflect. */
-export function dress(renderer, ...groups) {
-  const env = environment(renderer);
-  for (const g of groups) g.traverse((o) => { const m = o.material; if (!m || !m.isMeshStandardMaterial || m.userData.dressed) return; m.userData.dressed = true; m.envMap = env; m.envMapIntensity = m.metalness > 0.4 ? 0.95 : 0.45; if (!m.emissiveMap && m.emissiveIntensity === 1 && m.emissive.getHex()) m.emissiveIntensity = 0.1; if (m.emissiveMap) m.color.setHex(0x0c0c0c); else m.color.multiplyScalar(0.94); m.needsUpdate = true; });
 }
