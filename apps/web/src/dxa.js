@@ -1703,8 +1703,9 @@ export function initDXA(context) {
     D.legRot = +e.target.value;
     const d = D.legRot, el = $('dxLegV');
     if (el) el.textContent = d === 0 ? '0°' : d > 0 ? `${d}° in` : `${-d}° out`;
-    setStatus(d >= 15 && d <= 25 ? 'Leg in the brace — rescan to see it.'
-      : 'Leg out of the brace position — rescan and watch the femoral neck.');
+    if (!/^hip/.test(D.region)) return;          // (the leg is no part of the other scans)
+    const seen = scan?.region === D.region && scan.rois ? ' Scan again and watch the femoral neck.' : '';
+    setStatus((d >= 15 && d <= 25 ? 'Leg in the brace.' : 'Leg out of the brace.') + seen);
   });
   $('dxWt')?.addEventListener('input', (e) => {
     D.weight = +e.target.value;
