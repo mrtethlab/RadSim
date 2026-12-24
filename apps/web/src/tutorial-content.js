@@ -1789,6 +1789,27 @@ const dxFree = (region) => () => {
   const E = window.__dxaExam?.(); if ($('dxModal')?.classList.contains('show') || E?.X) E?.act('free');
   if (region && !document.querySelector(`#dxRegionSeg .on[data-region^="${region}"]`)) document.querySelector(`#dxRegionSeg [data-region^="${region}"]`)?.click();
 };
+// on a phone the room is a strip over the controls: the camera close enough to see the cross and the marks
+const dxNear = (region, rad, z) => () => {
+  dxFree(region)(); if (document.body.classList.contains('mobile')) setTimeout(() => window.__orbit?.(null, null, rad, [0, 8, z]), 60);
+};
+// the study in hand, and as many scans of the site as a step needs: whatever was skipped is done here
+const DX = () => window.__dxa(), dxStudy = () => DX()?.shown?.(), dxLines = () => dxStudy()?.sc.undo?.length || 0;
+const dxScans = (region, n = 1) => async () => {
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), until = async (f) => { for (let i = 0; i < 150 && !f(); i++) await wait(100); };
+  dxFree()();
+  if (DX().D.region !== region) { await DX().useRegion(region); await wait(300); }
+  const mine = () => (DX().D.history || []).filter((h) => !h.prior && h.region === region);
+  if (n > 1 && mine().length === 1 && !mine()[0].sc.undo?.length) {        // (the first one's lines, placed by hand)
+    const e = mine()[0], Z = e.sc.zones; if (Z?.cuts?.length > 3) { Z.cuts[2] += 5; Z.x0 -= 3; DX().edited(e.sc); if (dxStudy() === e) DX().regenerate(); }
+  }
+  for (let k = mine().length; k < n; k++) {
+    const D = DX().D, was = D.scanSpeed; D.scanSpeed = 30; DX().parkAtLandmark(); if (k) D.headZ += 0.5;
+    $('dxScan')?.click(); await until(() => mine().length > k); D.scanSpeed = was;
+  }
+  const press = (q) => { const b = document.querySelector(q); if (b && !b.classList.contains('on')) b.click(); };
+  press('#contentSeg [data-c="image"]'); if (n > 1) press('#dxEdPrevSeg [data-a="prev"]');
+};
 export const DXA_STEPS = [
   {
     sel: '.bay',                     // (the intro over it is lit as a modal while it is open)
@@ -1823,19 +1844,65 @@ export const DXA_STEPS = [
   {
     sel: ['.grp:has(#dxPad)', '#dxScanRow'],
     title: 'Line up the laser',
-    phone: '3d',
-    text: 'The scan starts at the laser. The cross marks where it should be. The up and down arrows move the '
-      + 'arm along the couch. Left and right move only the laser. The note below says when you are on the '
-      + 'mark.',
-    before: dxFree(),
+    view: '3d',
+    text: 'The scan starts at the red cross. The marks show the points to feel for: the <b>iliac crests</b> and '
+      + 'the <b>ASIS</b>. For the spine, put the cross on the midline, an inch above the ASIS. Up and down '
+      + 'move the arm. Left and right move only the laser.',
+    before: dxNear(null, 105, -8),
   },
   {
     sel: '#dxTable',
     title: 'Reading the numbers',
-    text: '<b>BMC</b> is the bone mineral in the box, in grams. <b>AREA</b> is the size of the box. '
-      + '<b>BMD</b> is one divided by the other. If a box is too wide, it takes in soft tissue and the BMD '
-      + 'reads too low.',
+    text: '<b>BMC</b> is the bone mineral in a zone, in grams. <b>AREA</b> is the area of the bone in it. '
+      + '<b>BMD</b> is one divided by the other. A line in the wrong place counts part of the next vertebra '
+      + 'too.',
     before: dxFree(),
+  },
+  {
+    sel: '#dxEdit',
+    title: 'Adjust the zones',
+    view: 'image',
+    text: 'The scanner finds the discs and draws the zones. Check them: each line belongs in a disc space. Drag '
+      + 'a line, or a side, to move it. The numbers follow. For a hip, move the neck box and the bottom line.',
+    goal: { label: 'Drag one of the lines', arm: dxLines, done: (a) => dxLines() > a },
+    before: dxScans('spine'),
+  },
+  {
+    sel: '#dxEdit',
+    title: 'Paint what counts',
+    view: 'image',
+    text: '<b>Exclude</b> paints out what is not this bone, such as a rib or a clip. <b>Include</b> adds bone the '
+      + 'scanner missed. <b>Erase paint</b> takes it back. Paint as little as you can: it is hard to repeat next '
+      + 'time.',
+    goal: { label: 'Paint inside a zone', done: () => !!dxStudy()?.sc.paint?.some(Boolean) },
+    before: dxScans('spine'),
+  },
+  {
+    sel: ['#dxEdit', '.grp:has(#dxRegen)'],
+    title: 'Regenerate the report',
+    view: 'image',
+    text: '<b>Auto-detect zones</b> puts the scanner’s own zones back. <b>Regenerate Report</b> writes a new '
+      + 'report from the zones as you left them.',
+    goal: { label: 'Press Regenerate Report', arm: () => +(dxStudy()?.analyzed || 0), done: (a) => +(dxStudy()?.analyzed || 0) > a },
+    before: dxScans('spine'),
+  },
+  {
+    sel: '#dxEdit',
+    title: 'Match the last scan',
+    view: 'image',
+    text: 'This is a second scan of the same spine, with the first beside it. They compare only if the zones '
+      + 'match: each within 3 pixels in length and 5 % in area. <b>Copy previous zones</b> lays the old zones on '
+      + 'the new scan.',
+    goal: { label: 'Press Copy previous zones', arm: dxLines, done: (a) => dxLines() > a && !!DX().previousOf(dxStudy()) },
+    before: dxScans('spine', 2),
+  },
+  {
+    sel: '#dxEdit',
+    title: 'Something cut off?',
+    view: 'image',
+    text: 'If the scan misses part of the bone, a red note says which side. <b>Rescan</b> takes you back to the '
+      + 'table. Move the laser and scan again: the new scan replaces the old one.',
+    before: dxScans('spine'),
   },
   {
     sel: '.grp:has(#dxAge)',
@@ -1864,7 +1931,7 @@ export const DXA_STEPS = [
   {
     sel: ['.grp:has(#dxLeg)', '#dxScanRow'],
     title: 'The foot brace',
-    phone: '3d',
+    view: '3d',
     text: 'For a hip scan, the brace turns the leg in by 15–25°. That lays the neck of the femur flat. With '
       + 'the leg straight, the bone looks denser than it is. Use the same position at every visit.',
     goal: {
@@ -1872,12 +1939,12 @@ export const DXA_STEPS = [
       done: () => S().dxa.legRot < 10 && !!(window.__dxa && window.__dxa().scan
         && /hip/.test(window.__dxa().scan.region || '')),
     },
-    before: dxFree('hip'),
+    before: dxNear('hip', 150, -45),
   },
   {
     sel: ['.grp:has(#dxRegionSeg)', '#dxScanRow'],
     title: 'The forearm',
-    phone: '3d',
+    view: '3d',
     text: 'Scan the forearm when the hips and spine cannot be used. Use the arm the patient does not write '
       + 'with. The result is read a third of the way up the radius, so measure the length of the forearm '
       + 'correctly.',
@@ -1890,6 +1957,7 @@ export const DXA_STEPS = [
   {
     sel: '#dxExam',
     title: 'The exam',
+    view: '3d',
     text: 'Start a patient and ask the questions on the form. Some answers mean the scan has to wait, such as '
       + 'pregnancy or a recent barium study. Others change which part you scan. Then follow the checklist.',
     goal: {

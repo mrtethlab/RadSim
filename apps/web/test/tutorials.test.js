@@ -110,6 +110,7 @@ test('the new features each have their step', () => {
   assert.match(titles('FLUORO_STEPS'), /ankle reduction/i);
   assert.match(titles('DXA_STEPS'), /forearm/i);
   assert.match(titles('DXA_STEPS'), /The exam/);
+  assert.match(titles('DXA_STEPS'), /Line up the laser.*Adjust the zones.*Paint what counts.*Regenerate the report.*Match the last scan/);
   assert.match(titles('MAMMO_STEPS'), /Position/);
   assert.match(titles('US_STEPS'), /Spectral Doppler/);
   assert.match(titles('MRI_STEPS'), /The safety form.*Run the localizer.*Plan the slices.*End the exam/);

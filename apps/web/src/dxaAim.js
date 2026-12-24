@@ -55,7 +55,7 @@ export function buildAim(parent, head) {
       }
     }
     const R = pose.rot, c = pose.center, turn = (p) => [0, 3, 6].map((r) => R[r] * p[0] + R[r + 1] * p[1] + R[r + 2] * p[2]);
-    for (const p of points) { if (styloid) { p.skin = styloid.at; p.dir = styloid.dir; } const s = styloid ? p.skin.map((v, i) => v - c[i]) : turn(p.skin), d = styloid ? p.dir : turn(p.dir); p.g.position.set(s[0] + c[0] + d[0] * 0.3, s[1] + c[1] + d[1] * 0.3, s[2] + c[2] + d[2] * 0.3); p.halo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d)); if (p.k.startsWith('troch')) p.name.position.set(d[0] * 13, -4, 2); else p.name.position.set(d[0] * 5.4, d[1] * 2 + 3, d[2] * 5.4); }
+    for (const p of points) { if (styloid) { p.skin = styloid.at; p.dir = styloid.dir; } const s = styloid ? p.skin.map((v, i) => v - c[i]) : turn(p.skin), d = styloid ? p.dir : turn(p.dir); p.g.position.set(s[0] + c[0] + d[0] * 0.3, s[1] + c[1] + d[1] * 0.3, s[2] + c[2] + d[2] * 0.3); p.halo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d)); if (p.k.startsWith('troch')) p.name.position.set(d[0] * 13, -4, 2); else p.name.position.set(d[0] * 5.4, d[1] * 2 + (p.k.startsWith('asis') ? 5.5 : 3), d[2] * 5.4); }
   }
   /* on: the mode is up; lit: the laser is on (off during a scan); x, z where it points; y the skin's height there */
   const at = new THREE.Vector3(); let clear = false;

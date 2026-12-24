@@ -1654,7 +1654,7 @@ body.mobile .tut-card.up{top:8px !important; bottom:auto !important}
    the image) is pinned over that page, without the buttons that float in it */
 html.tut-pic body.mobile .bay{display:block; bottom:auto; height:27vh; height:27dvh; border-bottom:1px solid var(--edge2)}
 html.tut-pic body.mobile .app > .col.mpage-on, html.tut-pic body.mobile .consec.mpage-on{top:27vh; top:27dvh}
-html.tut-pic body.mobile .bay :is(.modebar, .baydrop, .roomsel, .pastepanel, .ctrst, .flmon, .mrtabs, .credit, #imgViewUI){display:none !important}
+html.tut-pic body.mobile .bay :is(.modebar, .baydrop, .roomsel, .pastepanel, .ctrst, .flmon, .mrtabs, .credit, #imgViewUI, #dxExam, .dxstrip-wrap){display:none !important}
 /* room to scroll the last controls of a page clear of the card */
 body.mobile.tut-on .app > .col.mpage-on, body.mobile.tut-on .consec.mpage-on,
 body.mobile.tut-on .ctrst-pad{padding-bottom:62vh}
