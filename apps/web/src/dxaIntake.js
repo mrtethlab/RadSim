@@ -180,7 +180,17 @@ export function makeIntake(seed, force = {}) {
       : 'Screening, man with risk of bone loss',
   };
   P.verdict = intakeVerdict(P);
+  P.prior = priorVisit(previous, r);
   return P;
+}
+/* THE VISIT BEFORE, for the patients who say there was one: how long ago, how much denser their bone was
+   then (`change`, a share of today's), and `j`, eight draws from -1 to 1 for how they lay and how the
+   zones were placed that day. Most people lose half a per cent to two per cent a year; one in five
+   has been gaining, on treatment. */
+export function priorVisit(answer, r = Math.random) {
+  const y = /(\d+) years? ago/.exec(answer), m = /(\d+) months? ago/.exec(answer); if (!y && !m) return null;
+  const years = y ? +y[1] : +(m[1] / 12).toFixed(2), rate = r() < 0.2 ? -(0.008 + 0.012 * r()) : 0.004 + 0.02 * r();
+  return { years, change: +(rate * years).toFixed(4), j: Array.from({ length: 8 }, () => +(r() * 2 - 1).toFixed(3)) };
 }
 
 /* Whether the scan must wait, and why: read off the ANSWERS, as the technologist would. */

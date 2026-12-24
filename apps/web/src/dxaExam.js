@@ -112,7 +112,7 @@ function renderPanel() {
   if (X.phase === 'next') {
     const r = X.results[X.plan[X.i - 1]];
     el.innerHTML = head + `<div class="dxe-h">${SITE_LABEL[X.plan[X.i - 1]]} done</div>${resultLine(r)}`
-      + `<button class="dxe-b" data-act="report">Open the report</button><button class="dxe-b" data-act="toNext">&#9654; Next: ${SITE_LABEL[siteNow()]}</button>`;
+      + imageActs() + `<button class="dxe-b" data-act="toNext">&#9654; Next: ${SITE_LABEL[siteNow()]}</button>`;
     return;
   }
   if (X.phase === 'done') {
@@ -120,11 +120,12 @@ function renderPanel() {
     const worst = done.slice().sort((a, b) => a.T - b.T)[0];
     el.innerHTML = head + `<div class="dxe-h">Exam complete</div>${done.map(resultLine).join('')}`
       + (worst ? `<div class="dxe-sum">Reported on the lowest T-score: <b>${esc(worst.dx)}</b> (${esc(worst.regionLabel)}, T ${worst.T.toFixed(1)})</div>` : '')
-      + `<button class="dxe-b" data-act="report">Open the reports</button><button class="dxe-b" data-act="intro">&#9654; Next patient</button>`;
+      + imageActs() + `<button class="dxe-b" data-act="intro">&#9654; Next patient</button>`;
     return;
   }
   el.innerHTML = head + `<button class="dxe-b" data-act="intake">Back to the intake form</button>`;
 }
+const imageActs = () => `<button class="dxe-b" data-act="image">Check the image and zones</button><button class="dxe-b" data-act="report">Open the report</button><button class="dxe-b ghost" data-dx="rescan">Rescan</button>`;
 const resultLine = (r) => r ? `<div class="dxe-res"><b>${esc(r.regionLabel)}</b> BMD ${r.mean.toFixed(3)} &middot; T ${r.T.toFixed(1)} &middot; Z ${r.Z.toFixed(1)}<br><span>${esc(r.dx)}</span></div>` : '';
 
 /* ---- the intro and the intake form ---- */
@@ -201,7 +202,7 @@ function intake() {
 async function begin() {
   const P = X.P, D = dxa.D;
   hideModal();
-  D.intake = P; D.sex = P.sex; D.age = P.age; D.weight = P.weight; D.loss = P.loss; D.faLoss = P.faLoss || 0;
+  D.view = D.redo = null; D.intake = P; D.sex = P.sex; D.age = P.age; D.weight = P.weight; D.loss = P.loss; D.faLoss = P.faLoss || 0;
   D.patient = { ...makePatient(P.sex, P.age, P.seed), name: P.name, id: P.id, height: P.height, sex: P.sex, fromIntake: P.seed };
   setUI();
   X.plan = P.verdict.plan.slice(); X.i = 0; X.results = {};
@@ -237,6 +238,7 @@ async function toSite() {
   const first = site === X.plan[0] || dxa.ctx.S.subject !== 'chestabdopelvis';
   await dxa.useRegion(region, { park: false });
   if (first) lieDown();
+  dxa.filePrior(region);
   dxa.setStatus(site === 'spine' ? 'The patient is on the table: centre them between the lines.'
     : 'Hip next: swap the knee block for the foot holder, then drive to the hip\'s mark.');
   renderPanel();
@@ -251,6 +253,7 @@ async function chooseArm(side) {
   const t = dxa.landmarkTargets();
   D.headZ = t ? t.z + 24 + Math.random() : 0; D.crossX = 0; dxa.syncHead();
   X.note = '';
+  if (side === X.P.verdict.forearmSide) dxa.filePrior(`forearm${side}`);
   dxa.setStatus(`The ${side === 'L' ? 'left' : 'right'} forearm is on the table.`);
   renderPanel();
 }
@@ -272,20 +275,27 @@ function canScan() {
   if (X.phase !== 'scan') return X.phase === 'intake' ? 'Finish the intake form first.' : 'Choose the next step in the exam panel.';
   const site = siteNow();
   if (site !== 'forearm' && dxa.D.region !== SITE_REGION[site]) return `Not ready: select ${SITE_LABEL[site]} on the console.`;
-  const miss = steps().find((s) => !s.ok);
+  // (the laser may be off its mark: the scan then shows what that costs, and can be made again)
+  const miss = steps().find((s) => !s.ok && s.k !== 'mark');
   return miss ? `Not ready: ${miss.t.toLowerCase()}.` : null;
 }
 function onScanDone(sc) {
   if (!X) return;
   // a study that found no region is not a result: the operator rescans (the console says why)
-  if (!sc?.rois?.length) { X.note = 'No region was found: check the laser and scan again.'; renderPanel(); return; }
+  if (!sc?.rois?.length) { X.note = 'No zones were found: check the laser and scan again.'; renderPanel(); return; }
   if (X.kind === 'prec') { precScanDone(sc); return; }
-  const e = dxa.D.history?.[0];
+  const e = sc.entry;
   if (!e || X.phase !== 'scan') return;
   X.results[siteNow()] = e;
   X.i++;
   X.phase = X.i < X.plan.length ? 'next' : 'done';
   renderPanel();
+}
+/* The scan just made is to be made again: back to its site, the patient where they lie. */
+function onRescan(e) {
+  if (X?.kind !== 'exam' || !X.plan || X.phase === 'scan') return;
+  const i = X.plan.findIndex((s) => X.results[s] === e); if (i < 0) return;
+  delete X.results[X.plan[i]]; X.i = i; X.phase = 'scan'; X.note = ''; renderPanel();
 }
 
 /* ============================================================================
@@ -476,7 +486,7 @@ function act(a) {
   else if (a === 'length') { const fa = dxa.forearm(); if (fa) D.forearmLen = Math.round(fa.len * 2) / 2; renderPanel(); }
   else if (a === 'lenDn' || a === 'lenUp') { D.forearmLen = Math.max(15, (D.forearmLen || 25) + (a === 'lenUp' ? 0.5 : -0.5)); renderPanel(); }
   else if (a === 'toNext') toSite();
-  else if (a === 'report') dxa.ctx.setContent?.('report');
+  else if (a === 'report' || a === 'image') { dxa.D.view = null; dxa.ctx.setContent?.(a); }
   else if (a === 'precSetup') precSetup();
   else if (a.startsWith('prec:')) { const [, site, n, k] = a.split(':'); precStart(site, +n, +k); }
   else if (a === 'precAuto') precAuto();
@@ -495,7 +505,7 @@ export function dxaExamMode(on) {
 }
 
 export function initDxaExam() {
-  registerExam({ canScan, onScanDone, active: () => scanning() || X?.phase === 'auto', noFile: () => X?.kind === 'prec' });
+  registerExam({ canScan, onScanDone, onRescan, onReport: () => renderPanel(), active: () => scanning() || X?.phase === 'auto', noFile: () => X?.kind === 'prec' });
   for (const id of ['dxExam', 'dxModal']) {
     $(id)?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');

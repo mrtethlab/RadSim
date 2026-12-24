@@ -45,7 +45,7 @@ export function makePatient(sex, age, seed) {
            dob: new Date(by, bm - 1, bd), referrer: REFERRERS[Math.floor(r() * REFERRERS.length)],
            height: Math.round((sex === 'm' ? 176 : 163) + (r() - 0.5) * 16) };
 }
-const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate())
+export const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate())
   .padStart(2, '0')}/${d.getFullYear()}`;
 
 /* ---- BMD against age, with the WHO bands behind it ---------------------------
@@ -129,17 +129,11 @@ export function drawAgeChart(cv, opts) {
 /* ---- the page ---------------------------------------------------------------- */
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+const ZONE = { Neck: 'Femoral neck', Total: 'Total hip' };
 export function reportHTML(entry, history, charts, prec = null) {
   const p = entry.patient, spine = entry.region === 'spine';
-  /* A femur report is not an alphabetised list. Its regions have a fixed order on every
-     printout — neck, Ward's, trochanter, intertrochanteric, total — and each is scored
-     against its OWN reference, because the intertrochanteric region is half again as dense
-     as the trochanter and one mean for all five would call a normal trochanter osteoporotic.
-     Sorting by name gave "Inter–Wards" as the study's title, which names nothing. */
-  const FEMUR_ORDER = ['Neck', 'Wards', 'Troch', 'Inter', 'Total'];
-  const rows = entry.rois.slice().sort(spine
-    ? (a, b) => a.label.localeCompare(b.label)
-    : (a, b) => FEMUR_ORDER.indexOf(a.label) - FEMUR_ORDER.indexOf(b.label));
+  // L1 to L4 down the page; the hip's two zones, each scored against its own reference
+  const rows = entry.rois.slice().sort((a, b) => a.label.localeCompare(b.label));
   const label = entry.regionLabel;
   // a forearm study is its one region, so the sum row IS the study and the region rows are empty
   const forearm = isForearm(entry.region);
@@ -148,7 +142,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     : forearm ? 'Radius 33%' : 'Total hip';
   const line = (r) => {
     const s = scores(r.bmd, spine ? 'spine' : (r.site || 'total'), entry.sex, entry.age);
-    return `<tr><td>${r.label}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
+    return `<tr><td>${ZONE[r.label] || r.label}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
       + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${s.T.toFixed(1)}</td><td>${s.Z.toFixed(1)}</td></tr>`;
   };
   // the trend rows: newest first, each against the one before it, judged on the LSC on file
@@ -173,6 +167,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     + (vsPrev.sig ? `which exceeds the least significant change of ${lscTxt}: a significant ${vsPrev.d < 0 ? 'decrease' : 'increase'}.`
       : `within the least significant change of ${lscTxt}: no significant change.`)
     + (lsc.measured ? '' : ' (No precision assessment on file: this LSC is a placeholder, not a measured one.)')
+    + (entry.match ? `<br><b>Zones ${entry.match.ok ? 'comparable' : 'not comparable'} with that study</b>${entry.match.ok ? '.' : `: ${entry.match.fix.map((f) => esc(f.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))).join('; ')}.`}` : '')
     + '</div>' : '';
   const cl = classify(entry.T, entry.Z, entry.age), dx = cl.label;
   return `
@@ -186,7 +181,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     <tr><td class="k">Patient:</td><td>${esc(p.name)}</td><td class="k">Referring Physician:</td><td>${esc(p.referrer)}</td></tr>
     <tr><td class="k">Birth Date:</td><td>${fmtDate(p.dob)}</td><td class="k">Patient ID:</td><td>${esc(p.id)}</td></tr>
     <tr><td class="k">Height:</td><td>${p.height} cm</td><td class="k">Measured:</td><td>${fmtDate(entry.when)}</td></tr>
-    <tr><td class="k">Weight:</td><td>${entry.weight} kg</td><td class="k">Analyzed:</td><td>${fmtDate(entry.when)}</td></tr>
+    <tr><td class="k">Weight:</td><td>${entry.weight} kg</td><td class="k">Analyzed:</td><td>${fmtDate(entry.analyzed || entry.when)}${entry.analyzed ? ' (zones adjusted)' : ''}</td></tr>
     <tr><td class="k">Sex:</td><td>${entry.sex === 'm' ? 'Male' : 'Female'}</td>
         <td class="k">Ethnicity:</td><td>${esc(p.ethnicity)}</td></tr>
     <tr><td class="k">Age:</td><td>${entry.age}</td><td class="k">Scan Mode:</td><td>Standard &middot; 146.0 &micro;Gy</td></tr>
@@ -200,7 +195,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     <div class="dxrep-col">
       <div class="dxrep-cap">${esc(label)} Bone Density</div>
       <img class="dxrep-img" src="${entry.img}" alt="">
-      <div class="dxrep-note">Image not for diagnosis</div>
+      <div class="dxrep-note">Image not for diagnosis${entry.hand > 0.0005 ? ` &middot; ${(100 * entry.hand).toFixed(1)} % of a zone painted by hand` : ''}</div>
     </div>
     <div class="dxrep-col">
       <div class="dxrep-cap">Reference: young adult and age-matched (simulated) ${esc(label)}: ${span} (BMD)</div>
@@ -208,7 +203,7 @@ export function reportHTML(entry, history, charts, prec = null) {
       <table class="dxrep-tab">
         <tr><th>Region</th><th>Area<br><small>(cm&sup2;)</small></th><th>BMC<br><small>(g)</small></th>
             <th>BMD<br><small>(g/cm&sup2;)</small></th><th>Young-Adult<br>T-score</th><th>Age-Matched<br>Z-score</th></tr>
-        ${(forearm ? [] : rows).map(line).join('')}
+        ${(spine ? rows : rows.filter((r) => r.label === 'Neck')).map(line).join('')}
         <tr class="sum"><td>${span}</td><td>${entry.area.toFixed(2)}</td><td>${entry.bmc.toFixed(2)}</td>
             <td><b>${entry.mean.toFixed(3)}</b></td><td><b>${(entry.totT ?? entry.T).toFixed(1)}</b></td>
             <td><b>${(entry.totZ ?? entry.Z).toFixed(1)}</b></td></tr>

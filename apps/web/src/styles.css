@@ -1168,6 +1168,51 @@ body:not(.realistic) .real-only{display:none !important}
 .dxrep-below{background:#f6d6d2}
 .dxrep-fine{margin-top:12px; font-size:8.6px; line-height:1.5; color:#333;
   border-top:1px solid #bbb; padding-top:7px}
+/* THE DENSITOMETER'S IMAGE VIEW (dxaEdit.js): the scan, the one before it, and how they match */
+.dxedit{position:absolute; inset:0; display:none; flex-direction:column; gap:8px; background:#07090b; z-index:3; padding:58px 12px 84px}
+.dxedit.show{display:flex}
+.dxed-bar{display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; justify-content:center; flex:0 0 auto}
+.dxed-seg{display:flex; border:1px solid var(--edge2); border-radius:5px; overflow:hidden}
+.dxed-seg[hidden], .dxed-mob{display:none}
+body.mobile .dxed-mob{display:flex}
+.dxedit button{background:#141b22; color:var(--txt); border:0; border-right:1px solid var(--edge2); padding:7px 11px; font-family:var(--disp); font-size:12.5px; letter-spacing:.4px; cursor:pointer; white-space:nowrap}
+.dxed-seg button:last-child{border-right:0}
+.dxedit button:hover:not(:disabled):not(.on){background:#1e2831}
+.dxedit button.on{background:var(--cyan-dim); color:#eafcff}
+.dxedit button.due{background:#8a5a10; color:#fff3d6}
+.dxedit button:disabled{opacity:.38; cursor:default}
+.dxed-seg i{display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px}
+.dxed-seg i.inc{background:#ffd64a} .dxed-seg i.exc{background:#ff5a46}
+.dxed-size{display:flex; align-items:center; gap:7px; font-family:var(--seg); font-size:11px; color:var(--muted)}
+.dxed-size input{width:92px} .dxed-size b{color:var(--txt); min-width:40px}
+.dxed-size.off{opacity:.45}
+.dxed-main{flex:1; min-height:0; display:flex; gap:10px; justify-content:center; align-items:flex-start}
+.dxed-main.under{flex-wrap:wrap; align-content:flex-start}
+.dxed-fig{margin:0; flex:0 0 auto} .dxed-fig[hidden]{display:none}
+.dxed-fig canvas{display:block; background:#000; box-shadow:0 0 0 1px #28323b}
+#dxEdCur{touch-action:none}
+.dxed-fig figcaption{height:20px; font-family:var(--seg); font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden}
+.dxed-fig figcaption b{color:var(--txt); font-weight:600; margin-right:4px}
+.dxed-side{flex:0 0 auto; overflow:auto; max-height:100%; padding-top:20px; font-family:var(--seg); font-size:11.5px; color:var(--txt)}
+.under .dxed-side{flex:1 0 100%; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:flex-start; justify-content:center; padding-top:0}
+.dxed-cut{background:#3a1512; border:1px solid #a03a2c; border-radius:6px; padding:8px 10px; margin-bottom:8px; color:#ffc9bf; display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; justify-content:space-between}
+.dxed-cut button{background:#a03a2c; border:0; border-radius:4px; color:#fff}
+.dxed-v{border-radius:6px; padding:7px 10px; margin-bottom:8px; border:1px solid; max-width:300px}
+.dxed-v b{display:block; font-family:var(--disp); font-size:15px; letter-spacing:.5px}
+.dxed-v.ok{background:#12301e; color:#8fe3a8; border-color:#2c7a44} .dxed-v.no{background:#33240c; color:#ffd08a; border-color:#8a6420}
+.dxed-t{border-collapse:collapse; width:100%; margin-bottom:8px} .under .dxed-t{width:auto}
+.dxed-t th{font-weight:500; color:var(--muted); text-align:right; padding:2px 5px; vertical-align:bottom} .dxed-t th small{display:block; font-size:9.5px; color:var(--muted2)}
+.dxed-t td{text-align:right; padding:3.5px 5px; border-top:1px solid #ffffff14; white-space:nowrap} .dxed-t td:first-child,.dxed-t th:first-child{text-align:left}
+.dxed-t .sum td{font-weight:700; border-top-color:var(--edge2)}
+.dxed-t td.ok{color:#8fe3a8} .dxed-t td.no{color:#1a0f02; background:#ffb84d; font-weight:700}
+.dxed-c>div{display:flex; gap:8px; padding:3px 5px; align-items:baseline} .dxed-c span{flex:1; color:var(--muted); white-space:nowrap} .dxed-c small{color:var(--muted2)}
+.dxed-c i{font-style:normal; width:12px} .dxed-c i.ok{color:#5ef09a} .dxed-c i.no{color:#ffb84d}
+.dxzbtns{display:flex; flex-direction:column; gap:7px; margin-top:9px}
+.dxzbtns button{padding:9px; border-radius:5px; border:1px solid var(--edge2); background:var(--panel2); color:var(--txt); font-family:var(--disp); font-size:13.5px; letter-spacing:.5px; cursor:pointer}
+.dxzbtns button:hover:not(:disabled){background:#26313b} .dxzbtns button:disabled{opacity:.4; cursor:default}
+.dxzbtns button.due{background:#8a5a10; border-color:#d99a34; color:#fff3d6}
+#dxTable.stale{opacity:.45}
+.dxthumb.prior{border-style:dashed}
 /* the review strip, shared by the Image and Report views */
 .dxstrip-wrap{position:absolute; left:0; right:0; bottom:0; display:none; z-index:4;
   background:linear-gradient(0deg,rgba(6,9,12,.94),rgba(6,9,12,.62) 70%,transparent);

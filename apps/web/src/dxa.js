@@ -19,8 +19,12 @@
 import { BodyMaterials } from './core/materials.js';
 import { muAtEnergy } from './core/voxelPhantom.js';
 import { dockConsole } from './core/paneDock.js';
-import { makePatient, drawAgeChart, reportHTML } from './dxaReport.js';
+import { makePatient, drawAgeChart, reportHTML, fmtDate } from './dxaReport.js';
 import { Sound } from './audio/sound.js';
+import { findLevels } from './core/dxaSpine.js';
+import { autoZones, zoneRois, cloneZones, compareZones, copyZones, cutOff, forearmRuns } from './core/dxaZones.js';
+import { drawStudy, place, studyImage, NAME } from './dxaView.js';
+export { findLevels, zoneRois, compareZones, copyZones, cutOff };
 
 let ctx = null, D = null;
 const $ = (id) => document.getElementById(id);
@@ -305,7 +309,10 @@ export const CAL = 0.40;
    same way as the spine's — set so the full-mineral forearm reads like the healthy young adult
    it is (T +0.4, beside the spine's +0.54) — and the raw value rides on the report as well. */
 export const CAL_FOREARM = 0.79;
-export const calFor = (region) => (isForearm(region) ? CAL_FOREARM : CAL);
+/* THE SPINE'S. Its area used to be the whole box, soft tissue and all; it is now the bone inside it, 5 %
+   less for the same mineral. Its constant is set so that the same spine reads what it always has. */
+export const CAL_SPINE = 0.381;
+export const calFor = (region) => (isForearm(region) ? CAL_FOREARM : region === 'spine' ? CAL_SPINE : CAL);
 
 /* Mass attenuation of the two BASIS materials, cm2/g. The solve is stated in areal
    density (g/cm2), so these must be mass coefficients, not linear ones. */
@@ -518,7 +525,7 @@ export function acquire(onRow, onDone, onPass) {
 export function abortScan() {
   scanning = false; scanClock = null;
   if (rasterTimer) cancelAnimationFrame(rasterTimer);
-  if (D) { D.scanArmZ = null; syncHead(); }
+  if (D) { D.scanArmZ = null; D.redo = null; syncHead(); }
 }
 export function isScanning() { return scanning; }
 export function lastScan() { return scan; }
@@ -542,390 +549,23 @@ export function decompose(sc) {
   return { bmd, det, basis: b };
 }
 
-/* ---- finding the vertebrae, in the image ------------------------------------
-   No region map, no CT to consult — a densitometer segments the bone out of its own
-   scan, and so does this. The spine is the bone column down the middle; the vertebral
-   bodies are its bright blocks and the discs are the dips between them, so integrating
-   across the column and walking down the profile finds the levels. L4 is the body
-   nearest the pelvis, which is the same landmark a technologist numbers from. */
-export function findLevels(sc, bmd) {
-  const { nx, nz, px } = sc;
-  const BONE = 0.25;                            // g/cm2 of HA: present, not noise
-  const boxcar = (src, rad) => {                // moving average over rows
-    const out = new Float32Array(nz);
-    for (let r = 0; r < nz; r++) {
-      let s = 0, n = 0;
-      for (let k = -rad; k <= rad; k++) { const j = r + k; if (j < 0 || j >= nz) continue; s += src[j]; n++; }
-      out[r] = s / n;
-    }
-    return out;
-  };
+// (the lumbar levels are found in core/dxaSpine.js, the hip's two zones in core/dxaFemur.js)
 
-  /* 1. THE SPINE COLUMN. Count the rows carrying bone at each x and take the run around
-     the peak. The threshold has to be measured from the field's own FLOOR, not from zero:
-     ribs, transverse processes and the iliac wings put bone in every column of an abdominal
-     window, so the floor here sits near 30% of the peak and a flat "45% of peak" cut clears
-     it by a hair. Park the arm off the landmark and the floor rises past the cut entirely,
-     at which point the column grows to both edges of the field and the "spine" is the whole
-     abdomen. Subtracting the floor makes the threshold a contrast, which cannot blow out. */
-  const colHit = new Float32Array(nx);
-  for (let r = 0; r < nz; r++) for (let i = 0; i < nx; i++) if (bmd[r * nx + i] > BONE) colHit[i]++;
-  let best = 0, bestI = nx >> 1, floor = Infinity;
-  for (let i = 0; i < nx; i++) { if (colHit[i] > best) { best = colHit[i]; bestI = i; } if (colHit[i] < floor) floor = colHit[i]; }
-  const colCut = floor + (best - floor) * 0.45;
-  let cA = bestI, cB = bestI;
-  while (cA > 0 && colHit[cA - 1] > colCut) cA--;
-  while (cB < nx - 1 && colHit[cB + 1] > colCut) cB++;
-
-  /* 2. THE PROFILE, TAKEN OVER THE BODIES ONLY. At a disc space the facet joints and
-     laminae are continuous bone — only the vertebral BODY is lucent there. Integrate across
-     the full column and the posterior elements fill the very dips being looked for, and
-     they fill them unevenly: the lower lumbar facets are bulkier, so L3/L4 and L4/L5 washed
-     out while L1 and L2 came through clean. That is exactly the failure that put the L3/L4
-     cut a third of a body too high. Keep the wide column for the measured box — that is the
-     box a real machine draws — but hunt the cuts down the middle. */
-  const mid = (cA + cB) / 2, halfBody = Math.max(1, (cB - cA) / 2 * 0.55);
-  const bA = Math.max(0, Math.round(mid - halfBody)), bB = Math.min(nx - 1, Math.round(mid + halfBody));
-  const prof = new Float32Array(nz);
-  for (let r = 0; r < nz; r++) {
-    let s = 0;
-    for (let i = bA; i <= bB; i++) s += bmd[r * nx + i];
-    prof[r] = s;
-  }
-  const sm = boxcar(prof, Math.max(1, Math.round(0.4 / px)));
-
-  /* 3. DETREND. Mineral per row falls away steadily from the pelvis toward the ribs, and
-     that slope is bigger than the disc modulation riding on it — absolute minima all end up
-     bunched at the superior end. Dividing by a long average leaves the rhythm and throws
-     away the taper, which is a soft-tissue and thickness gradient rather than anatomy. */
-  const trend = boxcar(prof, Math.max(2, Math.round(3.0 / px)));
-  const det = new Float32Array(nz);
-  for (let r = 0; r < nz; r++) det[r] = trend[r] > 1e-6 ? sm[r] / trend[r] : 1;
-
-  /* 4. THE RHYTHM, THEN THE BODIES. Each disc found on its own is a coin toss — a shallow
-     one gets missed, a mottled body invents an extra. But the lumbar spine is regular, so
-     find the PERIOD once by autocorrelation (every disc voting together), pick the phase
-     that sits lowest, and only then let each cut slide to its own local minimum. The rhythm
-     supplies the robustness and the snap supplies the anatomy: bodies are not identical. */
-  const pLo = Math.max(2, Math.round(2.2 / px)), pHi = Math.max(pLo + 1, Math.round(4.6 / px));
-  let period = pLo, bestCorr = -Infinity;
-  for (let L = pLo; L <= pHi && L < nz; L++) {
-    let s = 0, n = 0;
-    for (let r = 0; r + L < nz; r++) { s += (det[r] - 1) * (det[r + L] - 1); n++; }
-    if (n && s / n > bestCorr) { bestCorr = s / n; period = L; }
-  }
-  let phase = 0, bestMean = Infinity;
-  for (let o = 0; o < period; o++) {
-    let s = 0, n = 0;
-    for (let r = o; r < nz; r += period) { s += det[r]; n++; }
-    if (n && s / n < bestMean) { bestMean = s / n; phase = o; }
-  }
-  const snap = Math.max(1, Math.round(period / 4));
-  const edge = Math.round(period * 0.6);         // no room for a body: the window ending
-  const dips = [];
-  for (let r = phase; r < nz; r += period) {
-    let bi = -1, bv = Infinity;
-    for (let k = -snap; k <= snap; k++) {
-      const j = r + k;
-      if (j < edge || j > nz - 1 - edge) continue;
-      if (det[j] < bv) { bv = det[j]; bi = j; }
-    }
-    if (bi >= 0 && (!dips.length || bi > dips[dips.length - 1])) dips.push(bi);
-  }
-  const bands = [];
-  for (let i = 0; i + 1 < dips.length; i++) bands.push({ a: dips[i], b: dips[i + 1] });
-
-  /* 5. WHICH ONE IS L4. Counting the bodies is not the same as naming them, and the window
-     deliberately opens at L5-S1, so the lowest body in it is L5 — take the first four from
-     the inferior end and every label is off by one. What settles it is the same landmark a
-     technologist reads off a plain film: THE SUMMIT OF THE ILIAC CREST LIES AT THE L4-L5
-     INTERSPACE. The crest is already measured on the phantom for positioning, so the cut
-     nearest it is the L4-L5 disc and L4 is the body immediately superior to that.
-     Two independent routes to the same row — the crest predicts 36.7 on this subject and
-     the profile finds a disc at 36 — which is the check that this is anatomy and not a
-     coincidence of one scan. Rows run with world z, so which way is up depends on dirSup. */
-  const labels = ['L4', 'L3', 'L2', 'L1'];       // in order, walking superiorly
-  const supUp = (sc.dirSup ?? 1) >= 0;           // does the row index increase toward the head?
-  let start = supUp ? 0 : bands.length - 1;      // fall back to the end nearest the sacrum
-  // The crest names LUMBAR vertebrae and nothing else; a hip window sits below it entirely,
-  // so anchoring there would be reading a landmark that is not in the picture.
-  if (sc.region === 'spine' && sc.crestCm != null && dips.length) {
-    const crestRow = (sc.crestCm - sc.z0) / px - 0.5;
-    let k = 0;
-    for (let i = 1; i < dips.length; i++) if (Math.abs(dips[i] - crestRow) < Math.abs(dips[k] - crestRow)) k = i;
-    // the band on the superior side of that cut, in whichever direction superior runs
-    const cand = supUp ? k : k - 1;
-    if (cand >= 0 && cand < bands.length) start = cand;
-  }
-  const named = [];
-  for (let i = 0; i < 4; i++) {
-    const bd = bands[supUp ? start + i : start - i];
-    if (!bd) break;
-    named.push({ label: labels[i], ...bd, x0: cA, x1: cB });
-  }
-  return { rois: named, col: [cA, cB], prof: sm, dips, period };
-}
-
-/* One entry point for both sites, so every caller — the scan, the reset button, the tests —
-   analyses a study the same way and neither has to know which bone it is holding. */
+/* One entry point for every site, so every caller (the scan, Auto-detect zones, the tests) analyses a
+   study the same way and none has to know which bone it is holding. It puts the zones it found on the
+   scan (sc.zones), where a hand can move them. */
 export function analyse(sc, bmd) {
-  if (sc.region === 'spine') {
-    const lv = findLevels(sc, bmd);
-    return { rois: lv.rois, col: lv.col, axes: null };
-  }
+  sc.paint = null; sc.bone = null;
+  let axes = null;
   if (isForearm(sc.region)) {
     const f = findForearm(sc, bmd);
-    return { rois: f ? f.rois : [], col: null, axes: f ? f.axes : null };
-  }
-  const f = findFemur(sc, bmd);
-  return { rois: f ? f.rois : [], col: null, axes: f ? f.axes : null };
+    axes = f ? f.axes : null; sc.zones = f && !axes.why ? { ra: axes.ra, rb: axes.rb } : null;
+  } else sc.zones = autoZones(sc, bmd);
+  sc.axes = axes;
+  return { rois: zoneRois(sc, bmd), axes };
 }
-
-/* ---- the proximal femur ------------------------------------------------------
-   The spine could be segmented straight out of its own image because the discs cut the
-   column into pieces. The femur cannot, and it is worth being clear about why rather than
-   tuning a threshold until it looks right: an AP ray through the hip passes through ilium,
-   acetabulum, femur and ischium stacked on top of one another, so seven tenths of this
-   window is "bone" at any threshold that keeps the femoral neck. Nor does 3-D connectivity
-   help — at the hip joint the head touches the acetabulum, and a flood fill from the
-   trochanter swallows the whole skeleton.
-
-   Real hip densitometry has the same problem and solves it the same way: it fits a MODEL of
-   the proximal femur to the image rather than segmenting the femur out of it. So the axes
-   are measured — the shaft from the image, the neck by searching for it, the trochanter from
-   the phantom during positioning — and the regions are then constructed on those axes the
-   way a console constructs them. Everything that determines a number is a measurement; only
-   the shape of the regions is prior knowledge, which is exactly the split a real analysis
-   makes.
-
-   Coordinates here are (col, row) in scan order: +row is superior, +col is +x in the world.
-   Two frames sit on top of that — s/t along and across the SHAFT, a/b along and across the
-   NECK — and every region is a pair of inequalities in them. */
-const NECK_H = 1.5;         // cm along the neck axis: the General Electrons Loonar neck ROI height
-const NECK_PROX = 1.2;      // cm the neck reaches back past the head's estimated rim
-const TROCH_RUN = 4.5;      // cm past the neck: the trochanteric mass, then diaphysis
-const B_LIMIT = 5.0;        // cm either side of the NECK: keeps the ischium out
-
-function fitShaft(sc, bmd, tc, tr) {
-  const { nx, nz, px } = sc;
-  const BONE = 0.5;
-  /* FOLLOW THE FEMUR DOWN, DO NOT AVERAGE ACROSS IT. A mineral-weighted centroid over a band
-     around the trochanter assumes the only bone in that band is the femur. On a supine CT
-     the arms lie along the thighs, so a few centimetres below the trochanter the band holds
-     the femoral shaft AND the forearm, and the centroid settles between them — dragging the
-     fitted axis several centimetres lateral and tilting it. Every region hangs off this
-     vector, so that one bad average was the last thing holding the neck out of place.
-
-     The forearm is a SEPARATE island, which is the whole answer: take contiguous runs of
-     bone per row and keep the one that continues the femur, starting from the trochanter and
-     tracking downward. An island that does not touch the run above it is a different bone,
-     however close it lies. */
-  const runsAt = (r) => {
-    const out = [];
-    let a = -1;
-    for (let i = 0; i <= nx; i++) {
-      const on = i < nx && bmd[r * nx + i] > BONE;
-      if (on && a < 0) a = i;
-      else if (!on && a >= 0) { out.push({ a, b: i - 1, c: (a + i - 1) / 2, w: i - a }); a = -1; }
-    }
-    return out;
-  };
-  const MAX_JUMP = 1.5 / px;                      // a shaft does not move this fast per row
-  const pts = [];
-  let cur = tc;
-  for (let r = Math.round(tr); r >= 0; r--) {
-    const runs = runsAt(r).filter((q) => q.w * px > 0.8);   // ignore speckle
-    if (!runs.length) continue;
-    let best = null, bestD = Infinity;
-    for (const q of runs) {
-      const d = q.a - 1 <= cur && cur <= q.b + 1 ? 0 : Math.min(Math.abs(q.a - cur), Math.abs(q.b - cur));
-      if (d < bestD) { bestD = d; best = q; }
-    }
-    if (!best || bestD > MAX_JUMP) continue;      // the femur left the picture: stop guessing
-    cur = best.c;
-    // only the part clear of the trochanteric flare is diaphysis worth fitting
-    if (r < tr - 2.5 / px) pts.push({ r, c: best.c });
-  }
-  if (pts.length < 5) return { p: [tc, tr], u: [0, 1] };
-  // least squares c = m*r + k, then the axis direction is (m, 1) normalised, superior-going
-  let sr = 0, sc2 = 0, srr = 0, src = 0;
-  for (const q of pts) { sr += q.r; sc2 += q.c; srr += q.r * q.r; src += q.r * q.c; }
-  const n = pts.length, den = n * srr - sr * sr;
-  const m = Math.abs(den) < 1e-6 ? 0 : (n * src - sr * sc2) / den;
-  const k = (sc2 - m * sr) / n;
-  const L = Math.hypot(m, 1);
-  return { p: [m * tr + k, tr], u: [m / L, 1 / L] };
-}
-
-export function findFemur(sc, bmd) {
-  const { nx, nz, px } = sc;
-  if (sc.trochX == null || sc.headX == null) return null;
-  const tc = (sc.trochX - sc.x0) / px - 0.5;      // trochanter, in scan coordinates
-  const tr = (sc.trochZ - sc.z0) / px - 0.5;
-  if (!(tc > 0 && tc < nx && tr > 0 && tr < nz)) return null;
-
-  const { p, u } = fitShaft(sc, bmd, tc, tr);
-  const uT = [-u[1], u[0]];                       // across the shaft
-
-  /* THE NECK, BY LOOKING FOR IT. Swing a ray out of the trochanteric mass across the
-     plausible neck-shaft angles and integrate the mineral along it: the neck is a dense
-     ridge running superomedially and it wins clearly. Then walk out along the winner and
-     watch the width — the narrowest cross-section IS the neck, which is where a console
-     puts the box and where a fracture starts. */
-  /* THE REGIONS, LAID OUT FROM THE HEAD OUTWARD.
-     Everything is anchored on two measured points and one unambiguous direction: the head
-     centre with its radius (the largest sphere that fits inside bone), the shaft axis fitted
-     down the diaphysis, and MEDIAL — which needs no fitting at all, because world +x is the
-     midline side for a left hip and -x for a right one. The previous version derived the
-     lateral direction from the sign of the head's offset across the fitted shaft axis, and
-     when the two nearly coincide that sign is noise: it put the greater trochanter on the
-     medial side of the picture, opposite the anatomy.
-
-     Walking out from the head along the neck: head (never scored), then neck, then the
-     trochanteric mass, which divides laterally into the greater trochanter and medially and
-     below into the intertrochanteric region, and stops at the distal cut. */
-  const medSign = sc.region === 'hipL' ? +1 : -1;       // columns rise with world x
-  /* The inscribed sphere finds the joint, not the head. Where the head meets the acetabulum
-     there is no gap to stop it, so the biggest sphere straddles both and its centre settles
-     up in the acetabular roof — measured against the femur on the film it sits about 1.6 cm
-     superior and 0.9 cm medial of the head's own centre. Correct it HERE rather than in the
-     landmark: the landmark drives where the laser goes and that is already right. */
-  const headC = [(sc.headX - sc.x0) / px - 0.5 - medSign * 0.9 / px, tr - 1.6 / px];
-  /* The inscribed sphere stops growing at the search cap, and in a pelvis where the head
-     touches the acetabulum it reaches that cap — 3.2 cm, which is half again a femoral head
-     and would swallow the neck. Believe the measurement only while it is anatomically
-     possible; an adult femoral head runs about 2.0-2.6 cm in radius. */
-  const headR = Math.min(2.6, Math.max(1.7, sc.headR || 2.2)) / px;
-
-  /* THE NECK RUNS OUT OF THE HEAD AT THE NECK-SHAFT ANGLE. Taking its direction as
-     head-to-shaft sounds exact and collapses in the one case that matters: with the leg in
-     neutral rotation the neck is foreshortened until the head sits half a centimetre from
-     the shaft axis, the two points nearly coincide, and the "neck" ends up pointing straight
-     down the diaphysis. Every region hangs off that axis, so all of them came out about
-     three centimetres medial of where they belong.
-     The neck-shaft angle does not foreshorten. An adult femur carries about 127 degrees
-     between neck and shaft, which puts the neck 53 degrees off the shaft: from the head it
-     runs down and LATERALLY at that angle, which is the diagonal a hip film shows. Lateral
-     needs no fitting — columns rise with world x, so the midline side is known outright. */
-  const NECK_SHAFT = 127 * Math.PI / 180;
-  const dn = [-u[0], -u[1]];                            // down the shaft, toward the knee
-  // the perpendicular to the shaft that points AWAY from the midline
-  let lat = [-dn[1], dn[0]];
-  if (Math.sign(lat[0]) === Math.sign(medSign)) lat = [dn[1], -dn[0]];
-  const th = Math.PI - NECK_SHAFT;
-  let nAx = [dn[0] * Math.cos(th) + lat[0] * Math.sin(th),
-             dn[1] * Math.cos(th) + lat[1] * Math.sin(th)];
-  const nL = Math.hypot(nAx[0], nAx[1]) || 1;
-  nAx = [nAx[0] / nL, nAx[1] / nL];                     // points AWAY from the head
-  const nT = [-nAx[1], nAx[0]];
-  const pivot = [headC[0] + nAx[0] * (4.5 / px), headC[1] + nAx[1] * (4.5 / px)];
-
-  /* The neck starts at the edge of the head and runs to the trochanteric flare. Its width is
-     measured rather than assumed: walk out and take the narrowest cross-section, which is the
-     neck proper and where a fracture starts. */
-  const BONE = 0.5;
-  /* WHERE THE NECK BEGINS. Its proximal edge and the head's exclusion boundary are the same
-     line — the head-neck junction — so the two move together and neither can be set alone.
-     Placing that line at the head's own radius cut the neck short of the junction, because
-     the radius is a clamped estimate: the inscribed sphere cannot find the head's edge where
-     it meets the acetabulum, so it reads large and the boundary lands out in the neck. Carry
-     it back toward the head, which lengthens the neck proximally by the same centimetre. */
-  const nStart = Math.max(headR * 0.45, headR - NECK_PROX / px);
-  const nEnd = headR + NECK_H / px;
-  let halfW = 1.4 / px;
-  for (let t = Math.round(nStart); t <= Math.round(nEnd); t++) {
-    const c0 = headC[0] + nAx[0] * t, r0 = headC[1] + nAx[1] * t;
-    let w = 0;
-    for (let k = -Math.round(3 / px); k <= Math.round(3 / px); k++) {
-      const c = Math.round(c0 + nT[0] * k), r = Math.round(r0 + nT[1] * k);
-      if (c < 0 || r < 0 || c >= nx || r >= nz) continue;
-      if (bmd[r * nx + c] > BONE) w++;
-    }
-    if (w > 0 && w / 2 < halfW) halfW = w / 2;
-  }
-  const halfWpx = Math.max(halfW, 1.2 / px);
-  const H = [headC[0] + nAx[0] * (nStart + nEnd) / 2, headC[1] + nAx[1] * (nStart + nEnd) / 2];
-
-  const sOf = (c, r) => (c - p[0]) * u[0] + (r - p[1]) * u[1];
-  const tOf = (c, r) => (c - p[0]) * uT[0] + (r - p[1]) * uT[1];
-  const aOf2 = (c, r) => (c - headC[0]) * nAx[0] + (r - headC[1]) * nAx[1];
-  const bOf = (c, r) => (c - headC[0]) * nT[0] + (r - headC[1]) * nT[1];
-  const sNeck = sOf(H[0], H[1]);
-  const aMax = nEnd + TROCH_RUN / px;                   // past this, along the neck, is diaphysis
-
-  /* WHICH SIDE OF THE NECK IS THE TROCHANTER. Splitting on the SHAFT coordinate — lateral of
-     the shaft axis, above the neck's level — produced the two things that cannot be true of
-     a femur: a trochanter lying on the mid-shaft, and a trochanter sandwiched between the
-     neck and the intertrochanteric region. Both follow from measuring across the wrong axis.
-     The neck runs diagonally, and the trochanteric mass divides ACROSS IT: the greater
-     trochanter is the bone superolateral of the neck axis, the intertrochanteric region the
-     wedge inferomedial of it running down to the lesser trochanter. So the sign of b decides
-     it, and b is measured off the neck. nT is nAx turned a quarter; work out which way that
-     points by asking where it puts a step toward the head's own superior side. */
-  const supSign = nT[1] > 0 ? +1 : -1;            // rows rise toward the head, so +row is superior
-
-  const mk = () => new Uint8Array(nx * nz);
-  const neck = mk(), troch = mk(), inter = mk(), total = mk();
-  for (let r = 0; r < nz; r++) for (let c = 0; c < nx; c++) {
-    const k = r * nx + c;
-    if (bmd[k] <= BONE) continue;
-    const a = aOf2(c, r), b = bOf(c, r);
-    /* Bound the field in the NECK's frame, not the shaft's. The guard used to cut anything
-       more than five centimetres either side of the fitted shaft axis, and the greater
-       trochanter sits five and a half out — so the one region this was meant to find was the
-       one it threw away, every time. The shaft fit is the least trustworthy thing here
-       anyway: below the trochanter this subject's forearm lies alongside the femur. The neck
-       frame needs no fit, and the ischium is far enough off it to be excluded just as well. */
-    if (Math.abs(b) > B_LIMIT / px) continue;
-    if (a < nStart) continue;                     // the femoral head: never part of total hip
-    if (a > aMax) continue;                       // out along the diaphysis
-    if (a <= nEnd && Math.abs(b) <= halfWpx) { neck[k] = 1; total[k] = 1; continue; }
-    /* Only the NECK reaches back to the head-neck junction. The bone proximal of the head's
-       rim but off the neck's axis is the head's own upper and lower margin, not trochanter
-       and not intertrochanteric — and letting the shared boundary move dragged both of those
-       regions with it. They keep their own edge at the rim. */
-    if (a < headR) continue;
-    if (b * supSign > 0) { troch[k] = 1; total[k] = 1; }
-    else { inter[k] = 1; total[k] = 1; }
-  }
-
-  /* WARD'S. Not a landmark but a SEARCH: the square centimetre of lowest density in the
-     neck, where the compressive and tensile trabeculae leave a gap. It is reported because
-     it is the first thing to thin, and it must never be used for diagnosis — too small and
-     too variable — which is why the report carries it flagged rather than in the total. */
-  const side = Math.max(2, Math.round(1 / px));
-  let wardBest = Infinity, wardAt = null;
-  for (let t = Math.round(nStart); t <= Math.round(nEnd); t++) {
-    for (let k = -Math.round(1.5 / px); k <= Math.round(1.5 / px); k++) {
-      const c0 = Math.round(headC[0] + nAx[0] * t + nT[0] * k);
-      const r0 = Math.round(headC[1] + nAx[1] * t + nT[1] * k);
-      let s = 0, n = 0;
-      for (let dr = 0; dr < side; dr++) for (let dc = 0; dc < side; dc++) {
-        const c = c0 + dc - (side >> 1), r = r0 + dr - (side >> 1);
-        if (c < 0 || r < 0 || c >= nx || r >= nz) { n = 0; dr = side; break; }
-        s += bmd[r * nx + c]; n++;
-      }
-      if (n === side * side && s / n > 0.2 && s / n < wardBest) { wardBest = s / n; wardAt = [c0, r0]; }
-    }
-  }
-  const wards = mk();
-  if (wardAt) {
-    for (let dr = 0; dr < side; dr++) for (let dc = 0; dc < side; dc++) {
-      const c = wardAt[0] + dc - (side >> 1), r = wardAt[1] + dr - (side >> 1);
-      if (c >= 0 && r >= 0 && c < nx && r < nz) wards[r * nx + c] = 1;
-    }
-  }
-
-  const count = (m) => { let n = 0; for (let i = 0; i < m.length; i++) n += m[i]; return n; };
-  const rois = [
-    { label: 'Neck', mask: neck, site: 'neck' },
-    { label: 'Wards', mask: wards, site: 'wards', noTotal: true },
-    { label: 'Troch', mask: troch, site: 'troch' },
-    { label: 'Inter', mask: inter, site: 'inter' },
-    { label: 'Total', mask: total, site: 'total' },
-  ].filter((r) => count(r.mask) > 4);
-  return { rois, axes: { p, u, H, nAx, headC, headR, nStart, nEnd, aMax, halfW: halfWpx, sNeck } };
-}
+/* The zones of a study after a hand has moved or painted them: the pixels counted, and the numbers. */
+export function rezone(sc) { sc.rois = measure(sc, sc.bmdMap, zoneRois(sc, sc.bmdMap)); return sc; }
 
 /* ---- the forearm ---------------------------------------------------------------
    ISCD's forearm site is the 33 % (one-third) radius of the NON-dominant forearm: a region of the
@@ -1119,25 +759,14 @@ export function forearmAlignment(ph) {
    over the ulna — there is one run where there should be two, and the region says so rather than
    averaging both bones as one. */
 export function findForearm(sc, bmd) {
-  const { nx, nz, px } = sc, fa = sc.forearm;
+  const { nz, px } = sc, fa = sc.forearm;
   if (!fa) return null;
-  const BONE = 0.12;                                 // g/cm2 of HA: bone, not the soft tissue's floor
-  const up = fa.up >= 0 ? 1 : -1, med = fa.med >= 0 ? 1 : -1;
-  const runsAt = (r) => {
-    const out = [];
-    let a = -1;
-    for (let i = 0; i <= nx; i++) {
-      const on = i < nx && bmd[r * nx + i] > BONE;
-      if (on && a < 0) a = i;
-      else if (!on && a >= 0) { if ((i - a) * px >= 0.25) out.push({ a, b: i - 1 }); a = -1; }
-    }
-    return out;
-  };
+  const up = fa.up >= 0 ? 1 : -1, med = fa.med >= 0 ? 1 : -1, runsAt = (r) => forearmRuns(sc, bmd, r);
   const edge = (runs) => (med > 0 ? Math.max(...runs.map((q) => q.b)) : -Math.min(...runs.map((q) => q.a)));
   // 1. the most proximal row that crosses both bones
   let r0 = -1;
   for (let k = 0; k < nz && r0 < 0; k++) { const r = up > 0 ? nz - 1 - k : k; if (runsAt(r).length >= 2) r0 = r; }
-  if (r0 < 0) return { rois: [], axes: { why: 'no forearm in the field' } };
+  if (r0 < 0) return { axes: { why: 'no forearm in the field' } };
   // 2. down the medial border to the styloid's tip
   const JUMP = 0.4 / px;
   let prev = edge(runsAt(r0)), sR = r0, broke = false;
@@ -1155,20 +784,12 @@ export function findForearm(sc, bmd) {
   const axes = { styloidRow: sR, siteRow, ra, rb, len: fa.len };
   // a border that runs off the distal edge of the field never found its tip: the laser is too
   // far up the forearm, and a region measured from the edge of the picture is measured from nothing
-  if (!broke || sR === r0) return { rois: [], axes: { ...axes, why: 'the ulnar styloid is not in the field' } };
-  if (ra < 0 || rb > nz) return { rois: [], axes: { ...axes, why: 'the one-third site is outside the field' } };
-  // 4. the radius over the band
-  const mask = new Uint8Array(nx * nz);
-  let overlap = 0;
-  for (let r = ra; r < rb; r++) {
-    const runs = runsAt(r);
-    if (!runs.length) continue;
-    if (runs.length < 2) overlap++;
-    const q = runs.reduce((p, s) => (med * (p.a + p.b) <= med * (s.a + s.b) ? p : s));   // the lateral run
-    for (let c = q.a; c <= q.b; c++) mask[r * nx + c] = 1;
-  }
+  if (!broke || sR === r0) return { axes: { ...axes, why: 'the ulnar styloid is not in the field' } };
+  if (ra < 0 || rb > nz) return { axes: { ...axes, why: 'the one-third site is outside the field' } };
+  // 4. (the radius over the band is taken by zoneRois) whether there are two bones to tell apart there
+  let overlap = 0; for (let r = ra; r < rb; r++) if (runsAt(r).length === 1) overlap++;
   axes.overlap = overlap > (rb - ra) / 4;
-  return { rois: [{ label: 'Radius 33%', mask, site: 'radius33' }], axes };
+  return { axes };
 }
 
 /* ---- the numbers on the report ---------------------------------------------
@@ -1177,27 +798,11 @@ export function findForearm(sc, bmd) {
    bigger box does not automatically mean a bigger number, and why moving an ROI edge
    changes the answer in a way the operator has to own. */
 export function measure(sc, bmd, rois) {
-  const a = sc.px * sc.px;                       // cm2 per pixel
-  const CAL = calFor(sc.region);
+  const a = sc.px * sc.px, CAL = calFor(sc.region);        // cm2 per pixel; the site's calibration
   return rois.map((r) => {
     let bmc = 0, n = 0;
-    if (r.mask) {
-      // femoral regions are masks, not bands: their edges follow the bone, not the raster
-      for (let k = 0; k < r.mask.length; k++) {
-        if (!r.mask[k]) continue;
-        const v = bmd[k];
-        if (v > 0.05) { bmc += v * a; n++; }
-      }
-    } else {
-      for (let row = r.a; row < r.b; row++) {
-        for (let i = r.x0; i <= r.x1; i++) {
-          const v = bmd[row * sc.nx + i];
-          if (v > 0.05) { bmc += v * a; n++; }
-        }
-      }
-    }
-    const area = n * a;
-    const raw = area > 0 ? bmc / area : 0;
+    for (let k = 0; k < r.mask.length; k++) if (r.mask[k]) { bmc += bmd[k] * a; n++; }
+    const area = n * a, raw = area > 0 ? bmc / area : 0;
     return { ...r, area, bmcRaw: bmc, bmc: bmc * CAL, bmdRaw: raw, bmd: raw * CAL };
   });
 }
@@ -1208,16 +813,10 @@ export function measure(sc, bmd, rois) {
    osteoporotic by T and perfectly ordinary by Z. */
 export const REF = {
   spine: { f: { yMean: 1.047, ySD: 0.110 }, m: { yMean: 1.087, ySD: 0.120 } },
-  /* The femur is not one site. Its regions differ by a factor of two — the intertrochanteric
-     is the densest thing in the proximal femur and Ward's the least — so scoring them all
-     against one mean would make a normal trochanter look osteoporotic and a normal
-     intertrochanter look enviable. NHANES III publishes them separately, so use them
-     separately. `hip` is kept as the total-hip alias for anything still asking for it. */
+  /* The hip's two diagnostic zones, each with its own reference (NHANES III): the neck is thinner than
+     the total. `hip` is the total's other name. */
   neck:  { f: { yMean: 0.858, ySD: 0.120 }, m: { yMean: 0.934, ySD: 0.130 } },
-  troch: { f: { yMean: 0.697, ySD: 0.100 }, m: { yMean: 0.769, ySD: 0.110 } },
-  inter: { f: { yMean: 1.092, ySD: 0.155 }, m: { yMean: 1.194, ySD: 0.166 } },
   total: { f: { yMean: 0.942, ySD: 0.122 }, m: { yMean: 1.031, ySD: 0.134 } },
-  wards: { f: { yMean: 0.727, ySD: 0.128 }, m: { yMean: 0.766, ySD: 0.140 } },
   hip:   { f: { yMean: 0.942, ySD: 0.122 }, m: { yMean: 1.031, ySD: 0.134 } },
   /* THE ONE-THIRD RADIUS, on the same scale as the rows above (these are Hollowgic/NHANES III
      numbers: the spine's 1.047 +- 0.110 and the total hip's 0.942 +- 0.122 are exactly theirs).
@@ -1267,236 +866,16 @@ export function classify(T, Z, age) {
 function setStatus(t) { const el = $('dxStatus'); if (el) el.textContent = t; }
 
 /* ---- display ---------------------------------------------------------------- */
-let dxCanvas = null;
+/* The study on the small film. The zones are adjusted in the Image view (dxaEdit.js). */
 export function render(sc, bmd, upto, part = null) {
   const film = $('film'); if (!film || !sc) return;
-  const { nx, nz } = sc;
-  if (!dxCanvas) { dxCanvas = document.createElement('canvas'); }
-  if (dxCanvas.width !== nx || dxCanvas.height !== nz) { dxCanvas.width = nx; dxCanvas.height = nz; }
-  const g = dxCanvas.getContext('2d');
-  const img = g.createImageData(nx, nz);
-  const rows = part ? part.r1 : upto == null ? nz : Math.min(nz, upto);
-  // window on the bone-mineral map: 0 to ~1.6 g/cm2 covers spine and hip
-  /* WINDOW ON A PERCENTILE, NOT THE PEAK. Scaling to the brightest pixel works at the spine,
-     where the brightest thing IS the anatomy. At the hip a single ray can catch ilium,
-     acetabulum, femur and ischium end-on and come back at 7 g/cm2 — five times the femur —
-     and everything the study is about gets squeezed into the bottom fifth of the greyscale.
-     Clipping at the 99th percentile throws away that one hot ray and gives the femur the
-     range instead. It is a display window and nothing more: no measurement reads this. */
-  const src = bmd || sc.lo;
-  // (the window over every row traced, not just the ones shown: it holds still as the image builds)
-  const n = (part ? Math.max(rows, part.traced || 0) : rows) * nx;
-  let hiV = 0;
-  if (n > 0) {
-    const sample = new Float32Array(n);
-    sample.set(src.subarray(0, n));
-    sample.sort();
-    hiV = sample[Math.min(n - 1, Math.floor(n * 0.99))];
-  }
-  hiV = hiV || 1;
-  // HANGING. The raster walks world +z, which is the patient's head, so scan row 0 is the
-  // most INFERIOR line and would land at the top of the canvas — the film upside down.
-  // Column 0 is the most negative world x, which voxelFlips() leaves as the patient's LEFT,
-  // and a DXA study is read like any AP film: the patient's right on the viewer's left.
-  // So both axes are reversed on the way to the pixels. The scan arrays are untouched —
-  // every measurement downstream still indexes them in acquisition order.
-  for (let dy = 0; dy < nz; dy++) {
-    const sy = nz - 1 - dy;                       // superior at the top
-    const scanned = sy < rows;                    // so the raster now fills upward
-    const inPass = part && sy >= part.r0;         // (the pass under way: only what the fan has crossed)
-    for (let dx = 0; dx < nx; dx++) {
-      const sx = nx - 1 - dx;                     // patient's right to the viewer's left
-      const v = scanned && (!inPass || (sx >= part.c0 && sx < part.c1)) ? Math.min(1, src[sy * nx + sx] / hiV) ** 0.7 * 255 : 0;
-      const k = dy * nx + dx;
-      img.data[k * 4] = img.data[k * 4 + 1] = img.data[k * 4 + 2] = v;
-      img.data[k * 4 + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const f2 = film.getContext('2d');
-  if (film.width !== 330) { film.width = 330; film.height = 440; }
-  f2.fillStyle = '#000'; f2.fillRect(0, 0, film.width, film.height);
-  const s = Math.min(film.width / nx, film.height / nz);
-  f2.imageSmoothingEnabled = true;
-  f2.drawImage(dxCanvas, (film.width - nx * s) / 2, (film.height - nz * s) / 2, nx * s, nz * s);
-  drawRois(f2, sc, s, (film.width - nx * s) / 2, (film.height - nz * s) / 2);
+  const g = film.getContext('2d');
+  if (film.width !== 330 || film.height !== 440) { film.width = 330; film.height = 440; }
+  g.fillStyle = '#000'; g.fillRect(0, 0, film.width, film.height);
+  drawStudy(g, sc, place(sc, film.width, film.height), { map: bmd || sc.lo, part, zones: !part && D.showRois });
   $('noexp')?.style.setProperty('display', 'none');
   const tl = $('fnTL'); if (tl) tl.textContent = `DXA ${REGIONS[sc.region]?.label || ''}`;
   const br = $('fnBR'); if (br) br.textContent = `${E_LO} / ${E_HI} keV`;
-}
-
-/* WHAT IS ACTUALLY BEING COUNTED, drawn on the picture. A DXA number is an average over a
-   box, and until you can see the box you are taking the machine's word for which bones it
-   averaged — which is exactly the mistake a mis-analysed spine makes. Green is the
-   convention on every densitometer console, so green it is.
-   Everything here works in DISPLAY pixels: the image is hung superior-up and read as if
-   facing the patient, so a scan row maps to nz-1-row and a column to nx-1-col. roiView
-   keeps that mapping so the pointer can be turned back into scan coordinates. */
-let roiView = null;
-function roiRect(sc, r, s, ox, oy) {
-  const dyA = (sc.nz - r.b) * s + oy, dyB = (sc.nz - r.a) * s + oy;
-  const dxA = (sc.nx - 1 - r.x1) * s + ox, dxB = (sc.nx - r.x0) * s + ox;
-  return { x: dxA, y: dyA, w: dxB - dxA, h: dyB - dyA };
-}
-/* The femoral regions are masks whose edges follow the bone, not the raster, so they are
-   painted at scan resolution and scaled up with the same double flip as the image. Drawing
-   them as outlines would be a lie about what was counted; on a real console the femur
-   regions hug the cortex in exactly this way. */
-let maskCanvas = null;
-const MASK_RGB = { Neck: [64, 220, 120], Troch: [96, 190, 255], Inter: [255, 190, 90],
-  Wards: [255, 120, 160], Total: null, 'Radius 33%': [64, 220, 120] };
-/* The forearm's two reference lines, which are what the region hangs from: the styloid's tip,
-   found in the image, and the one-third level a keyed-in length above it. */
-function drawForearmLines(g, sc, s, ox, oy) {
-  const a = sc.axes;
-  if (!a || a.styloidRow == null) return;
-  const yOf = (row) => (sc.nz - 1 - row + 0.5) * s + oy;
-  g.save();
-  g.setLineDash([5, 4]); g.lineWidth = 1; g.font = '10px ui-monospace, monospace';
-  for (const [row, txt, col] of [[a.styloidRow, 'ulnar styloid', '#ffcf3a'], [a.siteRow, '1/3', '#8dffc0']]) {
-    if (row < 0 || row > sc.nz) continue;
-    g.strokeStyle = col; g.fillStyle = col;
-    g.beginPath(); g.moveTo(ox, yOf(row)); g.lineTo(ox + sc.nx * s, yOf(row)); g.stroke();
-    g.fillText(txt, ox + 4, yOf(row) - 3);
-  }
-  g.restore();
-}
-function drawMasks(g, sc, s, ox, oy) {
-  const { nx, nz } = sc;
-  if (!maskCanvas) maskCanvas = document.createElement('canvas');
-  if (maskCanvas.width !== nx || maskCanvas.height !== nz) { maskCanvas.width = nx; maskCanvas.height = nz; }
-  const m2 = maskCanvas.getContext('2d');
-  const img = m2.createImageData(nx, nz);
-  for (const r of sc.rois) {
-    const rgb = MASK_RGB[r.label];
-    if (!rgb || !r.mask) continue;               // Total is the union of the others: not drawn twice
-    for (let dy = 0; dy < nz; dy++) {
-      const sy = nz - 1 - dy;
-      for (let dx = 0; dx < nx; dx++) {
-        const sx = nx - 1 - dx;
-        if (!r.mask[sy * nx + sx]) continue;
-        const k = (dy * nx + dx) * 4;
-        img.data[k] = rgb[0]; img.data[k + 1] = rgb[1]; img.data[k + 2] = rgb[2]; img.data[k + 3] = 92;
-      }
-    }
-  }
-  m2.putImageData(img, 0, 0);
-  g.drawImage(maskCanvas, ox, oy, nx * s, nz * s);
-  // a label on each region, at its own centre of mass
-  g.font = '11px ui-monospace, monospace';
-  for (const r of sc.rois) {
-    const rgb = MASK_RGB[r.label];
-    if (!rgb || !r.mask) continue;
-    let sx = 0, sy = 0, n = 0;
-    for (let row = 0; row < nz; row++) for (let c = 0; c < nx; c++) if (r.mask[row * nx + c]) { sx += c; sy += row; n++; }
-    if (!n) continue;
-    const dx = (nx - 1 - sx / n) * s + ox, dy = (nz - 1 - sy / n) * s + oy;
-    g.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-    g.fillText(r.label, dx - 12, dy + 4);
-  }
-}
-
-function drawRois(g, sc, s, ox, oy) {
-  roiView = null;
-  if (!D.showRois) return;
-  if (isForearm(sc.region)) drawForearmLines(g, sc, s, ox, oy);
-  if (!sc.rois || !sc.rois.length) return;
-  roiView = { s, ox, oy, nx: sc.nx, nz: sc.nz };
-  if (sc.rois.some((r) => r.mask)) { drawMasks(g, sc, s, ox, oy); return; }
-  g.save();
-  g.lineWidth = 1.5;
-  const boxes = sc.rois.map((r) => roiRect(sc, r, s, ox, oy));
-  boxes.forEach((b, i) => {
-    g.fillStyle = 'rgba(64,220,120,.16)';
-    g.fillRect(b.x, b.y, b.w, b.h);
-    g.strokeStyle = 'rgba(90,240,145,.95)';
-    g.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
-    g.fillStyle = '#8dffc0';
-    g.font = '11px ui-monospace, monospace';
-    g.fillText(sc.rois[i].label, b.x + 4, b.y + 13);
-  });
-  if (D.editRois) {
-    g.fillStyle = '#bfffda';
-    const cx = boxes[0].x + boxes[0].w / 2;
-    cutYs(sc, s, oy).forEach((y) => hdl(g, cx, y));
-    const yMid = (Math.min(...boxes.map((b) => b.y)) + Math.max(...boxes.map((b) => b.y + b.h))) / 2;
-    hdl(g, boxes[0].x, yMid);
-    hdl(g, boxes[0].x + boxes[0].w, yMid);
-  }
-  g.restore();
-}
-function hdl(g, x, y) { g.fillRect(x - 4, y - 3, 8, 6); }
-
-/* EDITING THE REGIONS. On a real console the analysis is adjustable and the technologist
-   owns the result: you drag the inter-vertebral cuts onto the disc spaces and pull the
-   lateral edges clear of the transverse processes. Same three gestures here.
-   BMD is BMC over AREA, a ratio, so growing a box does not simply grow the number — it
-   depends on what falls inside. That is the thing to feel, so every drag re-runs measure()
-   and the report rather than scaling anything. */
-/* THE CUTS ARE SHARED. rois are consecutive bands, roi[i].b == roi[i+1].a, so a cut is one
-   boundary owned by two bodies and moving it has to write both. Treating it as "the top of
-   box i" and then adjusting box i-1 pairs it with the wrong neighbour: the boxes run bottom
-   to top on screen, because the image is hung superior-up while the rows count from the
-   inferior end. Getting that backwards inverted a body — a > b — and zeroed its BMD.
-   So the model is a list of n+1 boundary rows, and each drag writes the one boundary. */
-let drag = null;
-function cutRows(sc) {
-  const r = sc.rois;
-  return [r[0].a, ...r.map((q) => q.b)];
-}
-function cutYs(sc, s, oy) { return cutRows(sc).map((row) => (sc.nz - row) * s + oy); }
-function hitTest(px, py) {
-  if (!scan || !scan.rois || !scan.rois.length || !roiView || !D.editRois) return null;
-  // The three spine gestures — drag a cut, pull an edge — have no meaning on a femur, whose
-  // regions are built on the neck and shaft axes rather than stacked in rows.
-  if (scan.rois.some((r) => r.mask)) return null;
-  const { s, ox, oy } = roiView;
-  const boxes = scan.rois.map((r) => roiRect(scan, r, s, ox, oy));
-  const top = Math.min(...boxes.map((b) => b.y));
-  const bot = Math.max(...boxes.map((b) => b.y + b.h));
-  const left = boxes[0].x, right = boxes[0].x + boxes[0].w;
-  if (py > top - 8 && py < bot + 8) {
-    if (Math.abs(px - left) < 7) return { kind: 'edgeL' };
-    if (Math.abs(px - right) < 7) return { kind: 'edgeR' };
-  }
-  const ys = cutYs(scan, s, oy);
-  for (let k = 0; k < ys.length; k++) if (Math.abs(py - ys[k]) < 7) return { kind: 'cut', k };
-  return null;
-}
-export function dxaPointer(e, phase, canvas) {
-  if (!ctx || ctx.S.mode !== 'dxa' || !scan || !scan.rois) return false;
-  const r = canvas.getBoundingClientRect();
-  const px = (e.clientX - r.left) * (canvas.width / r.width);
-  const py = (e.clientY - r.top) * (canvas.height / r.height);
-  if (phase === 'down') { drag = hitTest(px, py); return !!drag; }
-  if (phase === 'up') { const was = !!drag; drag = null; if (was) reportNow(); return was; }
-  if (!drag || !roiView) return false;
-  const { s, ox, oy } = roiView;
-  const rois = scan.rois;
-  if (drag.kind === 'edgeL' || drag.kind === 'edgeR') {
-    // display x runs opposite to scan x, so the LEFT edge on screen is the HIGH column
-    const col = Math.round(scan.nx - 1 - (px - ox) / s);
-    const v = Math.max(0, Math.min(scan.nx - 1, col));
-    rois.forEach((q) => { if (drag.kind === 'edgeL') q.x1 = Math.max(q.x0 + 2, v);
-                          else q.x0 = Math.min(q.x1 - 2, v); });
-  } else {
-    const row = Math.round(scan.nz - (py - oy) / s);
-    const cuts = cutRows(scan), k = drag.k;
-    // keep it between its neighbours so a body can never be turned inside out
-    const lo = k > 0 ? cuts[k - 1] + 3 : 0;
-    const hi = k < cuts.length - 1 ? cuts[k + 1] - 3 : scan.nz;
-    const v = Math.max(lo, Math.min(hi, row));
-    if (k > 0) rois[k - 1].b = v;                 // the body below this cut ends here
-    if (k < rois.length) rois[k].a = v;           // and the one above it starts here
-  }
-  redrawRois();
-  return true;
-}
-function redrawRois() { render(scan, scan.bmdMap, null); }
-function reportNow() {
-  if (!scan || !scan.rois || !scan.bmdMap) return;
-  scan.rois = measure(scan, scan.bmdMap, scan.rois);
-  report(scan);
 }
 
 /* ---- the report -------------------------------------------------------------
@@ -1522,64 +901,52 @@ export function hipDiagnosis(rois, sex, age) {
   return { mean: tot.bmd, T: s.T, Z: s.Z, totT: sT.T, totZ: sT.Z, area: tot.area, bmc: tot.bmc,
            site: useNeck ? 'femoral neck' : 'total hip', dx: classify(s.T, s.Z, age).label };
 }
-const FEMUR_ORDER = ['Neck', 'Wards', 'Troch', 'Inter', 'Total'];
-export function report(sc) {
-  const tb = $('dxTable'); if (!tb || !sc.rois) return;
-  if (isForearm(sc.region)) { reportForearm(sc, tb); return; }
-  const spine = sc.region === 'spine';
-  const sex = D.sex || 'f', age = D.age || 60;
-  // rois are stored inferior-first, because the cut editor needs them contiguous in row
-  // order; a report reads down from L1, so take a copy in label order for display only
-  const rows = sc.rois.slice().sort(spine
-    ? (p, q) => p.label.localeCompare(q.label)
-    : (p, q) => FEMUR_ORDER.indexOf(p.label) - FEMUR_ORDER.indexOf(q.label));
-  const siteOf = (r) => (spine ? 'spine' : (r.site || 'total'));
-
-  /* WHAT THE DIAGNOSIS IS MADE ON. At the spine it is the L1-L4 mean, so the areas add.
-     At the femur they must NOT: the regions overlap the total, adding them would count the
-     same bone twice, and Ward's is not a diagnostic site at all — too small and too
-     variable, which is why the ISCD names only the femoral neck and the total hip. So the
-     femur reports its measured Total region and scores that, rather than summing a column. */
-  let head, mean, s;
-  if (spine) {
-    let bmcT = 0, areaT = 0;
-    for (const r of rows) { bmcT += r.bmc; areaT += r.area; }
-    mean = areaT > 0 ? bmcT / areaT : 0;
-    s = scores(mean, 'spine', sex, age);
-    head = rows.length ? rows[0].label + '–' + rows[rows.length - 1].label : 'Total';
-    sc.areaT = areaT; sc.bmcT = bmcT;
+/* What a study comes to, put on the scan: the spine's levels added up, the hip classified on the lower
+   of its two zones (which overlap, so they are never added), the forearm on its one. */
+export const levelOrder = (a, b) => a.label.localeCompare(b.label);      // L1 to L4; Neck, then Total
+export function score(sc, who = D) {
+  const sex = who?.sex || 'f', age = who?.age || 60, rows = (sc.rois || []).slice().sort(levelOrder);
+  sc.dxSite = undefined; sc.totT = sc.totZ = undefined;
+  if (!rows.length) return Object.assign(sc, { mean: 0, T: 0, Z: 0, dx: 'No zones', areaT: 0, bmcT: 0 });
+  if (sc.region === 'spine') {
+    let bmcT = 0, areaT = 0; for (const r of rows) { bmcT += r.bmc; areaT += r.area; }
+    const mean = areaT > 0 ? bmcT / areaT : 0, s = scores(mean, 'spine', sex, age);
+    Object.assign(sc, { mean, T: s.T, Z: s.Z, areaT, bmcT });
+  } else if (isForearm(sc.region)) {
+    const r = rows[0], s = scores(r.bmd, 'radius33', sex, age);
+    Object.assign(sc, { mean: r.bmd, T: s.T, Z: s.Z, areaT: r.area, bmcT: r.bmc, dxSite: '33% radius' });
   } else {
     const h = hipDiagnosis(rows, sex, age);
-    mean = h.mean; s = { T: h.T, Z: h.Z };
-    head = 'Total hip';
-    sc.areaT = h.area; sc.bmcT = h.bmc;
-    sc.totT = h.totT; sc.totZ = h.totZ; sc.dxSite = h.site;
+    Object.assign(sc, { mean: h.mean, T: h.T, Z: h.Z, areaT: h.area, bmcT: h.bmc, totT: h.totT, totZ: h.totZ, dxSite: h.site });
   }
-  const cl = classify(s.T, s.Z, age), dx = cl.label;
+  sc.dx = classify(sc.T, sc.Z, age).label;
+  return sc;
+}
+// whose bone it is: the console's patient for the scan just made, the patient of the day for an older one
+const whoOf = (sc) => (sc !== scan && sc.entry ? sc.entry : D);
+export function report(sc) {
+  const tb = $('dxTable'); if (!tb || !sc.rois) return;
+  const who = whoOf(sc), sex = who.sex || 'f', age = who.age || 60;
+  score(sc, who); dueUI();
+  if (isForearm(sc.region)) { reportForearm(sc, tb, sex, age); return; }
+  if (!sc.rois.length) { tb.innerHTML = `<div class="dxdx dx-below">No zones</div>`; return; }
+  const spine = sc.region === 'spine', rows = sc.rois.slice().sort(levelOrder), cl = classify(sc.T, sc.Z, age);
   const line = (r) => {
-    const sc2 = scores(r.bmd, siteOf(r), sex, age);
-    const flag = r.label === 'Wards' ? ' title="Reported, never used for diagnosis"' : '';
-    return `<tr${r.label === 'Total' ? ' class="dxsum"' : ''}${flag}><td>${r.label}${r.label === 'Wards' ? '*' : ''}</td>`
-      + `<td>${r.area.toFixed(1)}</td><td>${r.bmc.toFixed(2)}</td>`
-      + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${sc2.T.toFixed(1)}</td><td class="dxraw">${r.bmdRaw.toFixed(2)}</td></tr>`;
+    const q = scores(r.bmd, r.site, sex, age);
+    return `<tr><td>${NAME[r.label] || r.label}</td><td>${r.area.toFixed(1)}</td><td>${r.bmc.toFixed(2)}</td>`
+      + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${q.T.toFixed(1)}</td><td class="dxraw">${r.bmdRaw.toFixed(2)}</td></tr>`;
   };
-  tb.innerHTML = '<table class="dxtab"><tr><th>Region</th><th>Area<br><small>cm²</small></th>'
+  tb.innerHTML = '<table class="dxtab"><tr><th>Zone</th><th>Area<br><small>cm²</small></th>'
     + '<th>BMC<br><small>g</small></th><th>BMD<br><small>g/cm²</small></th><th>T</th>'
-    + '<th class="dxraw">raw</th></tr>'
-    + rows.filter((r) => spine || r.label !== 'Total').map(line).join('')
-    + (spine
-      ? `<tr class="dxsum"><td>${head}</td><td>${sc.areaT.toFixed(1)}</td><td>${sc.bmcT.toFixed(2)}</td>`
-        + `<td><b>${mean.toFixed(3)}</b></td><td><b>${s.T.toFixed(1)}</b></td><td class="dxraw">—</td></tr>`
-      : rows.filter((r) => r.label === 'Total').map(line).join(''))
+    + '<th class="dxraw">raw</th></tr>' + rows.map(line).join('')
+    + (spine ? `<tr class="dxsum"><td>${rows[0].label}–${rows[rows.length - 1].label}</td><td>${sc.areaT.toFixed(1)}</td><td>${sc.bmcT.toFixed(2)}</td>`
+        + `<td><b>${sc.mean.toFixed(3)}</b></td><td><b>${sc.T.toFixed(1)}</b></td><td class="dxraw">—</td></tr>` : '')
     + '</table>'
-    + (spine ? '' : '<div class="dxnote">* Ward\'s area is reported by convention and never used for '
-      + 'diagnosis. The WHO thresholds apply at the femoral neck and the total hip.</div>')
-    + `<div class="dxdx dx-${cl.cls}">${dx} &middot; T ${s.T.toFixed(1)} &middot; Z ${s.Z.toFixed(1)}`
+    + `<div class="dxdx dx-${cl.cls}">${cl.label} &middot; T ${sc.T.toFixed(1)} &middot; Z ${sc.Z.toFixed(1)}`
     + (spine ? '' : ` <span class="dxsite">(${sc.dxSite})</span>`)
     + (cl.by === 'Z'
       ? `<small>Under ${ISCD_Z_AGE} (ISCD): classified by Z &middot; below the expected range for age at Z &le; &minus;2.0 &middot; the WHO T-score categories do not apply</small></div>`
       : `<small>WHO: normal &ge; &minus;1.0 &middot; osteopenia &minus;1.0 to &minus;2.5 &middot; osteoporosis &le; &minus;2.5</small></div>`);
-  sc.mean = mean; sc.T = s.T; sc.Z = s.Z; sc.dx = dx;
   renderSerial();
 }
 /* THE FOREARM'S PAGE is one region and one row: ISCD diagnoses on the 33 % radius and recommends
@@ -1587,18 +954,15 @@ export function report(sc) {
    are not offered as things to read. The note says where the region came from — a third of the
    keyed-in length above the styloid — because that length is the operator's and is the first
    thing to check when a forearm result surprises. */
-function reportForearm(sc, tb) {
-  const sex = D.sex || 'f', age = D.age || 60;
+function reportForearm(sc, tb, sex, age) {
   const r = sc.rois[0];
   const why = sc.axes?.why;
   if (!r) {
     tb.innerHTML = `<div class="dxdx dx-below">No region &middot; ${why || 'the radius was not found'}`
       + '<small>Re-centre the laser an inch distal of the ulnar styloid and scan again.</small></div>';
-    sc.mean = 0; sc.T = sc.Z = 0; sc.dx = 'No region'; sc.areaT = sc.bmcT = 0;
     return;
   }
   const s = scores(r.bmd, 'radius33', sex, age), cl = classify(s.T, s.Z, age);
-  sc.areaT = r.area; sc.bmcT = r.bmc; sc.dxSite = '33% radius';
   tb.innerHTML = '<table class="dxtab"><tr><th>Region</th><th>Area<br><small>cm²</small></th>'
     + '<th>BMC<br><small>g</small></th><th>BMD<br><small>g/cm²</small></th><th>T</th><th>Z</th>'
     + '<th class="dxraw">raw</th></tr>'
@@ -1613,7 +977,6 @@ function reportForearm(sc, tb) {
     + (cl.by === 'Z'
       ? `<small>Under ${ISCD_Z_AGE} (ISCD): classified by Z &middot; below the expected range for age at Z &le; &minus;2.0</small></div>`
       : '<small>WHO: normal &ge; &minus;1.0 &middot; osteopenia &minus;1.0 to &minus;2.5 &middot; osteoporosis &le; &minus;2.5</small></div>');
-  sc.mean = r.bmd; sc.T = s.T; sc.Z = s.Z; sc.dx = cl.label;
   renderSerial();
 }
 
@@ -1633,29 +996,114 @@ function patientOf() {
   }
   return D.patient;
 }
+/* A study on file keeps the scan itself (its bone map, its zones, what was painted), so that its zones
+   can be adjusted later and laid beside the next one. What the PAGE says is a copy of the numbers, made
+   when the report was: the zones can be moved about without the filed report changing under them, until
+   Regenerate Report writes it again. */
+const figures = (sc) => ({
+  rois: sc.rois.map((r) => ({ label: r.label, area: r.area, bmc: r.bmc, bmd: r.bmd, site: r.site })),
+  mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx, dxSite: sc.dxSite, totT: sc.totT, totZ: sc.totZ, area: sc.areaT, bmc: sc.bmcT,
+  hand: Math.max(0, ...sc.rois.map((r) => r.hand || 0)), img: studyImage(sc),
+});
+function entryOf(sc, more = {}) {
+  const e = { region: sc.region, regionLabel: REGIONS[sc.region]?.label || sc.region, sc, loss: sc.loss || 0, faLen: sc.forearm?.len ?? null,
+    age: D.age, weight: D.weight, sex: D.sex, when: new Date(), patient: patientOf(),
+    intake: D.intake ? { indication: D.intake.indication, risks: D.intake.risks.slice(), answers: D.intake.fields.map((f) => [f.q, f.a]) } : null, ...more };
+  sc.entry = e; score(sc, e); sc.lo = sc.hi = sc.truth = sc.preview = sc.cvPart = null;     // (the bone map is all it needs from here)
+  return Object.assign(e, figures(sc));
+}
+function put(e) {
+  const list = (D.history ||= []); list.push(e); list.sort((a, b) => b.when - a.when);
+  while (list.length > HISTORY_MAX) { let i = list.length - 1; for (let k = i; k >= 0; k--) if (list[k].patient.id !== e.patient.id) { i = k; break; } list.splice(i, 1); }
+}
 function fileStudy(sc) {
-  if (!sc || !sc.rois || !sc.rois.length) return;
-  const film = $('film');
-  // report() has already worked out what the study's headline area and mass are: the L1-L4
-  // sum at the spine, the measured Total region at the femur. Re-summing the rows here would
-  // count the femur twice over, since Neck, Troch and Inter are all inside Total.
-  const areaT = sc.areaT ?? sc.rois.reduce((s, r) => s + r.area, 0);
-  const bmcT = sc.bmcT ?? sc.rois.reduce((s, r) => s + r.bmc, 0);
-  D.history = D.history || [];
-  D.history.unshift({
-    region: sc.region, regionLabel: REGIONS[sc.region]?.label || sc.region,
-    rois: sc.rois.map((r) => ({ label: r.label, area: r.area, bmc: r.bmc, bmd: r.bmd, site: r.site })),
-    mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx, dxSite: sc.dxSite, totT: sc.totT, totZ: sc.totZ, loss: sc.loss || 0, faLen: sc.forearm?.len ?? null,
-    area: areaT, bmc: bmcT,
-    age: D.age, weight: D.weight, sex: D.sex,
-    when: new Date(), patient: patientOf(),
-    intake: D.intake ? { indication: D.intake.indication, risks: D.intake.risks.slice(),
-      answers: D.intake.fields.map((f) => [f.q, f.a]) } : null,
-    img: film ? film.toDataURL('image/png') : null,
-  });
-  if (D.history.length > HISTORY_MAX) D.history.length = HISTORY_MAX;
-  D.histIdx = 0;
+  if (!sc?.rois?.length) return null;
+  const e = entryOf(sc), again = D.redo; D.redo = null;
+  // (a repeat takes the place of the scan it was made for)
+  if (again && again.region === e.region && D.history?.includes(again)) D.history.splice(D.history.indexOf(again), 1);
+  put(e); match(e); D.view = null;
   renderArchive();
+  return e;
+}
+/* The studies of one patient at one site, newest first: the only ones a trend can be drawn through. */
+export const seriesOf = (e) => (D.history || []).filter((h) => h.region === e.region && h.patient.id === e.patient.id);
+export function previousOf(e) {
+  if (!e) return null;
+  const l = seriesOf(e), i = l.indexOf(e); return l[i + 1] || null;
+}
+function match(e) { const p = previousOf(e); e.match = p ? { when: p.when, ...compareZones(e.sc, p.sc) } : null; }
+/* The study in hand: the one picked from the strip, else the scan just made (one that found nothing to
+   measure, or a precision repeat, is shown and not on file), else the newest on file. */
+export function shown() {
+  if (D.view && D.history?.includes(D.view)) return D.view;
+  return scan?.loose || D.history?.[0] || null;
+}
+function show(e) { D.view = e; if (e?.sc) { render(e.sc, e.sc.bmdMap); report(e.sc); } renderArchive(); }
+
+/* THE STUDY BEFORE THIS ONE. A patient who says they were scanned here before has that scan on file:
+   made by the same tracer on the same body, lying as they did that day, with the bone they had then,
+   and with the zones the technologist of the day left on it. */
+export function filePrior(region) {
+  const P = D.intake, v = P?.prior;
+  if (!v || !ctx.visitPhantom || ctx.S.subject !== subjectFor(region) || D.region !== region) return null;
+  const pt = patientOf(); if ((D.history || []).some((h) => h.prior && h.region === region && h.patient.id === pt.id)) return null;
+  const j = v.j, fa = isForearm(region), hip = region === 'hipL' || region === 'hipR', al = fa ? forearmAlignment(ctx.visitPhantom({})) : null;
+  const ph = ctx.visitPhantom({ legRot: hip ? 20 + Math.round(j[0] * 3) : 0, x: al?.x || 0, y: (al?.y || 0) + Math.round(j[1] * 1.4) });
+  const t = ph?.data ? targetsFor(ph, region) : null; if (!t) return null;
+  const sc = scanPhantom(ph, { region, loss: Math.max(0, 1 - (1 - P.loss) * (1 + v.change)), faLoss: fa ? P.faLoss || 0 : 0, headZ: t.z + j[2] * 0.8, crossX: t.x + j[3] * 0.7 });
+  sc.bmdMap = decompose(sc).bmd; analyse(sc, sc.bmdMap); if (!sc.zones) return null;
+  lastHand(sc, j); rezone(sc);
+  const e = entryOf(sc, { prior: true, intake: null, age: +(P.age - v.years).toFixed(1), weight: Math.round(P.weight * (1 + 0.03 * j[4])), when: new Date(Date.now() - v.years * 365.25 * 864e5) });
+  put(e); renderArchive();
+  return e;
+}
+/* Whoever analysed it had their own way of placing the zones: a little wider, a line a little lower. */
+function lastHand(sc, j) {
+  const Z = sc.zones, by = (v, k) => Math.round(Math.sign(v || 1) * (k + Math.abs(v) * 2)), g = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (sc.region === 'spine') { Z.x0 = g(Z.x0 - 2 - Math.round(2 * Math.abs(j[5])), 0, Z.x1 - 10); Z.x1 = g(Z.x1 + 2 + Math.round(2 * Math.abs(j[6])), Z.x0 + 10, sc.nx - 1); const i = 1 + Math.floor(Math.abs(j[7]) * 2.99); if (Z.cuts[i + 1] != null) Z.cuts[i] += by(j[5], 3); Z.cuts[0] = g(Z.cuts[0] + by(j[6], 3), 0, Z.cuts[1] - 6); }
+  else if (Z.neck) { const d = by(j[5], 3); Z.neck.c = [Z.neck.c[0] + Z.neck.n[0] * Math.abs(d) * 0.6, Z.neck.c[1] + Z.neck.n[1] * Math.abs(d) * 0.6]; Z.neck.len += Math.abs(d); Z.cut = Math.max(0, Z.cut + by(j[6], 4)); } else { const d = g(by(j[5], 3), -Z.ra, sc.nz - Z.rb); Z.ra += d; Z.rb += d; }
+}
+
+/* ---- after a hand has been at the zones ---- */
+// (dxaEdit.js, the Image view, calls this for every move and every stroke)
+export function edited(sc) {
+  rezone(sc); sc.dirty = true;
+  if (shown()?.sc === sc) render(sc, sc.bmdMap);
+  dueUI();
+}
+function dueUI() {
+  const e = shown(), due = !!e?.sc?.dirty && !e.loose, on = !!e && !e.loose && !scanning;
+  for (const b of document.querySelectorAll('[data-dx="regen"]')) { b.classList.toggle('due', due); b.disabled = !on; }
+  for (const b of document.querySelectorAll('[data-dx="auto"]')) b.disabled = !on;
+  $('dxTable')?.classList.toggle('stale', due);
+}
+export function autoDetect() {
+  const e = shown(), sc = e?.sc; if (!sc?.bmdMap || e.loose) return;
+  editor?.keep?.(sc);                                   // (it can be undone)
+  analyse(sc, sc.bmdMap); edited(sc); editor?.sync?.();
+}
+/* REGENERATE REPORT: the zones as they now are, measured, scored and written up as this study's report. */
+export function regenerate() {
+  const e = shown(); if (!e?.sc?.rois?.length || e.loose) return;
+  const sc = e.sc; rezone(sc); score(sc, whoOf(sc)); if (sc === scan) { e.age = D.age; e.sex = D.sex; }
+  Object.assign(e, figures(sc)); e.analyzed = new Date(); sc.dirty = false; match(e);
+  for (const h of seriesOf(e)) if (previousOf(h) === e) match(h);
+  render(sc, sc.bmdMap); report(sc); exam?.onReport?.(e);
+  setStatus(`Report regenerated: ${e.regionLabel}, BMD ${e.mean.toFixed(3)}, T ${e.T.toFixed(1)}.`);
+  ctx.setContent?.('report');
+}
+/* RESCAN. The scan just made was no good: back to the room to put the arm right, and the next scan of
+   the site takes its place. */
+export const canRescan = (e) => !!e && !e.prior && e.sc === scan && !scanning && !exam?.noFile?.();
+const TOWARD = { top: 'toward the head', bottom: 'toward the feet', left: "toward the patient's left", right: "toward the patient's right" };
+export async function rescan() {
+  const e = shown(); if (!canRescan(e)) return;
+  const cut = cutOff(e.sc, e.sc.bmdMap)[0], up = isForearm(e.region) ? { ...TOWARD, top: 'toward the elbow', bottom: 'toward the hand' } : TOWARD;
+  D.redo = e.loose ? null : e; D.view = null;
+  if (D.region !== e.region) await useRegion(e.region, { park: false });
+  exam?.onRescan?.(e);
+  ctx.setContent?.('3d');
+  setStatus(cut ? `Rescan. ${cut.text}: move the laser ${up[cut.side]}, then SCAN.` : 'Rescan: check the laser, then SCAN.');
 }
 /* The trend chart: the same age plot, zoomed onto the span the series actually
    covers, which is how the printout draws it — a follow-up six months later gets
@@ -1670,35 +1118,15 @@ function trendChart(cv, entry, hist) {
     xMin: +(lo - pad).toFixed(1), xMax: +(hi + pad).toFixed(1) });
 }
 
-/* THE TWO BAY VIEWS. Image is the archive of scans; Report is the archive of pages.
-   Both are the same ten studies seen two ways, and both are scrollable back, because
-   the whole point of a densitometry service is that the last one is still on file. */
-export function dxaImageToBay() {
-  const list = D.history || [];
-  if (!list.length) return false;
-  const e = list[Math.min(D.histIdx || 0, list.length - 1)];
-  const big = $('bigFilm'); if (!big || !e.img) return false;
-  const im = new Image();
-  im.onload = () => {
-    const g = big.getContext('2d');
-    big.width = 560; big.height = 700;
-    g.fillStyle = '#000'; g.fillRect(0, 0, big.width, big.height);
-    const s = Math.min(big.width / im.width, big.height / im.height);
-    g.imageSmoothingEnabled = true;
-    g.drawImage(im, (big.width - im.width * s) / 2, (big.height - im.height * s) / 2,
-      im.width * s, im.height * s);
-  };
-  im.src = e.img;
-  renderArchive();
-  return true;
-}
+/* THE TWO BAY VIEWS. Image is the scans, with the zones on them to adjust (dxaEdit.js); Report is their
+   pages. Both are the same studies seen two ways, and both can be scrolled back. */
+export function dxaImageToBay() { const ok = !!shown() && !!editor?.open?.(); renderArchive(); return ok; }
 export function dxaReportToBay() {
   const host = $('dxReportPane'); if (!host) return false;
-  const list = D.history || [];
-  if (!list.length) { host.innerHTML = '<div class="dxrep-empty">No studies yet. '
+  const e = shown();
+  if (!e || e.loose) { host.innerHTML = '<div class="dxrep-empty">No studies yet. '
     + 'Run a scan and the report is written here.</div>'; return true; }
-  const e = list[Math.min(D.histIdx || 0, list.length - 1)];
-  const hist = list.filter((h) => h.region === e.region);
+  const hist = seriesOf(e);
   // the two charts are rendered offscreen and baked into the page as images, so the
   // report is one self-contained block that can be scrolled, printed or saved
   const c1 = document.createElement('canvas'); c1.width = 560; c1.height = 300;
@@ -1712,10 +1140,11 @@ export function dxaReportToBay() {
 }
 /* The strip of stored studies, shared by both views. */
 function renderArchive() {
+  dueUI();
   const el = $('dxStrip'); if (!el) return;
-  const list = D.history || [];
-  el.innerHTML = list.map((h, i) => `<button class="dxthumb${i === (D.histIdx || 0) ? ' on' : ''}" `
-    + `data-i="${i}" title="${h.regionLabel} · BMD ${h.mean.toFixed(3)} · T ${h.T.toFixed(1)}">`
+  const list = D.history || [], on = shown();
+  el.innerHTML = list.map((h, i) => `<button class="dxthumb${h === on ? ' on' : ''}${h.prior ? ' prior' : ''}" `
+    + `data-i="${i}" title="${h.regionLabel} · ${fmtDate(h.when)} · BMD ${h.mean.toFixed(3)} · T ${h.T.toFixed(1)}">`
     + (h.img ? `<img src="${h.img}" alt="">` : '')
     + `<span>${h.mean.toFixed(3)}</span></button>`).join('');
 }
@@ -1794,17 +1223,17 @@ export function changeVs(prev, cur, lsc) {
 }
 export function keepScan(sc) {
   if (!sc || !sc.rois) return;
-  D.scans.unshift({ region: sc.region, mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx,
+  D.scans.unshift({ region: sc.region, who: patientOf().id, mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx,
                     loss: sc.loss, when: D.scans.length });
   if (D.scans.length > 6) D.scans.length = 6;
   renderSerial();
 }
-/* The scan a change is measured against: the next older one of the SAME site. Comparing with
+/* The scan a change is measured against: the next older one of the SAME site and patient. Comparing with
    whatever was filed just before meant a spine, a femur, then a spine again showed no change on
    the second spine, and the serial table went blank as soon as sites were interleaved. Newest
    first, as D.scans is kept. */
 export function priorScan(list, i) {
-  for (let j = i + 1; j < list.length; j++) if (list[j].region === list[i].region) return list[j];
+  for (let j = i + 1; j < list.length; j++) if (list[j].region === list[i].region && list[j].who === list[i].who) return list[j];
   return null;
 }
 export function renderSerial() {
@@ -1980,15 +1409,15 @@ function syncProps() {
    Both are expressed against landmarks found in the volume, not against table coordinates,
    so they follow the subject rather than assuming one. */
 const INCH = 2.54;
-function landmarkTargets() {
+function landmarkTargets() { return targetsFor(ctx.buildPhantom?.(), D.region); }
+function targetsFor(ph, region) {
   // At boot there is no subject yet and buildPhantom() hands back an EMPTY phantom, which
   // is truthy — findLandmarks would then walk undefined dimensions and take the rest of
   // initDXA down with it. Check for real data, not just for an object.
-  const ph = ctx.buildPhantom?.();
   if (!ph || !ph.data || !ph.nz) return null;
   /* The forearm: the cross an inch distal of the ulnar styloid, across the table on the
      forearm's middle at the one-third site, so the field holds both bones where it matters. */
-  if (isForearm(D.region)) {
+  if (isForearm(region)) {
     const fa = forearmWorld(ph);
     if (!fa) return null;
     return { z: fa.styl[2] - fa.up * INCH, x: fa.site[0], label: '1 in distal of the ulnar styloid, on the forearm' };
@@ -1998,7 +1427,7 @@ function landmarkTargets() {
   try { lm = findLandmarks(ph); } catch { return null; }
   if (!lm) return null;
   const cx = (ph.min[0] + ph.max[0]) / 2;        // the patient's midline on the table
-  if (D.region === 'spine') {
+  if (region === 'spine') {
     /* The landmark scan finds the ILIAC CREST, whose summit sits about the L4-L5 interspace.
        The ASIS is a good 7 cm inferior to it — not the 2 cm this used to assume, which put
        the whole field two levels too high and had it analysing T12. From the ASIS the laser
@@ -2014,10 +1443,10 @@ function landmarkTargets() {
      the neck. Both corrections belong to the landmark rather than to the field, so that the
      console's "2 in below the greater trochanter" keeps describing where the laser is. */
   const GT_DROP = 1.5 * INCH, GT_LAT = 1.0 * INCH;
-  const t = lm.troch?.[D.region === 'hipL' ? 'L' : 'R'];
+  const t = lm.troch?.[region === 'hipL' ? 'L' : 'R'];
   const gt = (t ? t.zCm : lm.crestCm - lm.dirSup * 9) - lm.dirSup * GT_DROP;
   const lat = (t ? t.x : 8) + GT_LAT;
-  return { z: gt - lm.dirSup * 2 * INCH, x: cx + (D.region === 'hipL' ? -lat : lat),
+  return { z: gt - lm.dirSup * 2 * INCH, x: cx + (region === 'hipL' ? -lat : lat),
     label: '2 in below the greater trochanter' };
 }
 /* How far the operator is from that mark, in cm — what the console reports back and what
@@ -2155,15 +1584,16 @@ function buildLaser() {
 }
 
 /* The guided exam (dxaExam.js) hangs its checks on the scan here. */
-let exam = null;
+let exam = null, editor = null;
 export function registerExam(hooks) { exam = hooks; }
+export function registerEditor(hooks) { editor = hooks; }        // the Image view (dxaEdit.js)
 export const dxa = {
   get D() { return D; }, get ctx() { return ctx; }, REGIONS, scanPlan, positionError, landmarkTargets,
   parkAtLandmark, syncHead: () => { syncHead(); syncPad(); }, syncProps: () => syncProps(), setStatus,
   isScanning: () => scanning, abortScan, findLandmarks, lastScan: () => scan, useRegion, setSlider,
   forearm: () => { const ph = ctx.buildPhantom?.(); return ph?.data ? forearmWorld(ph) : null; },
   forearmAlignment: () => forearmAlignment(ctx.buildPhantom?.()),
-  scanNow, decompose, analyse, measure, renderSerial,
+  scanNow, decompose, analyse, measure, renderSerial, filePrior,
 };
 
 export function initDXA(context) {
@@ -2188,27 +1618,26 @@ export function initDXA(context) {
         if (room) room.sweep.material.opacity = 0;
         const { bmd } = decompose(sc);
         sc.bmdMap = bmd;
-        /* A analysis that throws used to take the whole completion callback with it: no
-           regions, no report, no error — just a film with nothing drawn on it and a status
-           line still reading Done. That is the worst way for this to fail, because it looks
-           like an answer. Say so instead, and still show the picture that was acquired. */
-        let an;
-        try { an = analyse(sc, bmd); } catch (err) {
+        const loose = () => { sc.loose = { region: sc.region, regionLabel: REGIONS[sc.region].label, sc, loose: true, sex: D.sex, age: D.age, when: new Date(), patient: patientOf() }; D.view = null; renderArchive(); };
+        /* An analysis that throws used to take the whole completion callback with it: no zones, no
+           report, no error, and a status line still reading Done, which looks like an answer. Say so
+           instead, and still show the picture that was acquired. */
+        try { sc.rois = measure(sc, bmd, analyse(sc, bmd).rois); } catch (err) {
           console.error('DXA analysis failed', err);
-          sc.rois = []; sc.col = null; sc.axes = null;
+          sc.rois = []; sc.axes = null; sc.zones = null; loose();
           render(sc, bmd);
-          setStatus(`Scan complete — region analysis failed (${err.message}).`);
+          setStatus(`Scan complete — zone analysis failed (${err.message}).`);
           return;
         }
-        sc.rois = measure(sc, bmd, an.rois);
-        sc.col = an.col; sc.axes = an.axes;
-        render(sc, bmd);
-        report(sc);
         // (a precision repeat is not a patient's study: filed, it turned up in the next patient's
-        // trend as a follow-up)
-        if (!exam?.noFile?.()) fileStudy(sc);
-        setStatus(`Done — ${REGIONS[sc.region].label}.`);
+        // trend as a follow-up; and a scan with nothing in it to measure is shown, not filed)
+        const e = exam?.noFile?.() ? null : (filePrior(sc.region), fileStudy(sc));
+        if (!e) loose();
+        render(sc, bmd); report(sc);
+        const cut = cutOff(sc, bmd);
+        setStatus(cut.length ? `${REGIONS[sc.region].label}: ${cut[0].text.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` : `Done — ${REGIONS[sc.region].label}.`);
         exam?.onScanDone?.(sc);
+        if (ctx.S.bayContent === 'image' || ctx.S.bayContent === 'report') ctx.setContent?.(ctx.S.bayContent);
       },
       // each pass: the arm steps, and steps audibly
       () => Sound.play('dxaStep'));
@@ -2263,48 +1692,23 @@ export function initDXA(context) {
   });
   $('dxLaserHome')?.addEventListener('click', () => { D.crossX = 0; syncHead(); syncPad(); });
   $('dxSpeed')?.addEventListener('change', (e) => { D.scanSpeed = e.target.checked ? 5 : 1; });
-  // clicking a stored study reviews it, in whichever of the two views is showing
+  // clicking a stored study brings it up, in whichever of the two views is showing
   $('dxStrip')?.addEventListener('click', (e) => {
-    const b = e.target.closest('.dxthumb'); if (!b) return;
-    D.histIdx = +b.dataset.i;
+    const b = e.target.closest('.dxthumb'), h = b && D.history?.[+b.dataset.i]; if (!h || scanning) return;
+    show(h);
     if (ctx.S.bayContent === 'report') dxaReportToBay(); else dxaImageToBay();
   });
-  // The regions are dragged on the film itself, so the handlers live on that canvas rather
-  // than going through the 3D pointer router — nothing else competes for it in this mode.
-  const film = $('film');
-  if (film) {
-    film.addEventListener('pointerdown', (e) => {
-      if (dxaPointer(e, 'down', film)) { film.setPointerCapture(e.pointerId); e.preventDefault(); }
-    });
-    film.addEventListener('pointermove', (e) => {
-      if (ctx.S.mode !== 'dxa') return;
-      if (dxaPointer(e, 'move', film)) return;
-      film.style.cursor = (D.editRois && hitTest(
-        (e.clientX - film.getBoundingClientRect().left) * (film.width / film.getBoundingClientRect().width),
-        (e.clientY - film.getBoundingClientRect().top) * (film.height / film.getBoundingClientRect().height)
-      )) ? 'move' : '';
-    });
-    film.addEventListener('pointerup', (e) => dxaPointer(e, 'up', film));
-    film.addEventListener('pointercancel', (e) => dxaPointer(e, 'up', film));
-  }
-  $('dxShowRois')?.addEventListener('change', (e) => {
-    D.showRois = e.target.checked; if (scan) redrawRois();
+  // the small film opens the Image view, where the zones are adjusted
+  $('film')?.addEventListener('click', () => { if (ctx.S.mode === 'dxa' && shown() && !scanning) ctx.setContent?.('image'); });
+  $('dxShowRois')?.addEventListener('change', (e) => { D.showRois = e.target.checked; const q = shown(); if (q?.sc) render(q.sc, q.sc.bmdMap); editor?.sync?.(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-dx]'); if (!b || b.disabled) return;
+    if (b.dataset.dx === 'auto') autoDetect(); else if (b.dataset.dx === 'regen') regenerate(); else if (b.dataset.dx === 'rescan') rescan();
   });
-  $('dxEditRois')?.addEventListener('change', (e) => {
-    D.editRois = e.target.checked;
-    if (D.editRois && !D.showRois) { D.showRois = true; const c = $('dxShowRois'); if (c) c.checked = true; }
-    if (scan) redrawRois();
-  });
-  $('dxRoiReset')?.addEventListener('click', () => {
-    if (!scan || !scan.bmdMap) return;
-    const an = analyse(scan, scan.bmdMap);             // back to what the machine found
-    scan.rois = measure(scan, scan.bmdMap, an.rois);
-    scan.col = an.col; scan.axes = an.axes;
-    render(scan, scan.bmdMap); report(scan);
-  });
+  dueUI();
   syncPad();
   if (typeof window !== 'undefined') window.__dxa = () => ({ D, scan, acquire, decompose, basis,
-    E_LO, E_HI, REGIONS, findLevels, findFemur, analyse, measure, scores, diagnosis, ageMean, REF, CAL,
+    E_LO, E_HI, REGIONS, findLevels, analyse, shown, previousOf, cutOff, compareZones, filePrior, regenerate, rescan, edited, measure, scores, diagnosis, ageMean, REF, CAL,
     THREE: ctx.THREE,
     room, laser, scanPlan, thighStumps: () => thighStumps(ctx.S.voxelModel),
     landmarkTargets, positionError, parkAtLandmark, nudge,
