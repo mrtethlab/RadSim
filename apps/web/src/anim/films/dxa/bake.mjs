@@ -16,7 +16,7 @@ import { VoxelPhantom } from '../../../core/voxelPhantom.js';
 import { segmentFemur, poseFemurs } from '../../../core/limbPose.js';
 import { BodyMaterials } from '../../../core/materials.js';
 import { scanPhantom, decompose, analyse, measure, findLevels, scores, classify, findLandmarks, E_LO, E_HI,
-  REF, ageMean, calFor, ISCD_MIN_PRECISION, LSC_Z, scanPlan } from '../../../dxa.js';
+  REF, refOf, ageMean, calFor, ISCD_MIN_PRECISION, LSC_Z, scanPlan } from '../../../dxa.js';
 
 const pub = new URL('../../../../public/', import.meta.url);
 const NAME = 'chestabdopelvis';
@@ -69,15 +69,17 @@ const spineSt = { region: 'spine', loss: PATIENT.loss, headZ: asis + lm.dirSup *
 const S = study(phS, spineSt);
 let bS = 0, aS = 0; for (const r of S.rois) { bS += r.bmc; aS += r.area; }
 const spineMean = bS / aS;
+// (the film's boxes run from bone edge to bone edge: the app's stand a little off it, where they change nothing)
+let c0 = Infinity, c1 = -1; for (const r of S.rois) for (let k = 0; k < r.mask.length; k++) if (r.mask[k]) { const c = k % S.sc.nx; c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
 const spineOut = { ...S.out, laser: { z: Z(spineSt.headZ), x: spineSt.crossX }, crestCm: Z(lm.crestCm),
-  rois: S.rois.slice().sort((p, q) => p.label.localeCompare(q.label)).map((r) => ({ label: r.label, a: r.a, b: r.b, x0: r.x0, x1: r.x1,
-    area: +r.area.toFixed(2), bmc: +r.bmc.toFixed(2), bmd: sc3(r.bmd), ...scoreOf(r.bmd, 'spine') })),
+  rois: S.rois.slice().sort((p, q) => p.label.localeCompare(q.label)).map((r) => ({ label: r.label, a: r.a, b: r.b, x0: c0, x1: c1,
+    area: +r.area.toFixed(2), bmc: +r.bmc.toFixed(2), bmd: sc3(r.bmd), ...scoreOf(r.bmd, r.site) })),
   total: { label: 'L1-L4', area: +aS.toFixed(2), bmc: +bS.toFixed(2), bmd: sc3(spineMean), ...scoreOf(spineMean, 'spine') },
   plan: scanPlan('spine') };
 // the column the analysis traced, for the edge-detection step; the discs it found, from the pelvis up
 { const lv = findLevels(S.sc, S.bmd); spineOut.prof = Array.from(lv.prof, (v) => +v.toFixed(3)); spineOut.dips = lv.dips; spineOut.period = lv.period;
   spineOut.edge = +(BONE * calFor('spine')).toFixed(4);       // where the analysis draws bone's edge, as reported (g/cm2)
-  spineOut.col = [S.sc.zones.x0, S.sc.zones.x1]; spineOut.crestDip = spineOut.dips.indexOf(S.rois.find((r) => r.label === 'L4').a); }
+  spineOut.col = [c0, c1]; spineOut.crestDip = spineOut.dips.indexOf(S.rois.find((r) => r.label === 'L4').a); }
 
 // ---------------------------------------------------------------- the left hip, legs turned in 20 degrees
 const femurs = [lmJ.femoralHeadL, lmJ.femoralHeadR].map((h) => segmentFemur(VM, h));
@@ -126,7 +128,7 @@ phys.Rfat = +(phys.fat.lo / phys.fat.hi).toFixed(3);
 const out = {
   about: 'Baked by apps/web/src/anim/films/dxa/bake.mjs from the chest-abdomen-pelvis volume with dxa.js',
   patient: PATIENT, phys,
-  ref: { spine: REF.spine.f, total: REF.total.f, neck: REF.neck.f,
+  ref: { spine: REF.spine.f, L2: refOf('L2', 'f'), total: REF.total.f, neck: REF.neck.f,
     age: Object.fromEntries(['spine', 'total', 'neck'].map((s) => [s, Array.from({ length: 9 }, (_, i) => +ageMean(s, 'f', 20 + i * 10).toFixed(4))])) },
   precision: { LSC_Z, ...ISCD_MIN_PRECISION },
   spine: spineOut, hip: hipOut,

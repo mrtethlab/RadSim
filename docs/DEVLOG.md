@@ -13,10 +13,16 @@ handoff document and is not committed.)
 - **The hip has two zones**, femoral neck and total hip (`core/dxaFemur.js`). The neck's box is off the femoral head.
 - **Zones are adjusted in the Image view** (`dxaEdit.js`): drag a line, paint bone in or out, undo. Auto-detect zones (was Redetect levels), Regenerate Report and Rescan.
 - **The previous study lies beside today's**, with a button to copy its zones and a live verdict on whether the two compare: length, area, levels, paint, and how far the leg was turned.
+- **Only the vertebra's bone is counted.** A wide box took in ribs, transverse processes and the pelvis; the sides of the box now change nothing unless they cut into the bone. The counted area is green, with a thin line round it, and so is the Include paint.
+- **A polygon tool** beside the brush: click points round an area and close it, and everything inside is included, excluded or erased.
+- **A vertebra can be left out** of the spine's result. Each level has its own reference; the table says when two neighbours are more than 1.0 T apart, and one vertebra alone gives no diagnosis.
+- **Hardware and artifacts** (`core/dxaArtifacts.js`): rods and screws, cement, a compression fracture, arthritis, tablets, barium, a belt buckle, a piercing, coins. Some patients have them, and the exam starts with a check for metal.
+- **The iliac crest's mark** is at the height of the bone, in X-ray mode too. It was about 5 cm too high.
+- **The level finder** is not fooled by bright things: over 270 scans with each artifact, turned and off the mark, a line was off its disc in 12, down from 66.
 - **A densitometry room** (`dxaSuite.js`), and the laser as a thin projected cross (`dxaAim.js`) with the iliac crests, ASIS, trochanter or styloid marked on the patient.
 - **The animation** is baked again from the new analysis, with the hip's two zones. "What spoils the number" counted soft tissue as bone, so its T-score did not match the report's; it does now.
-- The tutorial has five new steps. On a phone, the Image and Report views end above the SCAN bar, which used to cover them.
-- Fifteen faults put in on purpose: two were missed at first, and have tests now. Details in `docs/bmd.md` §7.
+- The tutorial has eight new steps. On a phone, the Image and Report views end above the SCAN bar, which used to cover them.
+- Thirty faults put in on purpose: three were missed at first, and have tests now. Details in `docs/bmd.md` §7.
 
 ### CT and X-ray animations: dual-spectral CT in general, and direct detectors
 - **Two energies: DSCT** (`films/ct/dsct.js`, was `gsi.js`) covers every way to get the pair: two scans, two tubes, fast kV switching, a split filter, a two-layer detector, and photon counting. GSI is named as General Electrons' version, in the switching step. The spectra are worked out from the tube and the filters' attenuation (`beams.js`).

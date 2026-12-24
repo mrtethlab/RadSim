@@ -185,7 +185,20 @@ summed across the posterior elements, which fill in the discs' dips.
 it, and the levels are a chain: every spacing free between 2.5 and 4.4 cm, paying for its difference from
 its neighbour, the best chain found exactly. The iliac crest names them (its summit lies at L4–L5), so a
 level out of the picture is missing, never another one under its name. Checked at 126 laser positions within
-the console's tolerance: every line on its disc.
+the console's tolerance: every line on its disc. No row counts for more than 1.4 times the usual bone, so metal,
+barium or a worn joint is not taken for an endplate.
+
+**What is counted is bone, and only the vertebra's** (`vertebrae` in `core/dxaZones.js`). Soft tissue in a box
+never counted, but other bone did: a wide box took in ribs, transverse processes and the iliac wings. The two
+edges of the column are now followed row by row, and what sticks out past its neighbours is cut back.
+
+| sides of the box | BMD before | BMD now |
+| --- | --- | --- |
+| where Auto-detect puts them | 1.222 (T 1.6) | 1.224 (T 1.6) |
+| across the whole picture | 1.127 (T 0.7) | 1.224 (T 1.6) |
+
+A side changes the result only when it is dragged into the vertebrae themselves. The counted area is green on
+the image, with a thin green line round it. The zones' own lines are white.
 
 **The hip** (`core/dxaFemur.js`). Two zones only: the femoral neck and the total hip. The total hip is the
 neck, both trochanters and the top of the shaft, down to a level line a centimetre past the lesser trochanter.
@@ -204,7 +217,10 @@ The spine's calibration was set again for the new zones, from 0.40 to **0.381** 
 
 **The hand on them** (`dxaEdit.js`, `core/dxaZones.js`), all in the Image view:
 - every line, side and box has a grip; the numbers follow as it moves; undo and redo;
-- a round brush paints bone out or in, or takes the paint off, as consoles do;
+- **Include** (green), **Exclude** (red) and **Erase** paint, by **Brush** or by **Polygon**. A polygon is points
+  clicked round an area and closed on the first one, by a double click or with Enter; everything inside it is
+  painted. Backspace takes the last point back, Escape drops them all;
+- a vertebra is ticked in or out of the result in the table;
 - **Auto-detect zones** puts the found ones back; **Regenerate Report** writes the study up again;
 - **Rescan** goes back to the table, and the new scan replaces the old. A scan that ends too soon says on
   which side.
@@ -222,8 +238,35 @@ the same bone, and the match is judged as the zones move:
 | lesser trochanter showing | the same (about 7° of leg turn) | the sign is ISCD's; **the figure is this simulator's own** |
 | neck box angle | 6° | **this simulator's own** |
 
+A level left out of either study is left out of both, and at least two must be left to compare. The width of a
+box is not on the list, since it no longer changes anything.
+
 What moving a zone cannot put right (a leg turned another way, a level missing) asks for a rescan. The change
 is then judged against the least significant change, measured or placeholder.
+
+**Leaving a vertebra out.** ISCD: leave out one that is abnormal and cannot be assessed, or one more than 1.0 T from
+the next; with only one left, there is no diagnosis from the spine. Each level has its own young-adult mean (women
+0.925, 1.028, 1.084 and 1.116 for L1 to L4, from a console's report; men's in the same proportion), and what is left is held to the
+mean of just those levels. Leaving out a sound L1 or L4 moves the T-score by less than 0.25; against the reference
+of L1–L4 it would move by more.
+
+**Hardware and artifacts** (`core/dxaArtifacts.js`). Each is a shape with its own attenuation at the two energies,
+laid over the beam in the tracer, so the solve makes of it what a scanner would. A screw seen end on stops
+everything and reads as no bone at all, black; the rod is white. For one patient:
+
+| | on | L1–L4 with it | with its level left out |
+| --- | --- | --- | --- |
+| nothing | | 0.999, T −0.4 | |
+| rods and screws | L4 | 1.178, T 1.2 | 0.957, T −0.6 |
+| cement | L1 | 1.344 | 1.042 |
+| compression fracture | L1 | 1.043 | 1.047 |
+| arthritis | L3 | 1.065 | 0.987 |
+| belt buckle | L4 | 1.252 | rescan without it |
+| barium | L3, L4 | 1.319, T 2.5 | wait two weeks |
+
+A piercing and calcium tablets lie on the spine too, and coins on the hip. In the exam, what is in the patient is on their form, what they wear is on
+them and comes off at **Check for metal**, and the result card says when something still counted is spoiling it. In
+free scanning, choose one under **Hardware and artifacts**. The shapes and densities are this simulator's own.
 
 **The room** (`dxaSuite.js`): a densitometry room round the scanner, with the operator's monitor live. Things
 between the camera and the patient hide themselves.
@@ -232,4 +275,5 @@ between the camera and the patient hide themselves.
 onto whatever is under it, 2 inches across on the skin. The points it is placed from are marked where they are
 felt: both iliac crests and ASIS for the spine, the crest, ASIS and greater trochanter of the side for a hip, the
 ulnar styloid for a forearm. The arm's head goes clear while it hides any of them. For the spine the target is
-2.54 cm above the marked ASIS.
+2.54 cm above the marked ASIS. The crest's mark is at the height of the bone, on the front of the flank, in X-ray mode as
+well: it used to be found by coming down from above, which put it about 5 cm up the waist.

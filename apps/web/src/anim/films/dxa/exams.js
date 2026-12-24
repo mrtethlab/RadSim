@@ -14,7 +14,7 @@ export function exams(api, S) {
     const { nx, nz } = SP, b = Float32Array.from(SP.bmd), rois = SP.rois.map((r) => ({ ...r })), at = (row, c) => (nz - 1 - row) * nx + c;
     change?.(b, rois, at);
     let bmc = 0, n = 0; for (const r of rois) if (!only || r.label === only) for (let row = r.a; row < r.b; row++) for (let c = r.x0; c <= r.x1; c++) { const v = b[at(row, c)]; if (v > (SP.edge ?? 0.19)) { bmc += v; n++; } }
-    const bmd = bmc / Math.max(1, n), t = (bmd - REF.yMean) / REF.ySD, k = 4, small = document.createElement('canvas'), cv = document.createElement('canvas'); small.width = nx; small.height = nz; cv.width = nx * k; cv.height = nz * k;
+    const bmd = bmc / Math.max(1, n), R = (only && S.J.ref?.[only]) || REF, t = (bmd - R.yMean) / R.ySD, k = 4, small = document.createElement('canvas'), cv = document.createElement('canvas'); small.width = nx; small.height = nz; cv.width = nx * k; cv.height = nz * k;
     const g0 = small.getContext('2d'), id = g0.createImageData(nx, nz), top = SP.max.bmd * 0.75;
     for (let r = 0; r < nz; r++) for (let c = 0; c < nx; c++) { const v = clamp01(b[r * nx + c] / top), o = (r * nx + nx - 1 - c) * 4; id.data[o] = 255 * Math.min(1, v * 1.2); id.data[o + 1] = 255 * Math.min(1, v * 1.05); id.data[o + 2] = 255 * Math.min(1, v * 0.9); id.data[o + 3] = 255; }
     g0.putImageData(id, 0, 0);

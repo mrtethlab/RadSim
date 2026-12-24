@@ -8,6 +8,8 @@
 import { setOpacity } from '../../kit/stage.js';
 import { ZP } from './room.js';
 import { mapCanvas, blit, boneOf } from './data.js';
+import { vertebrae } from '../../../core/dxaZones.js';
+import { BONE } from '../../../core/dxaFemur.js';
 
 export function results(api, S) {
   const { px, sfx, span, lerp, clamp01, rng } = api;
@@ -22,14 +24,14 @@ export function results(api, S) {
   const roiBox = (g, r) => [g.x + (SP.nx - 1 - r.x1) * g.cell, g.y + (SP.nz - r.b) * g.cell, (r.x1 - r.x0 + 1) * g.cell, (r.b - r.a) * g.cell];
   const rowY = (g, row) => g.y + (SP.nz - row) * g.cell;
 
-  // the bone's edges: bone pixels (over the soft-tissue baseline) with a non-bone neighbour,
-  // inside the spine's column (the analysis' own, findLevels)
+  // the bone's edges: the analysis' own (vertebrae: the column alone, no rib and no pelvis), each of
+  // its pixels with a neighbour that is not. From L4 up: below it the same rows run into the pelvis.
   const THR = SP?.edge ?? 0.19;                                    // g/cm2: the analysis' own edge of bone
   const edges = (() => {
     if (!SP) return [];
-    const { nx, nz, bmd } = SP, col = SP.col || [0, nx - 1], out = [];
-    const bone = (r, c) => r >= 0 && r < nz && c >= 0 && c < nx && bmd[r * nx + c] > THR;
-    for (let r = 0; r < nz; r++) for (let c = Math.max(0, col[0] - 6); c <= Math.min(nx - 1, col[1] + 6); c++) {
+    const { nx, nz, bmd } = SP, V = vertebrae({ nx, nz, px: SP.px, region: 'spine' }, bmd.map((v) => v * BONE / THR)), low = nz - Math.min(...SP.rois.map((q) => q.a)), out = [];
+    const bone = (r, c) => r < 0 || r >= nz || (c >= 0 && c < nx && V[r * nx + c] === 1);      // (the column runs on past the picture)
+    for (let r = 0; r < low; r++) for (let c = 0; c < nx; c++) {
       if (bone(r, c) && (!bone(r - 1, c) || !bone(r + 1, c) || !bone(r, c - 1) || !bone(r, c + 1))) out.push([r, c]);
     }
     return out;                                                    // image rows (superior first), stored cols
