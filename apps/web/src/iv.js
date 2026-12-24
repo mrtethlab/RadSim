@@ -2441,6 +2441,7 @@ export function initIV(context) {
   window.addEventListener('blur', () => { if (keys.space && A && A.mark) IV.setTraction(A, false); keys.space = false; keys.f = false; });
   // the hook the browser checks drive the room with: where a site point is on the screen
   if (typeof window !== 'undefined') window.radsimIV = { attempt: () => A, IV, cfg, geometry: () => G, room: () => R3, start, setup, view: () => ctx.three.ivView, THREE: () => ctx.THREE, three: () => ctx.three,
+    prep: () => PREP, setTool, refresh, mark: markAt, band: (a) => { buildBand(a); R3.band.visible = true; }, dress: (a, l) => { A.dressingAt = { a, l }; refresh(); },
     hit: (x, y) => hitPatch({ clientX: x, clientY: y }, ctx.three.renderer.domElement, ctx.three.cam), tool: () => tool,
     screen: (a, l) => {
       const { THREE, three } = ctx, w = G.worldAt(a, l), v = new THREE.Vector3(...w).project(three.cam);

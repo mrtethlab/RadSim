@@ -1,6 +1,6 @@
 {
   "_about": "IV simulation mode: every clinical number, every step's on-screen text, the three sites' veins and distractors, and the scoring weights (src/core/ivSim.js reads them; src/iv.js draws them). Instructors tune here, not in code. Lengths in mm unless named _cm; times in s; angles in degrees from the skin.",
-  "_review": "Open clinical questions from the design doc, as built: steps 10-13 run withdraw needle, close clamp, remove port cap, release tourniquet; the tourniquet is above the elbow for the antecubital and forearm sites and on the distal forearm for the hand (the hand model has no elbow); skin prep is an alcohol pad, 10 s scrub and 15 s dry; flush 10 mL, clamp closed before the syringe comes off; gauge gates the vein (minVein); angle windows below.",
+  "_review": "Open clinical questions from the design doc, as built: steps 10-16 run withdraw needle, close clamp, release tourniquet, dress, remove port cap, attach the flush, open the clamp: the port is open only for as long as it takes to put the syringe on it; the tourniquet is above the elbow for the antecubital and forearm sites and on the distal forearm for the hand (the hand model has no elbow); skin prep is an alcohol pad, 10 s scrub and 15 s dry; flush 5 mL of saline in a 10 mL syringe (so the plunger has the length to be drawn back for blood), clamp closed before the syringe comes off; gauge gates the vein (minVein); angle windows below.",
 
   "procedure": {
     "prep": ["hygiene", "gloves", "patientId", "order"],
@@ -16,7 +16,7 @@
     },
     "pain": { "_about": "skin: felt once on entry (and again into wet alcohol); perMM: each mm drawn back or swept sideways in the tissue; at flinchAt the patient pulls the limb, taking a loose vein flinchMM with it", "skin": 0.15, "perMM": 0.04, "flinchAt": 1, "flinchMM": 2.5 },
     "thread": { "tickMM": 2.0, "resistTicks": 3 },
-    "flush": { "volumeML": 10, "mlPerMM": 0.25, "minRateMLs": 1, "infiltrationML": 1.5, "aspirateMaxML": 1.5, "bloodCheckML": 0.2 },
+    "flush": { "volumeML": 5, "barrelML": 10, "lineML": 0.35, "minRateMLs": 1, "infiltrationML": 1.5, "aspirateMaxML": 5, "bloodCheckML": 0.4 },
     "dressing": { "tolMM": 9 },
     "twistLockDeg": 90,
     "pressureS": 5,
@@ -41,12 +41,12 @@
     { "id": "thread", "title": "Thread the catheter", "do": "Keep the needle still; push the catheter in.", "keys": [["Wheel ↑", "thread"]] },
     { "id": "withdraw", "title": "Withdraw the needle", "do": "Pull it back into its shield, then into the sharps container.", "keys": [["Left-drag ↓", "on the needle"]] },
     { "id": "clamp1", "title": "Close the clamp", "do": "Before opening the system.", "keys": [["Click", "clamp"]], "critical": true },
-    { "id": "portcap", "title": "Remove the port cap", "do": "", "keys": [["Click", "port cap"]] },
     { "id": "tqoff", "title": "Release the tourniquet", "do": "", "keys": [["Click", "tourniquet"]], "critical": true },
     { "id": "dressing", "title": "Apply Teggaderm", "do": "Window over the site, then press each edge.", "keys": [["Tool", "Teggaderm"], ["Click", "site, then edges"]] },
+    { "id": "portcap", "title": "Remove the port cap", "do": "Just before the flush goes on.", "keys": [["Click", "port cap"]] },
     { "id": "syringe", "title": "Attach the flush", "do": "", "keys": [["Tool", "syringe"], ["Click", "port"], ["Q / E", "twist"]] },
     { "id": "clamp2", "title": "Open the clamp", "do": "", "keys": [["Click", "clamp"]] },
-    { "id": "flush", "title": "Flush", "do": "Pull back for blood, then push 10 mL steadily, {minRate}-{rate} mL/s. Stop if it swells.", "keys": [["Left-drag ↓", "pull back"], ["Left-drag ↑", "push"]] },
+    { "id": "flush", "title": "Flush", "do": "Pull back for blood, then push {flushML} mL steadily, {minRate}-{rate} mL/s. Stop if it swells.", "keys": [["Left-drag ↓", "pull back"], ["Left-drag ↑", "push"]] },
     { "id": "clamp3", "title": "Close the clamp", "do": "Before the syringe comes off.", "keys": [["Click", "clamp"]], "critical": true },
     { "id": "syringeOff", "title": "Remove the flush", "do": "", "keys": [["Q / E", "twist off"]] },
     { "id": "cap", "title": "Cap the port", "do": "", "keys": [["Tool", "cap"], ["Click", "port"], ["Q / E", "twist"]] }
