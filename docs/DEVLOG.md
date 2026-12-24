@@ -8,6 +8,16 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
+### BMD: a room, a real laser, zones that land on the bone, and the last scan beside this one
+- **The report's boxes are on the vertebrae.** The levels are found as a chain of discs and named from the iliac crest (`core/dxaSpine.js`). Checked at 126 laser positions.
+- **The hip has two zones**, femoral neck and total hip (`core/dxaFemur.js`). The neck's box is off the femoral head.
+- **Zones are adjusted in the Image view** (`dxaEdit.js`): drag a line, paint bone in or out, undo. Auto-detect zones (was Redetect levels), Regenerate Report and Rescan.
+- **The previous study lies beside today's**, with a button to copy its zones and a live verdict on whether the two compare: length, area, levels, paint, and how far the leg was turned.
+- **A densitometry room** (`dxaSuite.js`), and the laser as a thin projected cross (`dxaAim.js`) with the iliac crests, ASIS, trochanter or styloid marked on the patient.
+- **The animation** is baked again from the new analysis, with the hip's two zones. "What spoils the number" counted soft tissue as bone, so its T-score did not match the report's; it does now.
+- The tutorial has five new steps. On a phone, the Image and Report views end above the SCAN bar, which used to cover them.
+- Fifteen faults put in on purpose: two were missed at first, and have tests now. Details in `docs/bmd.md` §7.
+
 ### CT and X-ray animations: dual-spectral CT in general, and direct detectors
 - **Two energies: DSCT** (`films/ct/dsct.js`, was `gsi.js`) covers every way to get the pair: two scans, two tubes, fast kV switching, a split filter, a two-layer detector, and photon counting. GSI is named as General Electrons' version, in the switching step. The spectra are worked out from the tube and the filters' attenuation (`beams.js`).
 - **One detector element** goes on to a photon-counting element (`films/ct/direct.js`): cadmium telluride under the same septa, the charge drawn straight down, and a pulse for each photon as high as its energy.

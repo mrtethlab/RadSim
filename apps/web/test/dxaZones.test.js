@@ -130,6 +130,11 @@ test('the same bone in the same zones is comparable; a line moved is not, and it
   b.zones.cuts[4] += 5; rezone(b); const d = compareZones(b, a);
   assert.ok(!d.ok); assert.match(d.fix.join('; '), /L1 is 5 px longer/); assert.equal(d.rows.find((r) => r.label === 'L1').lenOk, false); assert.equal(d.rescan, false, 'the zones can be put right without scanning');
 });
+test('the same length but another area is not comparable either', () => {
+  const a = study('spine'), b = { ...a, rois: a.rois.map((r) => (r.label === 'L2' ? { ...r, area: r.area * 1.08, bmc: r.bmc * 1.02 } : r)) }, c = compareZones(b, a), l2 = c.rows.find((r) => r.label === 'L2');
+  assert.ok(l2.lenOk && !l2.areaOk && !c.ok); assert.match(c.fix.join('; '), /L2: area \+8 %/);
+  assert.ok(compareZones({ ...a, rois: a.rois.map((r) => (r.label === 'L2' ? { ...r, area: r.area * 1.03 } : r)) }, a).ok, '3 % is within the limit');
+});
 test('last time\'s zones copied onto this picture make the two comparable, wherever the patient lay', () => {
   for (const [r, o] of [['spine', { dz: 1.4, dx: -1.2, yaw: 1 }], ['hipL', { dz: 1, dx: 0.8, yaw: -1 }], ['hipR', { dz: -1, dx: 0.6 }]]) {
     const a = study(r), b = study(r, { ...o, loss: 0.08 });

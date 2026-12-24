@@ -5,7 +5,8 @@ measurements per ray, one 2×2 solve — and the most report-shaped output: area
 g/cm², a T-score, and a diagnosis threshold a clinician actually uses. The mode teaches
 why TWO energies solve the two-material problem that no single exposure can.
 
-Status: **complete — phases A–H built, measured and shipped** (G and H, the forearm and the precision assessment, in §6).
+Status: **complete — phases A–I built and measured** (G and H, the forearm and the precision assessment, in §6; I, the
+zones, the room and the laser, in §7, which replaces how the spine's levels and the hip's zones were found before).
 
 ## 1. What exists to build on
 
@@ -93,7 +94,8 @@ a single-energy image brightens.
    read T +0.54 against a female reference and +0.16 against a male one.
 2. **Both hips** — both presets ship, since they are only a window placement.
 3. **Per-level exclusion** — deferred. The table prints each level separately so a
-   degenerate one is visible, but excluding it from the mean is not wired yet.
+   degenerate one is visible, and paint (§7) can leave bone out of a zone, but leaving a whole level
+   out of the mean is not wired yet.
 
 ## 6. The forearm and the precision assessment (phases G and H)
 
@@ -172,3 +174,62 @@ repositionings. Two bugs, both older than this phase:
   against 0.743), and 20° turned out reads a quarter higher.
 
 After both, the same exercise gives the total hip 0.35 % and the neck 1.57 %.
+
+## 7. The zones, the room and the laser (phase I)
+
+**What was wrong.** The report's boxes were not on the vertebral bodies. The old finder walked the
+bone profile in steps of one fixed period, so an error in the period grew level by level, and it
+summed across the posterior elements, which fill in the discs' dips.
+
+**The spine** (`core/dxaSpine.js`). A disc is scored on the edges of the bodies, where nothing lies over
+it, and the levels are a chain: every spacing free between 2.5 and 4.4 cm, paying for its difference from
+its neighbour, the best chain found exactly. The iliac crest names them (its summit lies at L4–L5), so a
+level out of the picture is missing, never another one under its name. Checked at 126 laser positions within
+the console's tolerance: every line on its disc.
+
+**The hip** (`core/dxaFemur.js`). Two zones only: the femoral neck and the total hip. The total hip is the
+neck, both trochanters and the top of the shaft, down to a level line a centimetre past the lesser trochanter.
+**The femoral head is not in it**: it lies behind the socket, so its own mineral cannot be measured.
+The neck's box is 1.5 cm long, square to the neck, and stays off the head. Its place is the average of every
+line nearly as narrow as the narrowest: the narrowest alone jumped from scan to scan.
+
+| | femoral neck | total hip |
+| --- | --- | --- |
+| BMD at full mineral, left / right | 0.739 / 0.751 | 0.859 / 0.868 |
+| T | about −1.0 | about −0.7 |
+| scatter over repositioning | 1.0 % | 0.65 % |
+| leg straight instead of turned in 20° | +3 % / +8 % | −1 % / +1 % |
+
+The spine's calibration was set again for the new zones, from 0.40 to **0.381** (`CAL_SPINE`).
+
+**The hand on them** (`dxaEdit.js`, `core/dxaZones.js`), all in the Image view:
+- every line, side and box has a grip; the numbers follow as it moves; undo and redo;
+- a round brush paints bone out or in, or takes the paint off, as consoles do;
+- **Auto-detect zones** puts the found ones back; **Regenerate Report** writes the study up again;
+- **Rescan** goes back to the table, and the new scan replaces the old. A scan that ends too soon says on
+  which side.
+
+**Comparing with the last scan.** A returning patient's previous study is a real scan of them at that visit,
+positioned and analysed by someone else. It lies beside today's, **Copy previous zones** lays its zones on
+the same bone, and the match is judged as the zones move:
+
+| Measure | Limit | From |
+| --- | --- | --- |
+| length of a zone | 3 pixels | one centre's rule in the ISCD DXA Atlas, which says it is no consensus |
+| area | 5 % | the same atlas, other centres |
+| painted by hand | 5 % of the zone's bone | the CLSA study's procedure |
+| the same vertebrae | all | ISCD |
+| lesser trochanter showing | the same (about 7° of leg turn) | the sign is ISCD's; **the figure is this simulator's own** |
+| neck box angle | 6° | **this simulator's own** |
+
+What moving a zone cannot put right (a leg turned another way, a level missing) asks for a rescan. The change
+is then judged against the least significant change, measured or placeholder.
+
+**The room** (`dxaSuite.js`): a densitometry room round the scanner, with the operator's monitor live. Things
+between the camera and the patient hide themselves.
+
+**The laser and the points** (`dxaAim.js`). The laser is a light, a thin red cross thrown from the arm's head
+onto whatever is under it, 2 inches across on the skin. The points it is placed from are marked where they are
+felt: both iliac crests and ASIS for the spine, the crest, ASIS and greater trochanter of the side for a hip, the
+ulnar styloid for a forearm. The arm's head goes clear while it hides any of them. For the spine the target is
+2.54 cm above the marked ASIS.

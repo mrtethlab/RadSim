@@ -1026,10 +1026,10 @@ function fileStudy(sc) {
   return e;
 }
 /* The studies of one patient at one site, newest first: the only ones a trend can be drawn through. */
-export const seriesOf = (e) => (D.history || []).filter((h) => h.region === e.region && h.patient.id === e.patient.id);
-export function previousOf(e) {
+export const seriesOf = (e, list = D.history || []) => list.filter((h) => h.region === e.region && h.patient.id === e.patient.id);
+export function previousOf(e, list) {
   if (!e) return null;
-  const l = seriesOf(e), i = l.indexOf(e); return l[i + 1] || null;
+  const l = seriesOf(e, list), i = l.indexOf(e); return l[i + 1] || null;
 }
 function match(e) { const p = previousOf(e); e.match = p ? { when: p.when, ...compareZones(e.sc, p.sc) } : null; }
 /* The study in hand: the one picked from the strip, else the scan just made (one that found nothing to

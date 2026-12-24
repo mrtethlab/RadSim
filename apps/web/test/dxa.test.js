@@ -2,7 +2,7 @@
 // from a technologist: these tests are those corrections, written down.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scores, diagnosis, classify, priorScan, ageMean, REF, hipDiagnosis, findLevels, scanPlan, SCAN, REGIONS } from '../src/dxa.js';
+import { scores, diagnosis, classify, priorScan, ageMean, REF, hipDiagnosis, findLevels, scanPlan, SCAN, REGIONS, previousOf, seriesOf } from '../src/dxa.js';
 
 // ---------------------------------------------------------------- scoring
 test('T compares against a young adult, so it does not depend on age', () => {
@@ -90,6 +90,11 @@ test('and of the same patient', () => {
   const list = [{ region: 'spine', who: 'A' }, { region: 'spine', who: 'B' }, { region: 'spine', who: 'A' }];
   assert.equal(priorScan(list, 0), list[2]);
   assert.equal(priorScan(list, 1), null);
+});
+
+test('the study compared with is the last one of the same patient at the same site', () => {
+  const st = (region, id) => ({ region, patient: { id } }), list = [st('spine', 'A'), st('hipL', 'A'), st('spine', 'B'), st('spine', 'A')], [now, hip, other, old] = list;
+  assert.equal(previousOf(now, list), old); assert.equal(previousOf(other, list), null); assert.equal(previousOf(hip, list), null); assert.deepEqual(seriesOf(now, list), [now, old]);
 });
 
 // ---------------------------------------------------------------- L1-L4 on a synthetic spine
