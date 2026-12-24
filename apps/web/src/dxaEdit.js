@@ -78,9 +78,9 @@ function layout() {
   const fit = (w, h) => Math.min(((w - gap * (n - 1)) / n) / sc.nx, (h - cap) / sc.nz);
   const sw = Math.min(268, W * 0.42); m.classList.remove('under'); sd.style.width = W + 'px'; m.classList.add('under'); const sh = sd.scrollHeight;
   const beside = fit(W - sw - gap, H), below = fit(W, H - Math.min(sh, H * 0.45) - gap), under = below > beside, s = Math.max(1, under ? below : beside);
-  m.classList.toggle('under', under); sd.style.width = under ? '' : sw + 'px'; sd.style.maxHeight = under ? `${H - (s * sc.nz + cap) - gap}px` : '';
+  m.classList.toggle('under', under); sd.classList.toggle('slim', !under && sw < 230); sd.style.width = under ? '' : sw + 'px'; sd.style.maxHeight = under ? `${H - (s * sc.nz + cap) - gap}px` : '';
   const dpr = devicePixelRatio || 1;
-  for (const [id, q] of [['dxEdCur', E.e], ['dxEdPrev', E.p]]) { if (!q) continue; const c = $(id); c.style.width = `${Math.floor(s * sc.nx)}px`; c.style.height = `${Math.floor(s * sc.nz)}px`; c.width = Math.floor(s * sc.nx * dpr); c.height = Math.floor(s * sc.nz * dpr); }
+  for (const [id, q] of [['dxEdCur', E.e], ['dxEdPrev', E.p]]) { if (!q) continue; const c = $(id); c.parentElement.style.width = c.style.width = `${Math.floor(s * sc.nx)}px`; c.style.height = `${Math.floor(s * sc.nz)}px`; c.width = Math.floor(s * sc.nx * dpr); c.height = Math.floor(s * sc.nz * dpr); }
 }
 function draw(quick = false) {
   const q = E.e; if (!q || !root.clientWidth) return;
@@ -99,7 +99,7 @@ function side() {
   else if (p) {
     const c = compareZones(sc, p.sc), t = c.rows.find((r) => r.sum), l = lscFor(sc.region, dxa.D.precision), h = t && changeVs(p.sc.rois.length ? t.bmdPrev : 0, t.bmdCur, l);
     body = `<div class="dxed-v ${c.ok ? 'ok' : 'no'}" id="dxEdVerdict"><b>${c.ok ? 'Comparable' : 'Not comparable'}</b><span>${c.ok ? `with ${fmtDate(p.when)}` : c.fix[0]}</span></div>`
-      + `<table class="dxed-t" id="dxEdTable"><tr><th>Zone</th><th>Length<small>&plusmn;${LIMIT.len} px</small></th><th>Area<small>&plusmn;${LIMIT.area} %</small></th><th>BMD<small>g/cm²</small></th><th>Change<small>%</small></th></tr>`
+      + `<table class="dxed-t cmp" id="dxEdTable"><tr><th>Zone</th><th>Length<small>&plusmn;${LIMIT.len} px</small></th><th>Area<small>&plusmn;${LIMIT.area} %</small></th><th>BMD<small>g/cm²</small></th><th>Change<small>%</small></th></tr>`
       + c.rows.map((r) => `<tr class="${r.sum ? 'sum' : ''}"><td>${NAME[r.label] || r.label}</td><td class="${r.lenOk ? 'ok' : 'no'}">${r.len == null ? '&ndash;' : pc(r.len, 0)}</td><td class="${r.areaOk ? 'ok' : 'no'}">${pc(r.area)}</td><td>${r.bmdCur.toFixed(3)}</td><td>${pc(r.bmd)}</td></tr>`).join('') + '</table>'
       + `<div class="dxed-c">${c.checks.map((k) => `<div>${mark(k.ok)}<span>${k.label}</span><b>${k.value}</b></div>`).join('')}`
       + (t ? `<div class="lsc"><i>&Delta;</i><span>${pc(h.d, 3)} g/cm² <small>LSC ${l.abs != null ? l.abs.toFixed(3) : l.pct + ' %'}</small></span><b>${h.sig ? 'exceeds LSC' : 'within LSC'}</b></div>` : '') + '</div>';

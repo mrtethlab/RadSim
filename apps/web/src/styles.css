@@ -1136,7 +1136,7 @@ body:not(.realistic) .real-only{display:none !important}
 .dxreport.show{display:block}
 /* (the page starts below the bay's top bar and the VIEW OPTIONS button: its letterhead ran under them) */
 .dxrep-scroll{position:absolute; inset:0; overflow:auto; padding:56px 16px 70px;
-  display:flex; justify-content:center}
+  display:flex; justify-content:center; align-items:flex-start}
 .dxrep-page{width:760px; max-width:100%; background:#fff; color:#111; padding:18px 22px 22px;
   border-radius:3px; box-shadow:0 10px 40px rgba(0,0,0,.5);
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif; font-size:11.5px; line-height:1.45}
@@ -1206,6 +1206,9 @@ body.mobile .dxed-mob{display:flex}
 .dxed-t .sum td{font-weight:700; border-top-color:var(--edge2)}
 .dxed-t td.ok{color:#8fe3a8} .dxed-t td.no{color:#1a0f02; background:#ffb84d; font-weight:700}
 .dxed-c>div{display:flex; gap:8px; padding:3px 5px; align-items:baseline} .dxed-c span{flex:1; color:var(--muted); white-space:nowrap} .dxed-c small{color:var(--muted2)}
+/* (beside the picture on a phone: the two columns that say whether the scans compare, the rest wrapped) */
+.slim .cmp th:nth-child(n+4), .slim .cmp td:nth-child(n+4){display:none}
+.slim .dxed-c>div{flex-wrap:wrap; gap:0 6px} .slim .dxed-c span{flex:1 1 60%; white-space:normal} .dxed-c b{white-space:nowrap}
 .dxed-c i{font-style:normal; width:12px} .dxed-c i.ok{color:#5ef09a} .dxed-c i.no{color:#ffb84d}
 .dxzbtns{display:flex; flex-direction:column; gap:7px; margin-top:9px}
 .dxzbtns button{padding:9px; border-radius:5px; border:1px solid var(--edge2); background:var(--panel2); color:var(--txt); font-family:var(--disp); font-size:13.5px; letter-spacing:.5px; cursor:pointer}
@@ -1219,6 +1222,18 @@ body.mobile .dxed-mob{display:flex}
   padding:12px 10px 8px}
 .dxstrip-wrap.show{display:block}
 .dxstrip{display:flex; gap:6px; overflow-x:auto; justify-content:center}
+/* on a phone or tablet the dock with SCAN stands over the bottom of the bay: everything here ends above it */
+body.mobile .dxstrip-wrap{bottom:var(--dock-h, 64px); padding:6px 10px}
+body.mobile .dxedit{padding-bottom:calc(var(--dock-h, 64px) + 76px)}
+body.mobile .dxreport{bottom:var(--dock-h, 64px)}
+body.mobile .dxed-size.off{display:none}
+@media (max-width:600px){
+  body.mobile .dxstrip .dxthumb{width:32px; height:40px}
+  body.mobile .dxrep-page{padding:14px 12px 16px}
+  body.mobile .dxrep-body{flex-direction:column; align-items:stretch} body.mobile .dxrep-body .dxrep-img{width:62%; display:block; margin:0 auto}
+  body.mobile .dxrep-pt td{padding:2px 3px; font-size:10px} body.mobile .dxrep-pt td.k{width:auto; white-space:normal} body.mobile .dxrep-tab{font-size:9.5px} body.mobile .dxrep-tab th{font-size:8.5px} body.mobile .dxrep-tab th, body.mobile .dxrep-tab td{padding:2px 3px}
+  body.mobile .dxedit{padding:54px 8px calc(var(--dock-h, 64px) + 58px); gap:6px}
+}
 .dxthumb{position:relative; flex:0 0 auto; width:44px; height:56px; padding:0; cursor:pointer;
   background:#0a0e12; border:1px solid var(--edge2); border-radius:3px; overflow:hidden}
 .dxthumb.on{border-color:#5ef09a; box-shadow:0 0 0 1px #5ef09a}
