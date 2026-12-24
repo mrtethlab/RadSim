@@ -8,6 +8,13 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
+### Model Editor: every material in its colour, and the patient the right way round — [#115](https://github.com/mrtethlab/RadSim/pull/115)
+- **No more magenta.** The editor kept its own table of 29 materials; the models use up to 62 (named vessels, bowel gas and gut lumens, gland, graded bone). The palette, the slice and the 3D preview now read the app's own legend (`BodyMaterials`), so there is no second table to fall behind.
+- **The slice was a mirror image of the patient on every model**: upside down for those stored in the house axes (the chest had its spine at the top), left for right for the two stored rolled 180° (chest / abdo / pelvis, head & neck). It is now the axial CT convention: front at the top, the patient's right on the viewer's left.
+- **The 3D preview was mirrored too**, and the two rolled models lay face down. It turns the model about its long axis instead of reflecting it.
+- **The two rolled models are turned to the house axes as they load into the editor** (`editablePreset`). A copy saved to the session used to be imaged face down in the x-ray room; it now lies as the preset does. `ROLLED_180` moved from `app.js` to `core/orientation.js` so both use the same list.
+- **Checked:** in the running editor, all 11 presets, every slice: no unknown voxel in the slices or the 3D mesh. Liver, spleen, heart and spine located in the slice, the preview and the saved subject's phantom, before and after. A rectangle and a brush dab drawn with a real pointer land under it. `npm test`: 459 passing, seven new, proved on four breakages (legend cut at 28, slice bottom-up, rolled models not turned, 3D reflected).
+
 ### BMD: a room, a real laser, zones that land on the bone, and the last scan beside this one
 - **The report's boxes are on the vertebrae.** The levels are found as a chain of discs and named from the iliac crest (`core/dxaSpine.js`). Checked at 126 laser positions.
 - **The hip has two zones**, femoral neck and total hip (`core/dxaFemur.js`). The neck's box is off the femoral head.
