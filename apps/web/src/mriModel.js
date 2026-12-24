@@ -174,7 +174,7 @@ async function gunzip(url) {
   // (some servers undo the gzip themselves)
   return u[0] === 31 && u[1] === 139 ? new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : ab;
 }
-async function loadPatient(M) {
+export async function loadPatient(M) {
   const base = import.meta.env.BASE_URL + 'models/mrpatient/mrpatient';
   const [j, ab] = await Promise.all([fetch(base + '.json').then((r) => r.json()), gunzip(base + '.bin.gz')]);
   const g = new THREE.Group(), tinted = (m) => { const q = m.clone(); q.color.setHex(0xffffff); q.vertexColors = true; return q; };
@@ -199,7 +199,7 @@ async function loadPatient(M) {
 }
 /* A cloth over the patient between two heights of the body (mm), falling to the table at its sides.
    thick: how far it stands off them (cm). */
-function drape(P, z0, z1, { half = 330, thick = 1.0, lift = 0, nx = 64, nz = 90, ripple = 0.5 } = {}) {
+export function drape(P, z0, z1, { half = 330, thick = 1.0, lift = 0, nx = 64, nz = 90, ripple = 0.5 } = {}) {
   const pos = [], uv = [], idx = [], h = [], S = nx + 1, X = (i) => (i / nx * 2 - 1) * half, Z = (k) => z0 + (z1 - z0) * k / nz;
   for (let k = 0; k <= nz; k++) for (let i = 0; i <= nx; i++) {
     let m = 0; for (const [dx, dz] of [[0, 0], [22, 0], [-22, 0], [0, 26], [0, -26]]) m = Math.max(m, P.at(X(i) + dx, Z(k) + dz)); h.push(m);

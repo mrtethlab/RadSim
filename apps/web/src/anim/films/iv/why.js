@@ -4,8 +4,9 @@
    aponeurosis, the brachial artery, the median nerve). */
 import * as THREE from 'three';
 import { Section, bloodField, wallLayers, SPR, dimLine } from './px.js';
-import { loadSkin, buildGeometry, featureTube, v3 } from './arm.js';
-import { std, mesh, setOpacity } from '../../kit/stage.js';
+import { loadSkin, siteOn, featureTube, v3 } from './arm.js';
+import { armBoard } from '../../../ivKit.js';
+import { setOpacity } from '../../kit/stage.js';
 import { shots } from './shots.js';
 
 export async function whyWhere(api, S) {
@@ -13,7 +14,7 @@ export async function whyWhere(api, S) {
   const C = shots(api, S);
 
   // ---- the forearm's veins (the room's forearm site, on the same arm), as tubes
-  const G2 = buildGeometry('forearm', S.arm.caster);
+  const G2 = siteOn('forearm', S.arm);
   const fore = new THREE.Group(); S.room.add(fore); fore.visible = false;
   const foreT = {};
   const foreVeins = new THREE.Group(); fore.add(foreVeins);
@@ -25,10 +26,9 @@ export async function whyWhere(api, S) {
   let G3 = null; const handT = {};
   const handVeins = new THREE.Group(); handSet.add(handVeins);
   try {
-    const hand = await loadSkin(api, 'models/hand/hand_skin.glb');
-    hand.group.position.set(...HC); hand.group.updateMatrixWorld(true);
-    handSet.add(hand.group);
-    G3 = buildGeometry('hand', hand.caster, HC);
+    const hand = await loadSkin(api, 'models/hand/hand_skin.glb', HC);
+    handSet.add(hand.group); hand.limb.light(S.suite.env);
+    G3 = siteOn('hand', hand);
     for (const f of G3.feats) {
       const tendon = f.kind === 'tendon';
       handT[f.id] = featureTube(G3, f, { color: tendon ? 0xe8e2d0 : 0x3f5fb8, depthMM: tendon ? 1.5 : undefined });
@@ -36,8 +36,10 @@ export async function whyWhere(api, S) {
       (tendon ? handSet : handVeins).add(handT[f.id]);
     }
     const hb = new THREE.Box3().setFromObject(hand.group);
-    handSet.add(mesh(new THREE.BoxGeometry(hb.max.x - hb.min.x + 12, 2.4, hb.max.z - hb.min.z + 10), std(0x2b3f5c, 0.85, 0.05),
-      (hb.min.x + hb.max.x) / 2, hb.min.y - 1.2, (hb.min.z + hb.max.z) / 2));
+    const board = armBoard(S.R3.M); board.userData.size(hb.max.x - hb.min.x + 26, 3.2, hb.max.z - hb.min.z + 30); board.position.set((hb.min.x + hb.max.x) / 2, hb.min.y - 1.6, (hb.min.z + hb.max.z) / 2); handSet.add(board);
+    // (its own light: the room's goes out with the room)
+    const sun = new THREE.DirectionalLight(0xfff8ef, 0.88); sun.position.set(HC[0] + 40, 120, -40); sun.target.position.set(...HC); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 20, far: 260 });
+    handSet.add(sun, sun.target, new THREE.HemisphereLight(0xfbfaf6, 0x9a938a, 0.5));
     handSet.userData.skin = hand.group;
   } catch (e) { console.warn('hand model', e); }
 

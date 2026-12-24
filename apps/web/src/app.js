@@ -215,7 +215,7 @@ function initScene(){
     }
     if(S.mode==='iv' && three.ivView){
       const v=three.ivView;
-      if(cam.fov!==42 || cam.near!==0.2){ cam.fov=42; cam.near=0.2; cam.updateProjectionMatrix(); }
+      const f=v.fov||42; if(cam.fov!==f || cam.near!==0.2){ cam.fov=f; cam.near=0.2; cam.updateProjectionMatrix(); }
       cam.up.copy(v.up); cam.position.copy(v.pos); cam.lookAt(v.target);
       return;
     }

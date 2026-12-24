@@ -1,4 +1,4 @@
-/* IV FILM, chapter 4: secured and used. The film dressing; the flush (blood return, 10 mL pushed,
+/* IV FILM, chapter 4: secured and used. The film dressing; the flush (blood return, 5 mL pushed,
    no swelling), the clamp and the cap; the saline in the vein; what goes wrong (through the back
    wall, infiltration, an artery, a valve); the power injector; the contrast in the vein, down to
    the plasma between the cells. */
@@ -11,6 +11,11 @@ import { setOpacity } from '../../kit/stage.js';
 
 const D = Math.PI / 180;
 
+/* What is in the flush's barrel (mL) from the moment it is drawn on: the saline and the blood it brings back, held
+   while that swirls and sinks, then all of it pushed. The film runs its fluid through this once, as it loads. */
+const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+export const DRAW = { secs: 11.4, ml: (t) => 5 + 1.9 * ease(0, 3, t) - 6.7 * Math.max(0, Math.min(1, (t - 7.2) / 4)) };
+
 export async function secured(api, S) {
   const { px, sfx, span, lerp, clamp01, rng } = api;
   const C = shots(api, S), R3 = S.R3, G = S.G, mk = S.mark;
@@ -18,9 +23,11 @@ export async function secured(api, S) {
   const fromMark = (da, dl) => [mk.a + da * mk.tan[0] - dl * mk.tan[1], mk.l + da * mk.tan[1] + dl * mk.tan[0]];
   // the catheter in, the needle gone, the line flushed (0) or full of blood (1)
   const inSt = (line) => ({ ...last, line });
-  const dAt = fromMark(-0.6, 0);
-  const dressing = (k, edges) => ({ a: dAt[0], l: dAt[1], ang: Math.atan2(mk.tan[0], mk.tan[1]), k, edges });
-  const sitePaint = (o = {}) => ({ fill: 0, mark: { a: mk.a, l: mk.l }, wet: 0.05, wetR: 2.5, dressing: dressing(1, [1, 1, 1, 1]), ...o });
+  const sitePaint = (o = {}) => ({ fill: 0, mark: { a: mk.a, l: mk.l }, ...o });
+  // the kit as it lies once it is secured: under its dressing, clamped or not; and what is on its port
+  const secure = (line, { open = false, tilt = 0, capOff = 1 } = {}) => { S.placeKit(inSt(line), { clampOpen: +open, capOff, tilt }); S.placeDressing(1); };
+  // the injector stood by, its line run to the open port
+  const toInjector = () => { secure(0, { open: true }); S.inj.group.visible = true; S.inj.routeLine(S.portWorld(), S.portOut()); };
   // where the catheter's tip lies on the skin (the engine's x mm along the vein from the mark)
   const tipAL = fromMark(last.cath[0] / 10, 0);
 
@@ -88,14 +95,12 @@ export async function secured(api, S) {
   const steps = [
     {
       title: 'Dressing', dur: 13, scale: '1 cm',
-      enter() { S.reset(); S.supplies(2); api.camera.up.set(...C.topUp()); },
+      enter() { S.reset(); S.supplies(2); S.painter.paint(sitePaint()); api.camera.up.set(...C.topUp()); },
       cam: [[0, ...C.top(24, -0.4, 0, 34)], [13, ...C.top(21, -0.4, 0, 34)]],
       cues: [[1.6, () => sfx.hiss(0.3, 0.1, 1500)], [6.2, () => sfx.tick()], [7, () => sfx.tick()], [7.8, () => sfx.tick()], [8.6, () => sfx.tick()]],
       frame(t) {
-        S.placeKit(inSt(1), { clampOpen: false, portCap: false });
-        const k = span(t, 1, 2.6);
-        const edges = [0, 1, 2, 3].map((i) => (t > 6 + i * 0.8 ? 1 : 0));
-        S.painter.paint(sitePaint({ dressing: dressing(k, edges) }));
+        S.placeKit(inSt(1), { clampOpen: 0 });
+        S.placeDressing(span(t, 0.8, 2.6), [0, 1, 2, 3].map((i) => span(t, 6 + i * 0.8, 6.4 + i * 0.8)));
         const box = [fromMark(-4.1, -3), fromMark(2.9, 3), fromMark(-4.1, 3), fromMark(2.9, -3)];
         if (t > 1 && t < 6) C.markRegion(G, box, 'cyan', t);
         if (t > 6) C.markRegion(G, box, 'yellow', t);
@@ -106,29 +111,34 @@ export async function secured(api, S) {
       ],
     },
     {
-      title: 'Flush and cap', dur: 17, scale: '1 cm',
+      title: 'Flush and cap', dur: 23, scale: '1 cm',
       enter() { S.reset(); S.supplies(4); S.painter.paint(sitePaint()); },
-      cam: [[0, ...C.side(30, 40, -4, 34)], [17, ...C.side(28, 42, -3.5, 34)]],
-      cues: [[1.8, () => sfx.click()], [2.6, () => sfx.click()], [10.6, () => sfx.click()], [11.6, () => sfx.click()], [13.6, () => sfx.click()]],
+      // at the port; close on the barrel while the blood comes into it; back for the push
+      cam(t) {
+        S.placeKit(inSt(1), { capOff: 1, tilt: 1 }); S.placeSyringe({ on: true });
+        const e = R3.syringe.matrix.elements, c = new THREE.Vector3(-3.3, 0, 0).applyMatrix4(R3.syringe.matrix).toArray(), ax = [e[0], e[1], e[2]], k = span(t, 3.4, 5) * (1 - span(t, 11.4, 13));
+        const a = C.side(30, 42, -7, 34), b = [v3.add(c, v3.add(v3.mul(C.Sd, 7.6), v3.add(v3.mul(S.F.n, 5.4), v3.mul(ax, -0.4)))), c], mix = (p, q) => v3.add(p, v3.mul(v3.sub(q, p), k));
+        return { pos: mix(a[0], b[0]), look: mix(a[1], b[1]), fov: 34 };
+      },
+      cues: [[1, () => sfx.click()], [3.1, () => sfx.click()], [4.1, () => sfx.click()], [16.6, () => sfx.click()], [17.8, () => sfx.click()], [19.8, () => sfx.click()]],
       frame(t) {
-        // on and locked (a quarter turn), the clamp opened, pulled back, pushed 10 mL in 5 s, the
-        // clamp shut, the syringe off, the cap on
-        const clampOpen = t > 2.6 && t < 10.6;
-        const drawn = 0.5 * span(t, 3.2, 4.6) * (1 - span(t, 5.2, 5.5));
-        const pushed = span(t, 5.2, 10.2, api.ease.linear);
-        const blood = 0.45 * span(t, 3.4, 4.6) * (1 - span(t, 5.2, 6));
-        const line = t < 5.2 ? 1 : 1 - span(t, 5.2, 6.4);
-        S.placeKit(inSt(line), { clampOpen, portCap: false });
-        const on = t > 0.5 && t < 12.2;
-        S.placeSyringe({ on, left: 1 + drawn / 10 - pushed, blood, twist: 90 * span(t, 0.8, 1.8) * (1 - span(t, 11, 12)), cap: t > 12.6, capTwist: 90 * span(t, 12.8, 13.6) });
-        if (on && t < 5.2) api.mark(R3.syringe, 'red', t);
-        if (t >= 5.2 && t < 10.4) C.markRegion(G, [fromMark(-1, -1.2), fromMark(2.4, 1.2), fromMark(-1, 1.2), fromMark(2.4, -1.2)], 'cyan', t);
-        if (t > 12.6) api.mark(R3.luer, 'yellow', t);
+        // the port's cap off, the flush straight on and locked (a quarter turn), the clamp opened; drawn back, then
+        // pushed; the clamp shut, the syringe off, the cap on
+        const T0 = 4.8, run = t - T0, there = t > 1.9 && t < 18.8, joined = span(t, 1.9, 2.7);
+        S.placeKit(inSt(1 - span(t, 12, 13.4)), { clampOpen: span(t, 4, 4.3) * (1 - span(t, 16.5, 16.8)), capOff: span(t, 0.8, 1.6), tilt: span(t, 1.2, 2) * (1 - span(t, 18.2, 19)) });
+        S.placeSyringe({ on: there, ml: DRAW.ml(Math.max(0, run)), bled: run > 0 && run < DRAW.secs + 3 ? run : null, twist: 90 * span(t, 2.6, 3.1) * (1 - span(t, 17.2, 17.8)), back: 3 * (1 - joined) + 4 * span(t, 17.8, 18.8),
+          cap: t > 19, capBack: 2 * (1 - span(t, 19, 19.6)), capTwist: 90 * span(t, 19.5, 20) });
+        S.placeDressing(1);
+        if (t > 0.6 && t < 1.8) api.mark(R3.port, 'yellow', t, { live: true });
+        if (t > 5.4 && t < 11.4) api.mark(R3.syr.saline, 'red', t, { live: true });
+        if (t >= 12.6 && t < 16.4) C.markRegion(G, [fromMark(-1, -1.2), fromMark(2.4, 1.2), fromMark(-1, 1.2), fromMark(2.4, -1.2)], 'cyan', t);
+        if (t > 19.4) api.mark(R3.luer, 'yellow', t, { live: true });
       },
       caption: [
-        { from: 1, to: 5.2, text: 'The saline flush on the port, the clamp opened, a gentle pull back: <b>blood return</b>, the catheter is in the vein.' },
-        { from: 5.2, to: 10.4, text: 'Then <b>10 mL</b> pushed steadily: no resistance, no swelling over the tip, no pain.' },
-        { from: 10.6, to: 17, text: 'The clamp shut before the syringe comes off, and a sterile <b>cap</b> twisted on: the line is closed and ready.' },
+        { from: 0.6, to: 4.6, text: 'Only now does the port’s cap come off, and the saline flush goes straight on: <b>5 mL</b> in a 10 mL syringe.' },
+        { from: 4.8, to: 11.4, text: 'The clamp opened, a gentle pull back: blood curls into the saline and sinks. <b>Blood return</b>: the catheter is in the vein.' },
+        { from: 12, to: 16.4, text: 'Then the <b>flush</b>, pushed steadily: no resistance, no swelling over the tip, no pain.' },
+        { from: 16.6, to: 23, text: 'The clamp shut before the syringe comes off, and a sterile <b>cap</b> twisted on: the line is closed and ready.' },
       ],
     },
     {
@@ -137,8 +147,8 @@ export async function secured(api, S) {
       cam: [[0, ...C.side(14, 20, 1, 32)], [2.6, v3.add(C.veinC(0.69, 1.2), v3.add(v3.mul(C.Sd, 1.3), v3.mul(S.F.n, 0.1))), C.veinC(0.69, 1.2), 30]],
       cues: [[0.3, () => sfx.whoosh()]],
       frame(t) {
-        S.placeKit(inSt(0), { clampOpen: false, portCap: false });
-        S.placeSyringe({ cap: true, capTwist: 90 });
+        secure(0);
+        S.placeSyringe({ cap: true });
         S.cutaway(span(t, 0, 1) * 0.7);
         api.mosaic(span(t, 1, 2.6));
         if (t > 2.4) {
@@ -194,8 +204,8 @@ export async function secured(api, S) {
       cam: [[0, ...C.side(26, 40, 0.5, 34)], [5.5, ...C.side(20, 30, 0.8, 32)]],
       cues: [[1.2, () => sfx.tone(300, 200, 0.4, 'triangle', 0.25)]],
       frame(t) {
-        S.placeKit(inSt(0), { clampOpen: true, portCap: false });
-        S.placeSyringe({ on: t < 6, left: 1 - 0.3 * span(t, 1, 5.5), twist: 90 });
+        secure(0, { open: true, tilt: 1 });
+        S.placeSyringe({ on: true, ml: 5 - 1.6 * span(t, 1, 5.5) });
         const sw = span(t, 1, 5.5);
         S.painter.paint(sitePaint({ swell: sw, swellAt: { a: tipAL[0], l: tipAL[1] } }));
         if (t > 1.5 && t < 5.8) C.markRegion(G, [fromMark(0, -1.8), fromMark(2.6, 1.8), fromMark(0, 1.8), fromMark(2.6, -1.8)], 'yellow', t);
@@ -265,20 +275,18 @@ export async function secured(api, S) {
       title: 'The power injector', dur: 16, scale: '10 cm',
       enter() {
         S.reset(); S.supplies(4); S.painter.paint(sitePaint());
-        S.placeKit(inSt(0), { clampOpen: true, portCap: false }); S.placeSyringe({ cap: true, capTwist: 90 });
-        S.inj.group.visible = true; S.inj.routeLine(S.portWorld());
+        toInjector();
       },
       cam(t) {
         const head = S.inj.head.getWorldPosition(new THREE.Vector3()), hd = [head.x, head.y, head.z];
         const mid = v3.add(v3.mul(hd, 0.5), v3.mul(S.siteW, 0.5));
-        const a = [v3.add(mid, [70, 75, 120]), mid], b = [v3.add(hd, [52, 46, 72]), v3.add(hd, [0, -8, 6])];
+        const a = [v3.add(hd, [100, 96, -72]), v3.add(mid, [2, -4, -4])], b = [v3.add(hd, [66, 50, -34]), v3.add(hd, [7, -5, -3])];
         const k = span(t, 7, 10);
         return { pos: v3.add(a[0], v3.mul(v3.sub(b[0], a[0]), k)), look: v3.add(a[1], v3.mul(v3.sub(b[1], a[1]), k)), fov: 36 };
       },
       cues: [[2, () => sfx.power()], [10.5, () => sfx.chime()]],
       frame(t) {
-        S.placeKit(inSt(0), { clampOpen: true, portCap: false });
-        S.placeSyringe({ cap: true, capTwist: 90 });
+        secure(0, { open: true });
         // a saline test at the planned rate (2-6 s), then the contrast (10.5 s on)
         const sal = span(t, 2, 6, api.ease.linear), con = span(t, 10.5, 16, api.ease.linear);
         const running = (t > 2 && t < 6) || (t > 10.5 && t < 16);
@@ -296,12 +304,11 @@ export async function secured(api, S) {
     },
     {
       title: 'Contrast in the vein', dur: 17, scale: (t) => (t < 9 ? '1 mm' : '10 µm'),
-      enter() { S.reset(); S.supplies(4); S.painter.paint(sitePaint()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; S.inj.group.visible = true; },
+      enter() { S.reset(); S.supplies(4); S.painter.paint(sitePaint()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; toInjector(); },
       cam: [[0, ...C.side(14, 22, 1, 32)], [2.4, v3.add(C.veinC(0.69, 1.2), v3.add(v3.mul(C.Sd, 1.3), v3.mul(S.F.n, 0.1))), C.veinC(0.69, 1.2), 30]],
       cues: [[0.3, () => sfx.whoosh()]],
       frame(t) {
-        S.placeKit(inSt(0), { clampOpen: true, portCap: false });
-        S.placeSyringe({ cap: true, capTwist: 90 });
+        secure(0, { open: true });
         S.cutaway(span(t, 0, 1) * 0.7);
         api.mosaic(span(t, 0.8, 2.4));
         if (t > 2.2 && t < 9.4) {

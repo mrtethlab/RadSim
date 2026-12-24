@@ -29,27 +29,7 @@ export async function insertion(api, S) {
     sfx.stop('tent');
   });
   // ---- the band, tied, in every step until it comes off
-  const bandOn = (on) => { S.band.visible = on; if (on) { S.band.scale.setScalar(1); S.band.position.set(0, 0, 0); setOpacity(S.band, 1); } };
-  // the left hand across the forearm below the site, palm down, fingers over its far side, the
-  // thumb along the skin toward the site, its pad 3 cm below it, pulling the skin toward the hand
-  function traction(on, pull = 1) {
-    const H = S.hands.left; H.group.visible = on;
-    if (!on) return;
-    H.pose({ f: [[35, 45, 25], [38, 48, 25], [42, 50, 28], [45, 52, 28]], thumb: [80, 5, 5], spread: 3 });
-    const [a, l] = fromMark(-3 - 0.4 * pull, 0);
-    const w = G.worldAt(a, l), n = G.normalAt(a, l);
-    H.place(4, v3.add(w, v3.mul(n, 0.7)), v3.norm(v3.sub(v3.mul(C.Sd, -0.9), v3.mul(n, 0.35))), v3.norm(v3.add(v3.mul(n, 0.9), v3.mul(C.Sd, -0.35))));
-  }
-  // the right hand on the needle's grip, index on the push tab, the thumb on its side
-  function grip(on) {
-    const H = S.hands.right; H.group.visible = on;
-    if (!on) return;
-    H.pose({ f: [[8, 12, 6], [30, 45, 30], [55, 70, 40], [60, 70, 40]], thumb: [45, 15, 15], spread: 1 });
-    R3.kit.updateMatrixWorld(true);
-    const p = new THREE.Vector3(-1.9, 0.42, 0).applyMatrix4(R3.housing.matrixWorld);
-    const e = R3.kit.matrixWorld.elements, kx = [e[0], e[1], e[2]], ky = [e[4], e[5], e[6]];
-    H.place(0, [p.x, p.y, p.z], v3.norm(v3.add(kx, v3.mul(ky, -0.25))), v3.norm(v3.add(ky, v3.mul(kx, 0.25))));
-  }
+  const bandOn = () => S.setBand(1);
 
   // ================================================================ the section (engine frame)
   /* The vein, the skin, the needle and the catheter in long section, as the engine had them at
@@ -93,12 +73,12 @@ export async function insertion(api, S) {
   }
 
   // ================================================================ the steps
-  const atSite = (st) => ({ fill: 1, mark: { a: mk.a, l: mk.l }, wet: 0.12, wetR: 2.5 });
+  const atSite = (st) => ({ fill: 1, mark: { a: mk.a, l: mk.l } });
   const steps = [
     {
       title: 'The closed catheter', dur: 17, fadeIn: 0.4, scale: '1 cm',
       enter() {
-        S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite());
+        S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite());
         R3.prep.pack.group.visible = true; R3.setLid(1);
         S.placeKitInPack(7, 0, { sheath: false });
       },
@@ -130,13 +110,12 @@ export async function insertion(api, S) {
     },
     {
       title: 'Seal, anchor, line up', dur: 16, scale: '1 cm',
-      enter() { S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite()); R3.setLid(1); S.placeKitInPack(7, 0, { sheath: false, hands: true }); },
+      enter() { S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite()); R3.setLid(1); S.placeKitInPack(7, 0, { sheath: false, hands: true }); },
       cam(t) {
         if (t < 5.5) {
-          R3.kit.updateMatrixWorld(true);
-          const c = new THREE.Vector3(-2.4, 0, 0).applyMatrix4(R3.kit.matrixWorld);
-          const e = R3.kit.matrixWorld.elements, kz = [e[8], e[9], e[10]];
-          return { pos: v3.add([c.x, c.y, c.z], v3.add(v3.mul(kz, 11), [0, 6, 0])), look: [c.x, c.y, c.z], fov: 34 };
+          // (from above: the hands come in from the near side)
+          const c = R3.hub.getWorldPosition(new THREE.Vector3()), n = v3.norm(v3.add(R3.prep.Y, v3.mul(R3.prep.Z, 0.1)));
+          return { pos: v3.add([c.x, c.y, c.z], v3.mul(n, 20)), look: [c.x, c.y, c.z], fov: 34 };
         }
         const k = span(t, 5.5, 8);
         const a = C.side(52, 40, -2, 34), b = C.side(38, 44, -1.5, 34);
@@ -148,15 +127,13 @@ export async function insertion(api, S) {
           // the seal: a millimetre off and back, the app's own pinching fingers on hub and grip
           const slide = 1.6 * Math.sin(Math.PI * span(t, 1, 3.4, api.ease.linear));
           S.placeKitInPack(7, slide, { sheath: false, hands: true });
-          traction(false); grip(false);
           if (t > 1) api.mark(R3.hub, 'yellow', t);
           return;
         }
         // at the site: poised over the mark along the vein, bevel up, at 25°
         S.placeKit(first, { lift: lerp(1.2, 0.15, span(t, 6, 9)) });
-        traction(t > 7.5, span(t, 7.5, 9));
-        grip(false);
-        if (t > 9 && t < 12.5) { const p = S.hands.left.tip(4).getWorldPosition(new THREE.Vector3()); C.markPts([[p.x - 1.2, p.y - 0.6, p.z - 1.2], [p.x + 1.2, p.y + 0.8, p.z + 1.2]], 'cyan', t); }
+        S.hand.taut(span(t, 7.5, 9));
+        if (t > 9 && t < 12.5) { const p = R3.left.tip(4).getWorldPosition(new THREE.Vector3()); C.markPts([[p.x - 1.2, p.y - 0.6, p.z - 1.2], [p.x + 1.2, p.y + 0.8, p.z + 1.2]], 'cyan', t); }
         if (t > 12.5) api.mark(R3.needle, 'yellow', t, { live: true });
       },
       caption: [
@@ -167,7 +144,7 @@ export async function insertion(api, S) {
     },
     {
       title: 'Through the skin', dur: 18, scale: (t) => (t < 6 ? '1 cm' : '1 mm'),
-      enter() { S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; },
+      enter() { S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; },
       cam: [[0, ...C.side(26, 20, -1, 34)], [5, ...C.side(16, 12, 0, 32)], [6.2, ...C.side(5, 6, 0.6, 30)]],
       cues: [[2.6, () => sfx.tick()], [10.6, () => sfx.pew(900)]],
       frame(t) {
@@ -175,7 +152,6 @@ export async function insertion(api, S) {
         const rt3 = recT(t, 1, 0.5, 2), st3 = recAt(R, Math.min(rt3, ev.lumen + 0.1));
         S.placeKit(st3);
         S.cutaway(span(t, 0, 1.5) * 0.7);
-        traction(false); grip(false);
         if (t > 1 && t < 5.5) api.mark(R3.needle, 'yellow', t, { live: true });
         api.mosaic(span(t, 5, 6.2));
         if (t > 6) {
@@ -199,7 +175,7 @@ export async function insertion(api, S) {
     },
     {
       title: 'Flashback', dur: 15, scale: (t) => (t < 6.5 ? '1 cm' : '1 mm'),
-      enter() { S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; S.placeKit(recAt(R, ev.lumen)); },
+      enter() { S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; S.placeKit(recAt(R, ev.lumen)); },
       cam(t) {
         R3.kit.updateMatrixWorld(true);
         const c = new THREE.Vector3(-3.2, 0.1, 0).applyMatrix4(R3.kit.matrixWorld), cc = [c.x, c.y, c.z];
@@ -262,14 +238,13 @@ export async function insertion(api, S) {
     },
     {
       title: 'Thread the catheter', dur: 15, scale: (t) => (t < 7 ? '1 cm' : '1 mm'),
-      enter() { S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; },
+      enter() { S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite()); for (const [id, m] of Object.entries(S.tubes)) m.visible = id === 'medianCubital'; },
       cam: [[0, ...C.side(16, 38, 0, 32)], [6.5, ...C.side(12, 30, 0.6, 32)]],
       cues: [[1.4, () => sfx.tick()], [2.0, () => sfx.tick()], [2.6, () => sfx.tick()], [3.2, () => sfx.tick()], [4.4, () => sfx.click()]],
       frame(t) {
         const rt = recT(t, 1, ev.threadStart - 0.1, 1.0), st = recAt(R, Math.min(rt, ev.hubbed + 0.2));
         S.placeKit(st);
         S.cutaway(0.65);
-        traction(false); grip(false);
         if (t > 1 && t < 6.8) api.mark(R3.cathM, 'yellow', t, { live: true });
         api.mosaic(span(t, 6.4, 7.4));
         if (t > 7.2) {
@@ -291,7 +266,7 @@ export async function insertion(api, S) {
     {
       title: 'Needle out', dur: 16, scale: '1 cm',
       enter() {
-        S.reset(); S.supplies(1); bandOn(true); S.painter.paint(atSite());
+        S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite());
         R3.prep.sharps.trayPivot.rotation.x = 0;
       },
       cam(t) {
@@ -303,8 +278,7 @@ export async function insertion(api, S) {
       cues: [[5.2, () => sfx.click()], [12.2, () => sfx.click()], [13.6, () => sfx.thud()]],
       frame(t) {
         const rt = recT(t, 1, ev.withdrawStart - 0.1, 2.4), st = recAt(R, Math.min(rt, ev.out + 0.3));
-        S.placeKit(st);
-        traction(false); grip(false);
+        S.placeKit(st, { swing: span(t, 6.4, 7.8) });
         // the spent needle with its shield closed, in hand over the sharps container, laid on the
         // tray, the tray flipped, dropped in (iv.js placeSpent)
         const sp = R3.prep.spent;
@@ -330,27 +304,23 @@ export async function insertion(api, S) {
       ],
     },
     {
-      title: 'Clamp, port, tourniquet off', dur: 15, scale: '1 cm',
-      enter() { S.reset(); S.supplies(1); bandOn(true); },
-      cam: [[0, ...C.side(15, 42, -3.6, 34)], [7.6, ...C.side(15, 42, -3.6, 34)], [10.4, ...C.side(46, 34, 2, 36)]],
-      cues: [[2, () => sfx.click()], [5.4, () => sfx.click()], [8.5, () => sfx.down()]],
+      title: 'Clamp, tourniquet off', dur: 12, scale: '1 cm',
+      enter() { S.reset(); S.supplies(1); bandOn(); },
+      cam: [[0, ...C.side(15, 42, -3.6, 34)], [4.6, ...C.side(15, 42, -3.6, 34)], [7.2, ...C.side(46, 34, 2, 36)]],
+      cues: [[2, () => sfx.click()], [5.5, () => sfx.down()]],
       frame(t) {
-        S.placeKit(lineFull, { clampOpen: t < 2, portCap: t < 5.4 });
-        const off = span(t, 8.4, 9);
-        S.band.visible = off < 1; if (off > 0) setOpacity(S.band, 1 - off);
-        S.painter.paint({ ...atSite(), fill: 1 - span(t, 8.6, 14) });
+        S.placeKit(lineFull, { clampOpen: 1 - span(t, 1.8, 2.1) });
+        S.setBand(1 - span(t, 5.4, 6), 1 - span(t, 5.7, 6.2));
+        S.painter.paint({ ...atSite(), fill: 1 - span(t, 5.6, 11) });
         if (t > 1 && t < 4.8) api.mark(R3.clampM, 'yellow', t);
-        if (t > 4.8 && t < 8.2) api.mark(R3.port, 'yellow', t);
-        if (t > 8.2 && t < 10) api.mark(S.band, 'orange', t);
-        if (t > 10) C.markRegion(G, [[-4, 3], [3, 3], [-4, -3], [3, -3]], 'cyan', t);
+        if (t > 5 && t < 6.2) api.mark(S.band, 'orange', t);
+        if (t > 7) C.markRegion(G, [[-4, 3], [3, 3], [-4, -3], [3, -3]], 'cyan', t);
       },
       caption: [
-        { from: 1, to: 4.8, place: 'above', text: 'The <b>clamp</b> on the extension set closed first, before the system is opened.' },
-        { from: 4.8, to: 8.2, place: 'above', text: 'The cap off the port, where the flush goes on: with the clamp shut, no blood comes out.' },
-        { from: 8.2, to: 15, text: 'The <b>tourniquet released</b>: the veins drain and soften, the pressure in them falls back.' },
+        { from: 1, to: 4.8, place: 'above', text: 'The <b>clamp</b> on the extension set closed. The port’s cap stays on until the flush is ready.' },
+        { from: 5, to: 12, text: 'The <b>tourniquet released</b>: the veins drain and soften, the pressure in them falls back.' },
       ],
     },
   ];
-  void lerp;
   return { title: 'In', steps };
 }

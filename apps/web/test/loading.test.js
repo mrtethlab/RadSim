@@ -44,4 +44,9 @@ test('the page opens on the menu, under the loading screen, and never on a room'
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<body class="mode-home">/); assert.match(html, /<div class="veil boot" id="veil"/);
+  // start-up lays the x-ray state out beneath the menu (ct.js applyMode): the menu's class is not dropped for it
+  const ct = readFileSync(new URL('../src/ct.js', import.meta.url), 'utf8'), fn = ct.slice(ct.indexOf('function applyMode(mode)'));
+  const line = fn.split(/\r?\n/).find((l) => l.includes("toggle('mode-home'"));
+  const classAt = (mode, booted) => { let on = null; new Function('document', 'mode', 'booted', line)({ body: { classList: { toggle: (_, v) => { on = v; } } } }, mode, booted); return on; };
+  assert.equal(classAt('xray', false), true); assert.equal(classAt('xray', true), false); assert.equal(classAt('home', true), true);
 });

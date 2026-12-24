@@ -8,11 +8,10 @@
    harder veins, longer lines and what comes after (ultrasound, PICCs and ports, extravasation,
    reactions, the kidneys, taking it out).
 
-   Its set is the IV room's own (iv.js buildIVModels round the app's arm, films/iv/room.js); the
+   Its set is the app's own treatment room, arm, supplies and hands (films/iv/room.js); the
    needle meets the vein as the app's engine says it does (films/iv/engine.js); the small things
    are 8-bit (films/iv/px.js). In every shot of the site the vein runs to the right toward the
    heart and the needle comes in from the left, the hand's side. */
-import { lights } from '../kit/stage.js';
 import { buildRoom } from './iv/room.js';
 import { runInsertion } from './iv/engine.js';
 import { buildInjector } from './iv/injector.js';
@@ -22,14 +21,16 @@ import { insertion } from './iv/insert.js';
 import { secured } from './iv/secure.js';
 import { moreLines } from './iv/more.js';
 import { loadSheets } from '../kit/picture.js';
+import { DRAW } from './iv/secure.js';
 
 export async function build(api) {
-  const { scene } = api;
-  lights(scene, { amb: 1.3, key: 1.8 });
   const S = await buildRoom(api);
   // the insertion, run once by the engine at the film's mark
   S.ins = runInsertion({ mark: { veinId: 'medianCubital', lateral: S.mark.lateral, radius: 3.0, depth: 3.5, roll: 0.6, fragility: 0.4,
     atValve: false, atJoin: false, valveAheadMM: null, jointMM: null, nerve: false } });
+  const inn = S.ins.rec[S.ins.rec.length - 1];
+  S.measureTilt(inn);
+  await S.drawBack(DRAW, inn);
   S.inj = buildInjector(api, S);
   S.sets = { room: S.room, inj: S.inj.group };
   S.only = (k) => { S.room.visible = true; S.inj.group.visible = k === 'inj' || k === 'room+inj'; };
@@ -38,12 +39,12 @@ export async function build(api) {
   S.reset = () => {
     api.camera.up.set(0, 1, 0);
     S.cutaway(0);
-    S.band.visible = false;
+    S.setBand(0, 0);
     S.R3.kit.visible = false; S.R3.syringe.visible = false; S.R3.luer.visible = false; S.R3.swab.visible = false;
     S.R3.prep.spent.visible = false; S.R3.prep.sharps.trayPivot.rotation.x = 0;
-    S.hands.left.group.visible = S.hands.right.group.visible = false;
+    S.pair.left.group.visible = S.pair.right.group.visible = false; S.hand.feel(null); S.hand.scrub(null); S.hand.taut(0); S.placeDressing(0);
     S.inj.group.visible = false;
-    S.R3.thumb.visible = false; S.R3.finger.visible = false; S.R3.gauze.visible = false;
+    S.R3.gauze.visible = false; S.R3.leak.visible = false;
     for (const t of Object.values(S.tubes)) t.visible = true;
     S.supplies(0);
     for (const f of S.resetHooks) f();

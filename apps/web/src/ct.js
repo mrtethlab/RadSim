@@ -695,8 +695,9 @@ function applyMode(mode) {
     ['fnTL', 'fnTR', 'fnBL', 'fnBR'].forEach((id) => { const e = ctx.$(id); if (e) e.textContent = ''; });
   }
   // 'home' is a real mode, not the absence of one: it parks the app on the menu with every
-  // mode torn down, so nothing from the last machine leaks into the next.
-  document.body.classList.toggle('mode-home', mode === 'home');
+  // mode torn down, so nothing from the last machine leaks into the next. (During start-up the menu
+  // stays over the x-ray state laid out beneath it: dropped here, the page showed that room first.)
+  document.body.classList.toggle('mode-home', mode === 'home' || !booted);
   if (mode === 'home') {
     ctx.S.mode = 'home';
     ['mode-ct', 'mode-xray', 'mode-editor', 'mode-fluoro', 'mode-mammo', 'mode-us', 'mode-dxa', 'mode-iv', 'mode-mri']

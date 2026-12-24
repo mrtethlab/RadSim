@@ -4,10 +4,13 @@
 
    The patient is the x-ray room's own arm or hand, lying on an arm board: the upper extremity
    palm up for the antecubital fossa and the radial forearm, the hand palm down for its dorsum.
-   Veins, the prep, the mark, the dressing, a haematoma are painted into one texture laid over
-   the skin of the working area (a patch whose every vertex is found on the skin from the
-   voxels, so it follows the arm's own curve). The tools are small models. The learner works
-   with the mouse and a few keys; the screen says only the step, what to know, and the controls.
+   Veins, the prep, the mark, a haematoma are painted on a patch laid over the skin of the working
+   area (ivArm.js). The things on the table are ivKit.js, the room ivRoom.js, the sounds ivSound.js,
+   the site's coordinates core/ivGeometry.js; all but the last are loaded when the mode is opened.
+   Nothing passes through the arm: the skin is a distance field (core/skinField.js) that the wings,
+   the tubing, the syringe and the dressing lie on, and it gives under the strap and the fingers.
+   The learner works with the mouse and a few keys; the screen says only the step, what to know,
+   and the controls.
 
    The site's own coordinates, in which everything here is measured: `a` cm along the limb
    (toward the heart), `l` cm across it (lateral on the arm, radial on the hand), on the skin.
@@ -22,7 +25,9 @@
    ============================================================================ */
 import cfg from './data/iv.json';
 import * as IV from './core/ivSim.js';
-import { skinPoint } from './core/palpation.js';
+import { v3, buildGeometry, nearest, minDist } from './core/ivGeometry.js';
+import { during, opening } from './loading.js';
+import { play as sfx } from './ivSound.js';
 
 let ctx = null;              // { THREE, S, three, $, setSubject, phantomPose }
 let A = null;                // the attempt
@@ -30,6 +35,9 @@ let attempts = 0;
 const setup = { site: 'antecubital', mode: 'guided', gauge: '20', difficulty: 50 };
 let G = null;                // the site's geometry
 let R3 = null;               // the room's three.js objects
+let limb = null;             // the skin (ivArm.js makeLimb)
+let suite = null;            // the treatment room (ivRoom.js), built once
+let KIT = null, ARM = null, SUITE = null;  // ivKit.js, ivArm.js, ivRoom.js
 let tool = null;
 let viewKey = 'overview', viewPinned = null;
 let loop = 0, lastT = 0;
@@ -39,374 +47,42 @@ const $ = (id) => document.getElementById(id);
 const P = cfg.procedure;
 const D = Math.PI / 180;
 
-/* ---------------------------------------------------------------- the site's geometry */
-const v3 = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  norm: (a) => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; } };
-
-function buildGeometry(siteKey) {
-  const site = cfg.sites[siteKey], vm = ctx.S.voxelModel, pose = ctx.phantomPose();
-  const fr = site.frame;
-  const O = fr.origin, Ax = v3.norm(fr.along);
-  let L = v3.norm(v3.sub(fr.lateral, v3.mul(Ax, v3.dot(fr.lateral, Ax))));
-  let N = v3.norm(v3.cross(Ax, L));
-  if (v3.dot(N, fr.outward) < 0) N = v3.mul(N, -1);
-  L = v3.norm(v3.cross(N, Ax));
-  if (v3.dot(L, fr.lateral) < 0) L = v3.mul(L, -1);
-  const wrap = site.subject !== 'hand';
-  const rCache = new Map();
-  const centre = (a) => v3.add(O, v3.mul(Ax, a));
-  const radiusAt = (a) => {
-    const k = Math.round(a * 2);
-    if (!rCache.has(k)) {
-      const c = centre(k / 2), s = skinPoint(vm, pose.flip, c, N);
-      rCache.set(k, Math.max(1.2, Math.hypot(...v3.sub(s, c))));
-    }
-    return rCache.get(k);
-  };
-  // the skin point at (a, l), rest frame cm
-  const restAt = (a, l) => {
-    if (wrap) {
-      const c = centre(a), phi = l / radiusAt(a);
-      const dir = v3.add(v3.mul(N, Math.cos(phi)), v3.mul(L, Math.sin(phi)));
-      return skinPoint(vm, pose.flip, c, dir);
-    }
-    const start = v3.add(v3.add(O, v3.mul(Ax, a)), v3.add(v3.mul(L, l), v3.mul(N, -1.5)));
-    return skinPoint(vm, pose.flip, start, N);
-  };
-  const toWorld = (p) => {
-    const Rm = pose.rot, c = pose.center;
-    return [Rm[0] * p[0] + Rm[1] * p[1] + Rm[2] * p[2] + c[0], Rm[3] * p[0] + Rm[4] * p[1] + Rm[5] * p[2] + c[1],
-      Rm[6] * p[0] + Rm[7] * p[1] + Rm[8] * p[2] + c[2]];
-  };
-  const fromWorld = (w) => {
-    const Rm = pose.rot, c = pose.center, d = v3.sub(w, c);
-    return [Rm[0] * d[0] + Rm[3] * d[1] + Rm[6] * d[2], Rm[1] * d[0] + Rm[4] * d[1] + Rm[7] * d[2], Rm[2] * d[0] + Rm[5] * d[1] + Rm[8] * d[2]];
-  };
-  const worldAt = (a, l) => toWorld(restAt(a, l));
-  // did the search at (a, l) find skin at all (off the limb's edge it returns where it started)
-  const startAt = (a, l) => (wrap ? centre(a) : v3.add(v3.add(O, v3.mul(Ax, a)), v3.add(v3.mul(L, l), v3.mul(N, -1.5))));
-  const foundAt = (a, l) => Math.hypot(...v3.sub(restAt(a, l), startAt(a, l))) > 0.05;
-  const paramOf = (rest) => {
-    const a = v3.dot(v3.sub(rest, O), Ax);
-    if (!wrap) return { a, l: v3.dot(v3.sub(rest, O), L) };
-    const v = v3.sub(rest, centre(a));
-    return { a, l: Math.atan2(v3.dot(v, L), v3.dot(v, N)) * radiusAt(a) };
-  };
-  // the outward normal at (a, l), world, from the surface's own tangents
-  const normalAt = (a, l) => {
-    const p0 = worldAt(a, l), pa = worldAt(a + 0.3, l), pl = worldAt(a, l + 0.3);
-    let n = v3.norm(v3.cross(v3.sub(pa, p0), v3.sub(pl, p0)));
-    const out = v3.norm(v3.sub(p0, toWorld(centre(a))));
-    if (v3.dot(n, out) < 0) n = v3.mul(n, -1);
-    return n;
-  };
-  // features: the paths densified every 2 mm in (a, l)
-  const dens = (path) => {
-    const pts = [];
-    for (let i = 0; i < path.length - 1; i++) {
-      const [a0, l0] = path[i], [a1, l1] = path[i + 1], n = Math.max(1, Math.ceil(Math.hypot(a1 - a0, l1 - l0) / 0.2));
-      for (let k = 0; k < n; k++) pts.push([a0 + (a1 - a0) * k / n, l0 + (l1 - l0) * k / n]);
-    }
-    pts.push(path[path.length - 1]);
-    return pts;
-  };
-  const feats = [
-    ...site.veins.map((v) => ({ ...v, kind: 'vein', pts: dens(v.path) })),
-    ...(site.distractors || []).map((d) => ({ ...d, pts: dens(d.path) })),
-  ];
-  return { site, siteKey, O, Ax, L, N, wrap, restAt, worldAt, foundAt, toWorld, fromWorld, paramOf, normalAt, feats, radiusAt };
-}
-
-/* Distance (cm) from (a, l) to a feature's path, where on it, and its direction there. */
-function nearest(f, a, l) {
-  let best = { d: Infinity, i: 0 };
-  for (let i = 0; i < f.pts.length; i++) {
-    const d = Math.hypot(f.pts[i][0] - a, f.pts[i][1] - l);
-    if (d < best.d) best = { d, i };
-  }
-  const i0 = Math.max(0, best.i - 1), i1 = Math.min(f.pts.length - 1, best.i + 1);
-  const t = [f.pts[i1][0] - f.pts[i0][0], f.pts[i1][1] - f.pts[i0][1]], tl = Math.hypot(...t) || 1;
-  const tan = [t[0] / tl, t[1] / tl];
-  // signed across: to the left of the direction of flow (toward +l for a vein running up the arm)
-  const dp = [a - f.pts[best.i][0], l - f.pts[best.i][1]];
-  const across = -dp[0] * tan[1] + dp[1] * tan[0];
-  return { dist: best.d, at: f.pts[best.i], tan, across, i: best.i };
-}
-const minDist = (pts, a, l) => (pts && pts.length ? Math.min(...pts.map((p) => Math.hypot(p[0] - a, p[1] - l))) : Infinity);
-
 /* ---------------------------------------------------------------- three.js: the room */
-function makeRoom() {
-  const { THREE, three } = ctx;
-  const group = new THREE.Group(); group.name = 'ivRoom';
-  three.scene.add(group);
-  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.05, ...o });
-  // a treatment room's light: soft from above, a little warmth on the skin
-  const hemi = new THREE.HemisphereLight(0xfff6ee, 0x3a4250, 0.9);
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(30, 80, 20);
-  group.add(hemi, sun);
-  // the arm board, padded and covered
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat(0x2b3f5c, { roughness: 0.85 }));
-  board.receiveShadow = true; group.add(board);
-  // ---- the catheter kit (a closed system, after the BeeDee Nexivo Diffuzics): needle; clear catheter;
-  // hub with gauge-coloured wings; grey needle housing with its flash chamber; extension set of
-  // clear tubing, navy pinch clip and navy port under a clear cap. Kit frame: +x to the tip, +y out
-  // of the skin, z across.
-  const kit = new THREE.Group(); group.add(kit);
-  const gaugeCol = new THREE.Color(P.gauges[setup.gauge].color);
-  const clear = (c = 0xf3f7fa, o = 0.5) => mat(c, { transparent: true, opacity: o, roughness: 0.15, depthWrite: false });
-  const NAVY = 0x1d2563;
-  const alongX = (m, x = 0) => { m.rotation.z = -Math.PI / 2; m.position.x = x; return m; };
-  const needle = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.2, 10), mat(0xd9dde2, { metalness: 0.9, roughness: 0.2 })));
-  const cathM = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.066, 2.5, 12), clear(0xf6f8fa, 0.7)));
-  const sheath = new THREE.Group();
-  sheath.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 2.6, 14), clear(0xbfdcf5, 0.5)), -0.8));
-  sheath.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.5, 14), mat(0x2f6fd6)), 0.55));
-  const hub = new THREE.Group();
-  hub.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.8, 16), clear(0xeef4f8, 0.55))));
-  hub.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.7, 12), mat(gaugeCol))));
-  // the wings: a rounded triangle each side, flat on the skin
-  const wingShape = (sd) => {
-    const sh = new THREE.Shape();
-    sh.moveTo(0.3, 0.18 * sd); sh.quadraticCurveTo(-0.1, 0.7 * sd, -0.55, 1.05 * sd);
-    sh.quadraticCurveTo(-0.72, 1.1 * sd, -0.72, 0.9 * sd); sh.lineTo(-0.6, 0.18 * sd); sh.closePath();
-    return sh;
-  };
-  const wings = [];
-  for (const sd of [1, -1]) {
-    const w = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape(sd), { depth: 0.05, bevelEnabled: false }), mat(gaugeCol, { side: THREE.DoubleSide }));
-    w.rotation.x = Math.PI / 2; w.position.y = -0.14; w.frustumCulled = false; hub.add(w);
-    w.userData = { rest: w.geometry.attributes.position.array.slice() };
-    wings.push(w);
-  }
-  const housing = new THREE.Group();
-  const chamber = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.55, 14), clear(0xffffff, 0.35)), -0.3);
-  const flashFill = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12), new THREE.MeshBasicMaterial({ color: 0x9a0a12 })), -0.3);
-  // the grey safety housing: a long rounded body, a lighter push-off tab with ridges on top
-  const body = new THREE.Group(); body.scale.set(1, 0.78, 1.3); body.position.x = -1.95;
-  body.add(alongX(new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 2.5, 6, 16), mat(0xa9adb2, { roughness: 0.6 }))));
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.55), mat(0xd3d6d9));
-  tab.position.set(-1.3, 0.27, 0);
-  housing.add(chamber, flashFill, body, tab);
-  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), mat(0xb9bdc1)); r.position.set(-0.8 - i * 0.2, 0.32, 0); housing.add(r); }
-  // the extension set
-  const extRest = { curve: [[-0.3, 0, -0.25], [-1.0, 0.05, -1.3], [-1.8, 0.05, -2.0], [-2.6, 0.05, -2.3], [-3.5, 0.05, -2.45], [-4.45, 0.05, -2.4]],
-    clamp: [-2.6, 0.12, -2.3], port: [-6.3, 0.05, -2.4], cap: [-7.15, 0.05, -2.4] };
-  const tubeCurve = new THREE.CatmullRomCurve3(extRest.curve.map((p) => new THREE.Vector3(...p)));
-  const tubing = new THREE.Mesh(new THREE.TubeGeometry(tubeCurve, 40, 0.1, 8, false), clear(0xf4f8fb, 0.32));
-  // the pinch clip: a base, a jaw hinged at the back that presses the tube, a hook at the front
-  const clampM = new THREE.Group();
-  const navy = mat(NAVY, { roughness: 0.45 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.55), navy); base.position.y = -0.14;
-  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.55), navy); hook.position.set(0.5, 0.08, 0);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.55), navy); lip.position.set(0.4, 0.3, 0);
-  const pivot = new THREE.Group(); pivot.position.set(-0.5, -0.1, 0);
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.55), navy); jaw.position.set(0.47, 0.2, 0);
-  const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.55), navy); ramp.position.set(0.12, 0.12, 0);
-  pivot.add(jaw, ramp); clampM.add(base, hook, lip, pivot);
-  // the port: a navy body with a gauge-coloured collar at the tubing, a luer end, a clear cap on it
-  const port = new THREE.Group();
-  const prof = [[0.1, 0], [0.16, 0.1], [0.26, 0.45], [0.31, 1.1], [0.3, 1.6], [0.22, 1.95], [0.2, 2.15], [0, 2.15]].map(([r, y]) => new THREE.Vector2(r, y));
-  const portBody = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), navy);
-  portBody.rotation.z = Math.PI / 2; portBody.position.x = 1.85; port.add(portBody);
-  port.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 16), mat(gaugeCol)), 1.55));
-  const portTip = alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.3, 14), mat(0xf2f6f9, { roughness: 0.3 })), -0.45);
-  port.add(portTip);
-  const portCap = new THREE.Group(); portCap.position.x = -0.85; port.add(portCap);
-  portCap.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 14), clear(0xf3f6f8, 0.6))));
-  portCap.add(alongX(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14), mat(0xf6f8f9, { roughness: 0.35 })), -0.32));
-  clampM.position.set(...extRest.clamp); port.position.set(...extRest.port);
-  // the blood in the line: a red core in the tubing, shown as far along as it has come
-  const bloodTube = new THREE.Mesh(new THREE.TubeGeometry(tubeCurve, 40, 0.075, 6, false), new THREE.MeshBasicMaterial({ color: 0x8a0d16 }));
-  bloodTube.geometry.setDrawRange(0, 0);
-  const ext = new THREE.Group(); ext.add(tubing, bloodTube, clampM, port);
-  // the hands that break the seal: a gloved thumb and finger pinching the wings and flash chamber,
-  // another pair on the needle housing; the first pair rides forward with the catheter
-  const glove = mat(0x6b8fd6, { roughness: 0.45 });
-  // a gloved finger, tip toward -z: the last joint (rounded, its pad a little flat) and the one
-  // behind it, bent up slightly at the knuckle between
-  const gloveFinger = (r, pad) => {
-    const f = new THREE.Group();
-    const tipPts = [[0, 0], [r, 0.02], [r * 1.02, 0.42], [r * 0.95, 0.68], [r * 0.8, 0.86], [r * 0.52, 0.96], [r * 0.2, 1.0], [0, 1.01]];
-    const tip = new THREE.LatheGeometry(tipPts.map(([a, b]) => new THREE.Vector2(a, b)), 18);
-    tip.scale(1, 1, 0.8);                       // (the pad: flatter than round)
-    const dist = new THREE.Mesh(tip, glove); dist.rotation.x = -Math.PI / 2; f.add(dist);
-    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.02, 14, 10), glove); knuckle.scale.set(1, 0.82, 1); f.add(knuckle);
-    const mid = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.1, 1.1, 16), glove);
-    mid.scale.set(1, 1, 0.84); mid.rotation.x = Math.PI / 2 + 0.18 * pad; mid.position.set(0, 0.1 * pad, 0.55); f.add(mid);
-    return f;
-  };
-  const pinch = (parent, x) => {
-    const gp = new THREE.Group();
-    // thumb above, finger below, their pads on the plastic
-    for (const [y, r, pad] of [[0.42, 0.23, 1], [-0.4, 0.2, -1]]) {
-      const f = gloveFinger(r, pad); f.position.set(x, y, 0.15); gp.add(f);
-    }
-    gp.visible = false; parent.add(gp); return gp;
-  };
-  const hands = [pinch(hub, -0.15), pinch(housing, -1.7)];
-  kit.add(needle, cathM, hub, housing, ext, sheath);
-  kit.visible = false;
-  // the flush on the port: a 10 mL PosiFlusher (its white cap already off)
-  const fsy = buildFlushSyringe(THREE, mat, clear);
-  const syringe = fsy.group, saline = fsy.saline, sBlood = fsy.sBlood, plunger = fsy.plunger;
-  fsy.cap.visible = false;
-  syringe.visible = false; group.add(syringe);
-  // the cap after the flush: a clear, faintly violet needleless connector, ribbed at its collar
-  // (built along +y, out of the port)
-  const luer = new THREE.Group();
-  const lc = clear(0xcfc8f2, 0.6);
-  const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.8, 16), lc); lb.position.y = 0.38; luer.add(lb);
-  for (const y of [0.06, 0.18]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 16), lc); r.position.y = y; luer.add(r); }
-  const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16), mat(0xf2f0fa, { transparent: true, opacity: 0.9 })); seal.position.y = 0.8; luer.add(seal);
-  luer.visible = false; group.add(luer);
-  // blood spilled at an open port
-  const leak = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.02, 24), new THREE.MeshBasicMaterial({ color: 0x7a0a12, transparent: true, opacity: 0.85 }));
-  leak.visible = false; group.add(leak);
-  // the alcohol swab, under the fingers while scrubbing
-  const swab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 2.2), mat(0xfafafa, { roughness: 0.95 }));
-  swab.visible = false; group.add(swab);
-  // the tourniquet, the traction thumb, the gauze
-  // (an orange latex strip)
-  const band = new THREE.Mesh(new THREE.BufferGeometry(), mat(0xe8875a, { side: THREE.DoubleSide, roughness: 0.8 }));
-  band.visible = false; group.add(band);
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.8, 1.6, 6, 12), mat(0x6b8fd6, { roughness: 0.6 }));
-  thumb.visible = false; group.add(thumb);
-  const gauze = new THREE.Mesh(new THREE.BoxGeometry(4, 0.25, 4), mat(0xffffff, { roughness: 0.95 }));
-  gauze.visible = false; group.add(gauze);
-  const finger = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), mat(0x6b8fd6, { transparent: true, opacity: 0.85 }));
-  finger.visible = false; group.add(finger);
-  R3 = { group, board, kit, needle, cathM, hub, housing, flashFill, ext, clampM, clampJaw: pivot, wings, sheath, hands, port, portCap, portTip, bloodTube, tubing, extRest, extAt: extRest, drapeKey: '',
-    syringe, plunger, saline, sBlood, luer, swab, leak, band, thumb, gauze, finger, patch: null, rings: [], blood: null };
-  R3.prep = buildPrep(THREE, mat, clear, group);
+// the models' code, the hand and the room round it: fetched once, when the mode is first opened
+let parts = null;
+function loadParts() {
+  parts ||= Promise.all([import('./ivKit.js'), import('./ivArm.js'), import('./ivRoom.js')]).then(async ([k, a, r]) => {
+    suite = r.buildRoom(ctx.three.renderer); await Promise.all([k.loadParts(import.meta.env?.BASE_URL || '/'), suite.ready]); KIT = k; ARM = a; SUITE = r;
+    suite.group.visible = false; ctx.three.scene.add(suite.group);
+  }).catch((e) => { parts = null; throw e; });
+  return parts;
 }
-/* The room's models built into another scene (the IV process animation, anim/films/iv.js): made
-   exactly as makeRoom makes them, with the setters that shape the supplies bound to them. The
-   room's own state (its context, its models, the chosen gauge) is left as it was. */
-export function buildIVModels(THREE, scene, gauge = '20') {
-  const keep = { ctx, R3, gauge: setup.gauge };
-  ctx = { THREE, three: { scene } }; setup.gauge = gauge;
-  try {
-    makeRoom();
-    const out = R3;
-    const bound = (f) => (...a) => { const k = R3; R3 = out; try { return f(...a); } finally { R3 = k; } };
-    Object.assign(out, { setLid: bound(setLid), paintLid: bound(paintLid), setStrip: bound(setStrip), setSleeve: bound(setSleeve) });
-    out.paintLid(); out.setLid(0);
-    return out;
-  } finally { ctx = keep.ctx; R3 = keep.R3; setup.gauge = keep.gauge; }
+function makeRoom() {
+  R3 = KIT.buildThings({ renderer: ctx.three.renderer, gauge: setup.gauge }); ctx.three.scene.add(R3.group);
+  R3.dress = ARM.buildDressing(R3.M); R3.pool = ARM.buildPool(R3.M); R3.group.add(R3.dress, R3.pool);
+  R3.flow = KIT.makeFlow(); Object.assign(R3, { patch: null, rings: [], tilt: 0, tiltTo: 0, join: 0, joinCap: 0, drew: 0, stirred: 0 });
 }
 function disposeRoom() {
   if (!R3) return;
-  ctx.three.scene.remove(R3.group);
-  R3.group.traverse((o) => {
-    o.geometry?.dispose?.();
-    // (a mesh may carry one material or one per face)
-    for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); m.dispose?.(); }
-  });
-  R3 = null;
+  limb?.restore(); limb?.clear();
+  ctx.three.scene.remove(R3.group); KIT.dropThings(R3); R3 = null;
 }
+// the skin of the arm on show, as something to touch (kept: it takes a moment to make)
+const limbs = new Map();
+function skinOf(group) {
+  group.updateWorldMatrix(true, true); const key = group.uuid + group.matrixWorld.elements.map((v) => v.toFixed(3)).join();
+  if (!limbs.has(key)) { if (limbs.size > 3) limbs.clear(); limbs.set(key, ARM.makeLimb(group)); }
+  return limbs.get(key);
+}
+function buildPatch() { R3.patch = ARM.buildPatch(G, R3.group, { light: suite.sun }); limb.clear(); limb.add(R3.patch.mesh); }
 
-/* The working area's patch: a grid over (a, l) laid on the skin, carrying one canvas. */
-const PX_PER_CM = 48;
-function buildPatch() {
-  const { THREE } = ctx;
-  const pr = G.site.patch, a0 = pr.along[0], a1 = pr.along[1], l0 = pr.lateral[0], l1 = pr.lateral[1];
-  const na = Math.ceil((a1 - a0) / 0.4), nl = Math.ceil((l1 - l0) / 0.4);
-  const pos = [], uv = [], idx = [], ok = [];
-  const grid = [];
-  for (let i = 0; i <= na; i++) for (let j = 0; j <= nl; j++) {
-    const a = a0 + (a1 - a0) * i / na, l = l0 + (l1 - l0) * j / nl;
-    grid.push({ w: G.worldAt(a, l), n: G.normalAt(a, l), a, l, found: G.foundAt(a, l) });
-  }
-  // smoothed a few passes: found voxel by voxel (1.5 mm on the arm) the surface is stepped, and a
-  // vein drawn on it wavers
-  const at = (i, j) => grid[i * (nl + 1) + j];
-  for (let pass = 0; pass < 4; pass++) {
-    const nxt = grid.map((g) => g.w.slice());
-    for (let i = 1; i < na; i++) for (let j = 1; j < nl; j++) {
-      const c = at(i, j).w, s4 = [at(i - 1, j).w, at(i + 1, j).w, at(i, j - 1).w, at(i, j + 1).w];
-      for (let k = 0; k < 3; k++) nxt[i * (nl + 1) + j][k] = 0.5 * c[k] + 0.125 * (s4[0][k] + s4[1][k] + s4[2][k] + s4[3][k]);
-    }
-    grid.forEach((g, k) => { g.w = nxt[k]; });
-  }
-  for (const g of grid) {
-    // lifted 2.5 mm: the voxels are found to half a voxel (0.75 mm on the arm), and the smoothed
-    // skin mesh over them sits up to a millimetre outside — at 0.25 mm the patch was buried in it
-    pos.push(g.w[0] + g.n[0] * 0.25, g.w[1] + g.n[1] * 0.25, g.w[2] + g.n[2] * 0.25);
-    uv.push((g.l - l0) / (l1 - l0), (g.a - a0) / (a1 - a0));
-    // off the limb's edge the skin search finds nothing and folds back inside: hidden
-    ok.push(1, 1, 1, g.found ? 1 : 0);
-  }
-  for (let i = 0; i < na; i++) for (let j = 0; j < nl; j++) {
-    const k = i * (nl + 1) + j;
-    idx.push(k, k + nl + 1, k + 1, k + 1, k + nl + 1, k + nl + 2);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(ok, 4));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  const cv = document.createElement('canvas');
-  cv.width = Math.round((l1 - l0) * PX_PER_CM); cv.height = Math.round((a1 - a0) * PX_PER_CM);
-  const tex = new THREE.CanvasTexture(cv);
-  // (uv.y runs with `a` from the canvas's top row: unflipped, or every vein is drawn mirrored along the limb;
-  // both sides drawn, as the grid's winding faces in on the hand's flat frame)
-  tex.flipY = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, vertexColors: true, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  m.renderOrder = 5;
-  R3.group.add(m);
-  R3.patch = { mesh: m, cv, g: cv.getContext('2d'), tex, a0, a1, l0, l1, na, nl, grid };
-}
-// The veins as seen through the skin, as a finished layer. Costly to make (two wide blurs and a
-// mask per pixel), so made once for each state that changes it — the tourniquet's fill in 5% steps,
-// the difficulty, the attempt — and laid down as it is on every other repaint.
+// The veins as seen through the skin (ivArm.js veinArt). Costly to make, so made once for each state that
+// changes them: the tourniquet's fill in tenths, the difficulty, the attempt.
 function veinLayer(fill) {
-  const dif = A.difficulty ?? 0.5;
+  const dif = A.difficulty ?? 0.5, fq = Math.round(fill * 10) / 10, key = `${fq}|${dif}|${A.number}|${G.siteKey}`;
   if (dif >= 1) return null;
-  const { cv } = R3.patch, fq = Math.round(fill * 20) / 20;
-  const key = `${fq}|${dif}|${A.number}|${cv.width}x${cv.height}|${G.siteKey}`;
-  if (veinLayer.key === key) return veinLayer.out;
-  // drawn whole and opaque (no build-up where strokes overlap), then faded along their length by
-  // a mask taken as the brightest of every segment's own visibility
-  const mk2 = () => document.createElement('canvas');
-  const V = veinLayer.V || (veinLayer.V = mk2()), M = veinLayer.M || (veinLayer.M = mk2());
-  const B = veinLayer.B || (veinLayer.B = mk2()), O = veinLayer.O || (veinLayer.O = mk2());
-  V.width = M.width = B.width = O.width = cv.width; V.height = M.height = B.height = O.height = cv.height;
-  const v = V.getContext('2d', { willReadFrequently: true }), mk = M.getContext('2d');
-  mk.fillStyle = '#000'; mk.fillRect(0, 0, M.width, M.height);
-  mk.globalCompositeOperation = 'lighten';
-  v.strokeStyle = 'rgb(74,88,136)'; v.lineCap = mk.lineCap = 'round'; v.lineJoin = 'round';
-  for (const f of G.feats) {
-    if (f.kind !== 'vein') continue;
-    const lw = Math.max(2, f.radius * 2 * (1 + 0.3 * fq) / 10 * PX_PER_CM);
-    v.lineWidth = lw; v.beginPath();
-    f.pts.forEach((q, i) => { const [x, y] = toPx(q[0], q[1]); i ? v.lineTo(x, y) : v.moveTo(x, y); });
-    v.stroke();
-    mk.lineWidth = lw + 20;
-    for (let i = 0; i < f.pts.length - 1; i++) {
-      const k = veinShow(f, i, dif, fq);
-      if (k < 0.01) continue;
-      const [x0, y0] = toPx(...f.pts[i]), [x1, y1] = toPx(...f.pts[i + 1]);
-      mk.strokeStyle = `rgb(${Math.round(k * 255)},0,0)`;
-      mk.beginPath(); mk.moveTo(x0, y0); mk.lineTo(x1, y1); mk.stroke();
-    }
-  }
-  // (softened, so the fade runs along the vein rather than stepping segment by segment)
-  const bk = B.getContext('2d', { willReadFrequently: true });
-  bk.filter = 'blur(9px)'; bk.drawImage(M, 0, 0);
-  const vd = v.getImageData(0, 0, V.width, V.height), md = bk.getImageData(0, 0, B.width, B.height).data;
-  const base = 0.2 + 0.22 * fq;
-  for (let o = 3; o < vd.data.length; o += 4) vd.data[o] = vd.data[o] * md[o - 3] / 255 * base;
-  v.putImageData(vd, 0, 0);
-  // (seen through the skin: a wide haze and, over it, a soft core — no edge anywhere)
-  const og = O.getContext('2d'); og.clearRect(0, 0, O.width, O.height);
-  og.filter = 'blur(14px)'; og.globalAlpha = 0.85; og.drawImage(V, 0, 0);
-  og.filter = 'blur(6px)'; og.globalAlpha = 0.5; og.drawImage(V, 0, 0);
-  veinLayer.key = key; veinLayer.out = O;
-  return O;
+  if (veinLayer.key !== key || veinLayer.of !== R3.patch) Object.assign(veinLayer, { key, of: R3.patch, out: ARM.veinArt(G, R3.patch, { fill: fq, seed: A.number || 1, show: (f, i) => veinShow(f, i, dif, fq) }) });
+  return veinLayer.out;
 }
 // how much of a vein shows at its i-th point (0..1). What shows is what a real arm shows first: a
 // bigger, shallower vein, a fuller one, a junction; and in stretches, not end to end (the stretches
@@ -421,7 +97,7 @@ function veinShow(f, i, dif, fill) {
   const amp = Math.min(1, dif * 1.6);
   k *= (1 - amp) + amp * veinWave(f, i);
   if ((f.joins || []).some(([ja, jl]) => Math.hypot(a - ja, l - jl) < 0.8)) k += 0.25;
-  const t = (k - (dif - 0.12)) / 0.24;
+  const t = (k - (dif - 0.2)) / 0.4;
   return Math.max(0, Math.min(1, t * t * (3 - 2 * t)));
 }
 // where along a vein it runs nearer the skin (1) or dives (0): this attempt's own pattern
@@ -435,22 +111,9 @@ function veinDepthAt(f, i) {
   const amp = Math.min(1, (A?.difficulty ?? 0.5) * 1.6);
   return f.depth * (1 + 0.35 * amp * (1 - 2 * veinWave(f, i)));
 }
-// the smoothed skin at (a, l), and its normal: bilinear over the patch's own grid (the surface the
-// dressing is painted 2.5 mm out from), clamped at the patch's edge
-function skinAt(a, l) {
-  const P3 = R3.patch, { na, nl, grid } = P3;
-  const fi = Math.max(0, Math.min(na - 1e-6, (a - P3.a0) / (P3.a1 - P3.a0) * na));
-  const fj = Math.max(0, Math.min(nl - 1e-6, (l - P3.l0) / (P3.l1 - P3.l0) * nl));
-  const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, w = fj - j;
-  const g00 = grid[i * (nl + 1) + j], g01 = grid[i * (nl + 1) + j + 1], g10 = grid[(i + 1) * (nl + 1) + j], g11 = grid[(i + 1) * (nl + 1) + j + 1];
-  const mix = (k) => (g00[k].map((_, c) => (1 - u) * ((1 - w) * g00[k][c] + w * g01[k][c]) + u * ((1 - w) * g10[k][c] + w * g11[k][c])));
-  return { p: mix('w'), n: v3.norm(mix('n')) };
-}
-// (a, l) cm -> the patch canvas, px
-const toPx = (a, l) => [(l - R3.patch.l0) * PX_PER_CM, (a - R3.patch.a0) * PX_PER_CM];
-
 /* ---- the clean grid: 2 mm cells over a 6 cm square round the mark */
 const CG = { n: 31, cell: 0.2 };
+const PXCM = () => ARM.PX;
 function cleanCells() {
   if (!A.clean.cells) A.clean.cells = new Uint8Array(CG.n * CG.n);
   return A.clean.cells;
@@ -459,91 +122,23 @@ function cleanCells() {
 /* ---------------------------------------------------------------- painting the skin */
 function paint() {
   if (!R3?.patch || !A) return;
-  const { g, cv, tex } = R3.patch;
-  g.clearRect(0, 0, cv.width, cv.height);
-  const fill = A.tq.fill;
-  // the veins under the skin: bluish, soft, fuller with the tourniquet, and as visible as the
-  // difficulty allows (0: every vein drawn plainly; 0.5: the larger, shallower ones and their
-  // junctions, in stretches; 1: none, palpation only)
-  const vl = veinLayer(fill);
-  if (vl) g.drawImage(vl, 0, 0);
-  if (A.mark) {
-    const [mx, my] = toPx(A.mark.a, A.mark.l);
-    // the prep: wet, then dry
-    const cells = A.clean.cells;
-    if (cells) {
-      // a wet sheen where the pad has been, soft-edged (drawn opaque into a mask, then laid down
-      // once: overlapping translucent cells mottled); dry, it all but vanishes
-      const off = paint.mask || (paint.mask = document.createElement('canvas'));
-      off.width = cv.width; off.height = cv.height;
-      const o = off.getContext('2d');
-      o.fillStyle = '#d0e4ff';
-      const half = (CG.n - 1) / 2, s = CG.cell * PX_PER_CM * 1.3;
-      for (let i = 0; i < CG.n; i++) for (let j = 0; j < CG.n; j++) {
-        if (!cells[i * CG.n + j]) continue;
-        // (cells are in the vein's frame: i along, j across)
-        const da = (i - half) * CG.cell, dl = (j - half) * CG.cell;
-        const [x, y] = toPx(A.mark.a + da * A.mark.tan[0] - dl * A.mark.tan[1], A.mark.l + da * A.mark.tan[1] + dl * A.mark.tan[0]);
-        o.fillRect(x - s / 2, y - s / 2, s, s);
-      }
-      g.save(); g.filter = 'blur(5px)'; g.globalAlpha = A.clean.dry ? 0.07 + 0.31 * Math.max(0, 1 - (A.t - (A.clean.dryAt ?? A.t)) / 12) : 0.38;
-      g.drawImage(off, 0, 0); g.restore();
+  const P3 = R3.patch, cells = A.mark && A.clean.cells, s = { veins: veinLayer(A.tq.fill), mark: A.mark ? { a: A.mark.a, l: A.mark.l } : null, bruise: A.hematoma, swell: Math.min(1, A.infiltration / 2) };
+  if (cells) {
+    // the prep: wet where the pad has been, then dry (drawn into a mask, then laid down once)
+    const off = paint.mask || (paint.mask = document.createElement('canvas')), px = PXCM(); off.width = P3.cv.width; off.height = P3.cv.height;
+    const o = off.getContext('2d'), half = (CG.n - 1) / 2, w = CG.cell * px * 1.3; o.fillStyle = '#e6b9a8';
+    for (let i = 0; i < CG.n; i++) for (let j = 0; j < CG.n; j++) {
+      if (!cells[i * CG.n + j]) continue;
+      // (cells are in the vein's frame: i along, j across)
+      const da = (i - half) * CG.cell, dl = (j - half) * CG.cell, [x, y] = P3.toPx(A.mark.a + da * A.mark.tan[0] - dl * A.mark.tan[1], A.mark.l + da * A.mark.tan[1] + dl * A.mark.tan[0]);
+      o.fillRect(x - w / 2, y - w / 2, w, w);
     }
-    // the target circle (Guided)
-    if (A.mode === 'guided' && IV.currentStep(A) === 'clean') {
-      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.setLineDash([6, 5]); g.lineWidth = 2;
-      g.beginPath(); g.arc(mx, my, P.clean.radiusMM / 10 * PX_PER_CM, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]);
-    }
-    // haematoma and infiltration
-    if (A.hematoma > 0) {
-      const r = (0.5 + 2.2 * A.hematoma) * PX_PER_CM, gr = g.createRadialGradient(mx, my, 0, mx, my, r);
-      gr.addColorStop(0, `rgba(70,20,60,${0.75 * A.hematoma})`); gr.addColorStop(1, 'rgba(70,20,60,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(mx, my, r, 0, 2 * Math.PI); g.fill();
-    }
-    if (A.infiltration > 0) {
-      const tip = siteOfTip(), r = (0.6 + 1.2 * Math.min(1, A.infiltration / 2)) * PX_PER_CM;
-      const gr = g.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], r);
-      gr.addColorStop(0, 'rgba(255,255,250,0.7)'); gr.addColorStop(1, 'rgba(255,255,250,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(tip[0], tip[1], r, 0, 2 * Math.PI); g.fill();
-    }
-    // the mark
-    g.fillStyle = '#7a3fd0'; g.beginPath(); g.arc(mx, my, 4, 0, 2 * Math.PI); g.fill();
-    // the dressing, a Teggaderm IV: a cloth border, a clear window over the site, and a notch at the
-    // hub's end the catheter leaves through. Local x runs along the vein (toward the heart), y across.
-    if (A.dressing.placed) {
-      const ang = Math.atan2(A.mark.tan[0], A.mark.tan[1]);
-      const [dx, dy] = toPx(A.dressingAt.a, A.dressingAt.l);
-      g.save(); g.translate(dx, dy); g.rotate(ang);
-      const C = PX_PER_CM, X = 3.5 * C, Y = 3 * C, r = 0.6 * C, nx = -1.7 * C, ny = 0.3 * C;
-      const rr = (x0, y0, x1, y1, k) => { g.moveTo(x0 + k, y0); g.arcTo(x1, y0, x1, y1, k); g.arcTo(x1, y1, x0, y1, k); g.arcTo(x0, y1, x0, y0, k); g.arcTo(x0, y0, x1, y0, k); g.closePath(); };
-      // the outline, the notch cut into its back edge; the window a hole in the border
-      g.beginPath();
-      g.moveTo(-X, -ny); g.lineTo(nx, -ny); g.lineTo(nx, ny); g.lineTo(-X, ny);
-      g.arcTo(-X, Y, 0, Y, r); g.arcTo(X, Y, X, 0, r); g.arcTo(X, -Y, 0, -Y, r); g.arcTo(-X, -Y, -X, -ny, r); g.closePath();
-      rr(-1.3 * C, -2 * C, 2.6 * C, 2 * C, 0.4 * C);
-      g.fillStyle = 'rgba(244,238,222,0.85)'; g.fill('evenodd');
-      // the window: clear film, a faint blue edge
-      g.beginPath(); rr(-1.3 * C, -2 * C, 2.6 * C, 2 * C, 0.4 * C);
-      g.fillStyle = 'rgba(232,243,252,0.22)'; g.fill();
-      g.strokeStyle = 'rgba(140,180,215,0.7)'; g.lineWidth = 2; g.stroke();
-      // the cloth's weave on the border
-      g.strokeStyle = 'rgba(205,196,172,0.45)'; g.lineWidth = 1;
-      for (let x = -X + 6; x < X; x += 7) { g.beginPath(); g.moveTo(x, -Y + 4); g.lineTo(x, -2 * C - 4); g.moveTo(x, 2 * C + 4); g.lineTo(x, Y - 4); g.stroke(); }
-      // the edges: pressed down, they show bright (0 front, 1 and 3 the sides, 2 the notched back)
-      g.lineWidth = 5;
-      A.dressing.edges.forEach((on, i) => {
-        g.strokeStyle = on ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.3)';
-        g.beginPath();
-        if (i === 0) { g.moveTo(X, -Y + r); g.lineTo(X, Y - r); }
-        if (i === 1) { g.moveTo(-X + r, -Y); g.lineTo(X - r, -Y); }
-        if (i === 2) { g.moveTo(-X, -Y + r); g.lineTo(-X, -ny); g.moveTo(-X, ny); g.lineTo(-X, Y - r); }
-        if (i === 3) { g.moveTo(-X + r, Y); g.lineTo(X - r, Y); }
-        g.stroke();
-      });
-      g.restore();
-    }
+    s.wet = off; s.wetA = A.clean.dry ? 0.02 + 0.6 * Math.max(0, 1 - (A.t - (A.clean.dryAt ?? A.t)) / 12) : 1;
   }
-  tex.needsUpdate = true;
+  // the target circle (Guided)
+  if (A.mode === 'guided' && A.mark && IV.currentStep(A) === 'clean') s.ring = P.clean.radiusMM / 10;
+  if (A.infiltration > 0) { const t = siteOfTip(); s.swellAt = { a: t[0], l: t[1] }; }
+  ARM.paintSkin(P3, s);
 }
 // would a dressing laid at h (7 cm along the vein, 6 across) cover the insertion site and both of
 // the catheter's wings?
@@ -566,11 +161,11 @@ function dressingCovers(h) {
   }
   return true;
 }
-// where the catheter's tip is on the patch canvas
+// where the catheter's tip is, on the skin: [a, l]
 function siteOfTip() {
   const q = IV.catheterTip(A), m = A.mark;
   const da = q[0] / 10, dl = (q[1] - m.lateral) / 10;
-  return toPx(m.a + da * m.tan[0] - dl * m.tan[1], m.l + da * m.tan[1] + dl * m.tan[0]);
+  return [m.a + da * m.tan[0] - dl * m.tan[1], m.l + da * m.tan[1] + dl * m.tan[0]];
 }
 
 /* ---------------------------------------------------------------- the needle frame */
@@ -591,22 +186,16 @@ function engineToWorld(F, q) {
   return v3.add(F.E, v3.add(v3.mul(F.X, q[0] / 10), v3.add(v3.mul(F.Y, (q[1] - A.mark.lateral) / 10), v3.mul(F.Z, q[2] / 10))));
 }
 function engineDirWorld(F, d) { return v3.norm(v3.add(v3.mul(F.X, d[0]), v3.add(v3.mul(F.Y, d[1]), v3.mul(F.Z, d[2])))); }
-function orient(obj, pos, dir, up) {
-  const { THREE } = ctx;
-  const x = new THREE.Vector3(...dir).normalize();
-  const z = new THREE.Vector3().crossVectors(x, new THREE.Vector3(...up)).normalize();
-  const y = new THREE.Vector3().crossVectors(z, x).normalize();
-  obj.matrix.makeBasis(x, y, z); obj.matrix.setPosition(...pos);
-  obj.matrixAutoUpdate = false; obj.matrixWorldNeedsUpdate = true;
-}
+const orient = (obj, pos, dir, up) => KIT.orient(obj, pos, dir, up);
 
 /* ---------------------------------------------------------------- the prep table
    Supplies are opened beside the patient on a steel table: the alcohol swab torn open at its notched
    corner and the swab taken out; the IV's pack peeled open from its tab, the IV lifted out, and its
    seal broken in hand (the catheter slid a millimetre off the needle and back) before it goes to
    the arm. Prep-table frame: X along the limb, Y up, Z toward the patient. */
+// (where each thing lies on it, as ivKit.js lays them)
 const SWAB_AT = [-13, 0, 4], PACK_AT = [6, 0, -4], KIT_IN_PACK = [5.2, 0.45, 0.78];
-const SHARPS_AT = [-10, 0, -7], FLUSH_AT = [-2.5, 0, 6], TEGA_AT = [10.5, 0, 6.5], CAPP_AT = [16, 0, -6], GAUZE_AT = [17, 0, 4], TQ_AT = [-2, 0, 11.8];
+const SHARPS_AT = [-10, 0, -7], FLUSH_AT = [-2.5, 0, 6];
 const PREP0 = { swab: 'closed', swabT: 0, swabPop: 0, swabLift: 0, pack: 'closed', packT: 0, lift: 0, sealPeak: 0, atSite: false,
   flush: 'closed', flushT: 0, flushLift: 0, capOff: 0, sharps: 'held', sharpT: 0, flip: 0, drop: 0 };
 const PREP = { ...PREP0 };
@@ -614,366 +203,8 @@ function resetPrep() { Object.assign(PREP, PREP0); }
 const kitAtSite = () => !!A && (A.done.has('seal') || A.needle.inSkin || PREP.atSite);
 // the spent needle is in hand, on its way to the sharps container
 const sharpsStage = () => !!A && A.needle.shielded && !A.needle.disposed && !A.ended;
-const SLEEVE = { L: 15.5, W: 3.8 };
-const LID = { L: 13.6, W: 7.4, x0: -6.8, nx: 72, nz: 8, y: 1.25, curl: 0.35, tab: 1.1 };
+const SLEEVE = { L: 15.5 }, LID = { L: 13.6, W: 7.4, x0: -6.8, y: 1.25 };
 
-function buildPrep(THREE, mat, clear, group) {
-  const g = new THREE.Group(); group.add(g);
-  const ax = (m, x = 0) => { m.rotation.z = -Math.PI / 2; m.position.x = x; return m; };
-  const canvasTex = (w, h, draw) => {
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-  };
-  const table = new THREE.Mesh(new THREE.BoxGeometry(40, 0.6, 26), mat(0x8e979f, { metalness: 0.5, roughness: 0.45 }));
-  table.position.y = -0.3; g.add(table);
-
-  // ---- the alcohol swab: a printed foil packet; the strip across its top tears off from the notch,
-  // left to right, and the swab inside rides up out of the opening
-  const sw = new THREE.Group(); sw.position.set(...SWAB_AT); g.add(sw);
-  const stex = canvasTex(256, 256, (c) => {
-    c.fillStyle = '#f6f7f9'; c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = '#cfd4da'; c.lineWidth = 1;
-    for (let i = 8; i < 250; i += 5) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 11); c.moveTo(i, 245); c.lineTo(i, 256); c.moveTo(0, i); c.lineTo(11, i); c.moveTo(245, i); c.lineTo(256, i); c.stroke(); }
-    c.fillStyle = '#2f74c0'; c.fillRect(26, 74, 204, 90);
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 'bold 34px Arial, sans-serif';
-    c.fillText('ALCOHOL', 128, 114); c.fillText('SWAB', 128, 152);
-    c.fillStyle = '#2f74c0'; c.font = 'bold 15px Arial, sans-serif'; c.fillText('70% Isopropyl Alcohol', 128, 190);
-    c.fillStyle = '#4c5a68'; c.font = '12px Arial, sans-serif'; c.textAlign = 'left';
-    c.fillText('• For external use only', 40, 214); c.fillText('• Sterile', 40, 230);
-    // the tear: a notch at the top left, a dotted line across
-    c.fillStyle = '#8f99a3'; c.beginPath(); c.moveTo(0, 32); c.lineTo(12, 42); c.lineTo(0, 52); c.closePath(); c.fill();
-    c.strokeStyle = '#a7b0b9'; c.setLineDash([3, 4]); c.lineWidth = 1.5; c.beginPath(); c.moveTo(14, 42); c.lineTo(254, 42); c.stroke();
-    c.setLineDash([]); c.fillStyle = '#8f99a3'; c.font = 'bold 13px Arial, sans-serif'; c.fillText('TEAR →', 18, 32);
-  });
-  const uvFrom = (geo) => {
-    const pos = geo.attributes.position, uv = [];
-    for (let i = 0; i < pos.count; i++) uv.push((pos.getX(i) + 2.75) / 5.5, (pos.getY(i) + 2.75) / 5.5);
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    return geo;
-  };
-  const back = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.08, 4.6), mat(0xe9ecef));
-  back.position.set(0, 0.04, 0.45); sw.add(back);
-  const face = new THREE.Group(); face.rotation.x = -Math.PI / 2; face.position.y = 0.17; sw.add(face);
-  const fs = new THREE.Shape(); fs.moveTo(-2.75, -2.75); fs.lineTo(2.75, -2.75); fs.lineTo(2.75, 1.85); fs.lineTo(-2.75, 1.85); fs.closePath();
-  const sheet = mat(0xffffff, { map: stex, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.15 });
-  face.add(new THREE.Mesh(uvFrom(new THREE.ShapeGeometry(fs)), sheet));
-  const stripGeo = new THREE.PlaneGeometry(5.5, 0.9, 22, 1); stripGeo.translate(0, 2.3, 0); uvFrom(stripGeo);
-  const stripRest = stripGeo.attributes.position.array.slice();
-  const strip = new THREE.Mesh(stripGeo, sheet); face.add(strip);
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.1, 4.0), mat(0xfbfbfa, { roughness: 0.95 }));
-  pad.position.set(0, 0.11, 0.6); sw.add(pad);
-
-  // ---- the IV's pack: a clear blister, the IV laid in it, under a printed paper lid with a pull tab
-  const pk = new THREE.Group(); pk.position.set(...PACK_AT); g.add(pk);
-  const rr = (w, h, r) => {
-    const sh = new THREE.Shape(), x = -w / 2, y = -h / 2;
-    sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + h - r);
-    sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h); sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r);
-    sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return sh;
-  };
-  const floor = new THREE.Mesh(new THREE.ShapeGeometry(rr(13, 7, 0.7)), clear(0xdcecf8, 0.4));
-  floor.material.side = THREE.DoubleSide; floor.rotation.x = -Math.PI / 2; floor.position.y = 0.02; pk.add(floor);
-  const ring = rr(13, 7, 0.7); ring.holes.push(rr(12.3, 6.3, 0.5));
-  const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 1.22, bevelEnabled: false }), clear(0xc9e0f4, 0.5));
-  rim.rotation.x = -Math.PI / 2; pk.add(rim);
-  // the lid: one sheet, folded back over itself as it peels (label above, plain paper beneath)
-  const lidGeo = new THREE.BufferGeometry(), nx = LID.nx, rest = [], uv = [], idx = [];
-  const nz = LID.nz;
-  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
-    const x = LID.x0 + LID.L * i / nx, z = -LID.W / 2 + LID.W * j / nz;
-    rest.push([x, z]); uv.push(i / nx, 1 - j / nz);
-  }
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    const a = i * (nz + 1) + j, c = a + nz + 1;
-    idx.push(a, a + 1, c, c, a + 1, c + 1);
-  }
-  lidGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(rest.length * 3), 3));
-  lidGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  lidGeo.setIndex(idx);
-  const lc = document.createElement('canvas'); lc.width = 1024; lc.height = 557;
-  const ltex = new THREE.CanvasTexture(lc); ltex.colorSpace = THREE.SRGBColorSpace; ltex.anisotropy = 4;
-  const lid = new THREE.Mesh(lidGeo, mat(0xffffff, { map: ltex, roughness: 0.8 }));
-  const lidBack = new THREE.Mesh(lidGeo, mat(0xf1f2f0, { side: THREE.BackSide, roughness: 0.9 }));
-  pk.add(lid, lidBack);
-
-  // ---- the sharps container: yellow, labelled, a black safety tray in its lid hinged at the back,
-  // flipped up to drop what lies on it inside
-  const sh = new THREE.Group(); sh.position.set(...SHARPS_AT); g.add(sh);
-  const yel = mat(0xf2c418, { roughness: 0.45 }), blk = mat(0x1c1e21, { roughness: 0.6 });
-  const shBody = new THREE.Mesh(new THREE.BoxGeometry(16, 9, 9), yel); shBody.position.y = 4.5; sh.add(shBody);
-  const shTex = canvasTex(1024, 512, paintSharpsLabel);
-  const shLabel = new THREE.Mesh(new THREE.PlaneGeometry(12.4, 6.2), mat(0xffffff, { map: shTex, roughness: 0.6 }));
-  shLabel.position.set(-0.9, 4.4, 4.55); sh.add(shLabel);
-  const win = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 1.3, 4, 12), mat(0x3a1012, { roughness: 0.25 }));
-  win.scale.z = 0.12; win.position.set(6.5, 4.6, 4.5); sh.add(win);
-  const shLid = new THREE.Mesh(new THREE.BoxGeometry(16.6, 1.4, 9.6), yel); shLid.position.y = 9.7; sh.add(shLid);
-  for (const lx of [-5.5, 5.5]) { const k = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.5, 2.2), yel); k.position.set(lx, 10.6, 0.3); sh.add(k); }
-  const hole = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.06, 5.6), blk); hole.position.set(0, 10.42, 0.4); sh.add(hole);
-  const latch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.9, 0.5), blk); latch.position.set(0, 9.1, 4.85); sh.add(latch);
-  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.7, 0.1), mat(0x2c2f33)); r.position.set(-0.75 + i * 0.5, 9.1, 5.13); sh.add(r); }
-  for (const ex of [-8.45, 8.45]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.7, 1.8), blk); l.position.set(ex, 9.6, 0); sh.add(l); }
-  const trayPivot = new THREE.Group(); trayPivot.position.set(0, 10.55, -2.4); sh.add(trayPivot);
-  const tplate = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.18, 5.4), blk); tplate.position.set(0, 0.09, 2.7); trayPivot.add(tplate);
-  const tlip = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.8, 0.22), blk); tlip.position.set(0, 0.4, 5.3); trayPivot.add(tlip);
-  for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 4.2), mat(0x2a2d31)); r.position.set(-2.9 + i * 1.16, 0.22, 2.6); trayPivot.add(r); }
-
-  // ---- the needle as it comes out (a child of the table, placed in its frame): the grey housing
-  // with its ridged push-off tab, the bare needle, the white shield closed over the tip
-  const spent = new THREE.Group(); spent.visible = false; g.add(spent);
-  const grey = mat(0xb6babe, { roughness: 0.55 }), white = mat(0xf4f4f2, { roughness: 0.45 });
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.72, 0.82), grey); hb.position.x = -3.5; spent.add(hb);
-  const hTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 0.6), grey); hTop.position.set(-3.3, 0.44, 0); spent.add(hTop);
-  const ptab = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.7, 0.7), grey); ptab.position.set(-4.45, 0.55, 0); ptab.rotation.z = 0.3; spent.add(ptab);
-  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.66), mat(0xa4a8ac)); r.position.set(-4.62 + i * 0.09, 0.62 - i * 0.03, 0); r.rotation.z = 0.3; spent.add(r); }
-  spent.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.2, 0.5, 12), grey), -2.2));
-  spent.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 8), mat(0xd9dde2, { metalness: 0.9, roughness: 0.2 })), 0.15));
-  const shield = new THREE.Group(); shield.position.x = 2.9; spent.add(shield);
-  shield.add(ax(new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.9, 6, 14), white), 0.25));
-  for (const sd of [1, -1]) {
-    const f = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.5), white);
-    f.position.set(-0.55, 0.12 * sd, 0); f.rotation.z = 0.32 * sd; shield.add(f);
-  }
-
-  // ---- the flush in its printed sleeve; the sleeve tears open down its length
-  const fl = new THREE.Group(); fl.position.set(...FLUSH_AT); g.add(fl);
-  const slTex = canvasTex(1024, 256, paintFlushSleeve);
-  const slMat = mat(0xffffff, { map: slTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.3, metalness: 0.1 });
-  const bottom = new THREE.Mesh(new THREE.PlaneGeometry(SLEEVE.L, SLEEVE.W), slMat); bottom.rotation.x = -Math.PI / 2; bottom.position.y = 0.03; fl.add(bottom);
-  const topGeo = new THREE.PlaneGeometry(SLEEVE.L, SLEEVE.W, 48, 6); topGeo.rotateX(-Math.PI / 2); topGeo.translate(0, 1.6, 0);
-  const topRest = topGeo.attributes.position.array.slice();
-  fl.add(new THREE.Mesh(topGeo, slMat));
-  // the sides, a crinkled fold of the same film
-  for (const sz of [-1, 1]) { const sd = new THREE.Mesh(new THREE.PlaneGeometry(SLEEVE.L, 1.6), slMat); sd.position.set(0, 0.8, sz * SLEEVE.W / 2); fl.add(sd); }
-  const fsy = buildFlushSyringe(THREE, mat, clear);
-  const syr = fsy.group; syr.position.set(6.4, 0.8, 0); fl.add(syr);
-  const wcap = fsy.cap;
-  // ---- the rest of the supplies, laid out: the tourniquet strip, the dressing in its packet, a
-  // needleless cap in its blister, a stack of gauze
-  const tq = new THREE.Mesh(new THREE.BoxGeometry(25, 0.06, 2.5), mat(0xe8875a, { roughness: 0.8 }));
-  tq.position.set(TQ_AT[0], 0.03, TQ_AT[2]); g.add(tq);
-  const tegaTex = canvasTex(256, 288, (c, w, h) => {
-    c.fillStyle = '#f9fafb'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#1f5fae'; c.fillRect(0, 0, w, 64);
-    c.fillStyle = '#fff'; c.font = 'bold 30px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('Teggaderm I.V.', w / 2, 42);
-    c.strokeStyle = '#8fa3b8'; c.lineWidth = 4; c.strokeRect(58, 96, 140, 150);
-    c.strokeStyle = '#9fc0dc'; c.strokeRect(84, 122, 88, 70);
-    c.fillStyle = '#5c6670'; c.font = '16px Arial, sans-serif'; c.fillText('Transparent film dressing', w / 2, 272);
-  });
-  const tega = new THREE.Mesh(new THREE.BoxGeometry(8, 0.15, 9), [mat(0xf2f4f6), mat(0xf2f4f6), mat(0xffffff, { map: tegaTex, roughness: 0.8 }), mat(0xf2f4f6), mat(0xf2f4f6), mat(0xf2f4f6)]);
-  tega.position.set(TEGA_AT[0], 0.08, TEGA_AT[2]); g.add(tega);
-  const capP = new THREE.Group(); capP.position.set(...CAPP_AT); g.add(capP);
-  capP.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 2.6), clear(0xe2edf7, 0.35))).position.y = 0.45;
-  const capIn = new THREE.Group(); capIn.position.y = 0.42; capP.add(capIn);
-  const lav = clear(0xcfc8f2, 0.65);
-  capIn.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.6, 14), lav), 0));
-  for (const x of [-0.6, -0.45]) capIn.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 14), lav), x));
-  const gz = new THREE.Group(); gz.position.set(...GAUZE_AT); g.add(gz);
-  for (let i = 0; i < 3; i++) { const sq = new THREE.Mesh(new THREE.BoxGeometry(5, 0.12, 5), mat(0xfcfcfa, { roughness: 0.95 })); sq.position.y = 0.06 + i * 0.13; sq.rotation.y = (i - 1) * 0.12; gz.add(sq); }
-
-  return { group: g, swab: { group: sw, strip, stripGeo, stripRest, pad },
-    pack: { group: pk, lid, lidBack, lidGeo, rest, lc, ltex },
-    sharps: { group: sh, trayPivot }, spent,
-    flush: { group: fl, topGeo, topRest, syr, wcap },
-    sup: { tq, tega, capIn, gz } };
-}
-// A 10 mL saline flush, after BeeDee's PosiFlusher: a clear barrel half wrapped in its printed label with
-// the scale on it, a grey ribbed stopper, a clear cross-ribbed rod and round press, oval grips, the
-// luer tip and, until it comes off, its white cap. Along +x, the tip at 0; the stopper's front at
-// the plunger group's own 0 (placed by the caller: -6 when full).
-let flushLabelTex = null;
-function buildFlushSyringe(THREE, mat, clear) {
-  const ax = (m, x = 0) => { m.rotation.z = -Math.PI / 2; m.position.x = x; return m; };
-  const g = new THREE.Group();
-  g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 6.5, 28, 1, true), clear(0xffffff, 0.28)), -3.6));
-  if (!flushLabelTex) {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 1024;
-    const c = cv.getContext('2d');
-    c.fillStyle = 'rgba(250,250,248,0.94)'; c.fillRect(0, 0, 256, 1024);
-    // the scale, 1 to 10 mL from the tip back, a tick each half mL
-    c.fillStyle = '#2a2d31'; c.font = 'bold 24px Arial, sans-serif'; c.textAlign = 'left';
-    for (let i = 1; i <= 20; i++) {
-      const y = i * 0.55 / 2 / 5.6 * 1024;
-      c.fillRect(196, y - 1.5, i % 2 ? 26 : 50, 3);
-      if (i % 2 === 0) { c.save(); c.translate(150, y + 9); c.fillText(String(i / 2), 0, 0); c.restore(); }
-    }
-    c.save(); c.translate(150, 1000); c.font = 'bold 22px Arial, sans-serif'; c.fillText('mL', 0, 0); c.restore();
-    // the print, along the barrel
-    // (read from the stopper's end toward the tip, upright as the syringe lies)
-    c.save(); c.translate(56, 990); c.rotate(-Math.PI / 2);
-    c.fillStyle = '#d24f26'; c.font = 'bold 34px Arial, sans-serif'; c.fillText('BeeDee PosiFlusher SP Syringe', 0, 0);
-    c.font = 'bold 28px Arial, sans-serif'; c.fillText('0.9% Sodium Chloride (0.9% NaCl) 10 mL', 0, 38);
-    c.fillStyle = '#4b5056'; c.font = '20px Arial, sans-serif'; c.fillText('FOR FLUSHING ONLY \u00b7 STERILE FLUID PATH', 0, 72);
-    c.font = 'bold 30px Arial, sans-serif'; c.fillText('REF 306575', 560, 74);
-    c.restore();
-    // the dashed band at the stopper's end
-    c.fillStyle = '#1e2124'; for (let k = 0; k < 9; k++) c.fillRect(20 + k * 22, 990, 12, 12);
-    flushLabelTex = new THREE.CanvasTexture(cv); flushLabelTex.colorSpace = THREE.SRGBColorSpace; flushLabelTex.anisotropy = 4;
-  }
-  // (centred on the barrel's top as it lies: theta 3pi/2 after the turn along x)
-  g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.762, 0.762, 5.6, 28, 1, true, 1.5 * Math.PI - 1.15, 2.3),
-    new THREE.MeshStandardMaterial({ map: flushLabelTex, transparent: true, roughness: 0.6, side: THREE.DoubleSide })), -3.3));
-  // the finger grips: an oval flange
-  const fl = ax(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.16, 28), mat(0xeef1f3, { roughness: 0.4 })), -6.9);
-  fl.scale.set(1, 1, 0.55); g.add(fl);
-  g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.55, 14), clear(0xffffff, 0.85)), 0.15));
-  g.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.45, 0.3, 18), clear(0xffffff, 0.7)), -0.1));
-  const saline = ax(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1, 20), clear(0xe8f3fb, 0.35)));
-  const sBlood = ax(new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 1, 18), clear(0x9a1020, 0.5)));
-  sBlood.visible = false;
-  g.add(saline, sBlood);
-  const plunger = new THREE.Group();
-  const grey = mat(0x6d7176, { roughness: 0.75 });
-  plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.71, 0.71, 0.6, 22), grey), -0.3));
-  for (const x of [-0.08, -0.52]) plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.09, 22), grey), x));
-  const rodM = mat(0xe9edf0, { roughness: 0.4 });          // (solid: two see-through ribs crossing took turns in front)
-  const rA = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.12, 1.0), rodM); rA.position.x = -3.75; plunger.add(rA);
-  const rB = new THREE.Mesh(new THREE.BoxGeometry(6.3, 1.0, 0.12), rodM); rB.position.x = -3.75; plunger.add(rB);
-  plunger.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.14, 24), rodM), -6.95));
-  plunger.position.x = -6.0;
-  g.add(plunger);
-  // the white tip cap: square-ribbed
-  const cap = new THREE.Group(); cap.position.x = 0.75; g.add(cap);
-  const white = mat(0xf6f6f4, { roughness: 0.45 });
-  cap.add(ax(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.9, 16), white)));
-  for (let k = 0; k < 4; k++) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.14), white);
-    const t = k * Math.PI / 2; rib.position.set(-0.05, Math.cos(t) * 0.33, Math.sin(t) * 0.33); rib.rotation.x = t; cap.add(rib);
-  }
-  return { group: g, saline, sBlood, plunger, cap };
-}
-// the flush's sleeve: clear film printed all over in grey, both faces; the top one tears open
-// down the length
-function paintFlushSleeve(c, W, H) {
-  c.fillStyle = 'rgba(236,240,244,0.22)'; c.fillRect(0, 0, W, H);
-  // (small, grey, a little crooked: the syringe shows through between the lines)
-  c.fillStyle = 'rgba(64,68,74,0.55)'; c.font = 'bold 15px Arial, sans-serif';
-  const line = 'BeeDee PosiFlusher SP Syringe     0.9% Sodium Chloride     10 mL     ';
-  for (let r = 0; r < 4; r++) {
-    c.save(); c.translate(30 - r * 90, 34 + r * 62); c.rotate(-0.015 + r * 0.01);
-    c.globalAlpha = r % 2 ? 0.45 : 0.75; c.fillText(line + line + line, 0, 0); c.restore();
-  }
-  c.globalAlpha = 0.7;
-  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (((i * 5 + j * 3 + i * j) % 4) < 2) c.fillRect(W - 130 + i * 5, 96 + j * 5, 5, 5);
-  c.globalAlpha = 1;
-  // the crimped ends
-  c.fillStyle = 'rgba(120,124,130,0.4)';
-  for (let y = 0; y < H; y += 8) { c.fillRect(0, y, 22, 3); c.fillRect(W - 22, y, 22, 3); }
-}
-// the sleeve's top face, torn open along its length up to t (0..1): it lifts away from the tear,
-// hinged on its far long edge
-function setSleeve(t) {
-  const { topGeo, topRest } = R3.prep.flush, pos = topGeo.attributes.position, L = SLEEVE.L, W = SLEEVE.W;
-  const xf = -L / 2 + L * t;
-  for (let i = 0; i < pos.count; i++) {
-    const x = topRest[3 * i], z = topRest[3 * i + 2], d = Math.max(0, xf - x);
-    const th = Math.min(2.6, d * 1.1), u = z + W / 2;                   // (distance from the hinge edge)
-    pos.setXYZ(i, x, topRest[3 * i + 1] + u * Math.sin(th), -W / 2 + u * Math.cos(th));
-  }
-  pos.needsUpdate = true; topGeo.computeVertexNormals(); topGeo.computeBoundingSphere();
-}
-// the sharps container's label: a biohazard mark, the warnings, the fill line
-function paintSharpsLabel(c, W, H) {
-  c.fillStyle = '#f2c418'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#f7da55'; c.strokeStyle = '#3a3a2a'; c.lineWidth = 4;
-  c.beginPath(); c.roundRect(10, 10, W - 20, H - 20, 60); c.fill(); c.stroke();
-  // the instructions, as pictures
-  for (let i = 0; i < 4; i++) { c.strokeStyle = '#3a3a2a'; c.lineWidth = 3; c.strokeRect(90, 70 + i * 95, 120, 80); c.fillStyle = '#e9ce48'; c.fillRect(104, 92 + i * 95, 92, 36); }
-  // the biohazard mark
-  const bx = 470, by = 230;
-  c.strokeStyle = '#111'; c.lineWidth = 6; c.strokeRect(bx - 95, by - 105, 190, 230);
-  c.lineWidth = 12;
-  for (let k = 0; k < 3; k++) {
-    const a = -Math.PI / 2 + k * 2 * Math.PI / 3;
-    c.beginPath(); c.arc(bx + Math.cos(a) * 34, by + Math.sin(a) * 34, 36, 0, 2 * Math.PI); c.stroke();
-  }
-  c.beginPath(); c.arc(bx, by, 20, 0, 2 * Math.PI); c.stroke();
-  c.fillStyle = '#111'; c.textAlign = 'center'; c.font = 'bold 28px Arial, sans-serif'; c.fillText('BIOHAZARD', bx, by + 100);
-  c.font = 'bold 30px Arial, sans-serif'; c.fillText('Caution : Waste Sharps', bx, by + 168);
-  c.font = 'bold 54px Arial, sans-serif'; c.fillStyle = '#3d6f3a'; c.fillText('Sharps', bx, 110);
-  c.fillStyle = '#111'; c.font = 'bold 22px Arial, sans-serif';
-  c.fillText('↓ DO NOT FILL ABOVE THIS LEVEL ↓', 800, 230);
-  c.lineWidth = 3; c.beginPath(); c.moveTo(640, 244); c.lineTo(960, 244); c.stroke();
-  c.font = 'bold 40px Arial, sans-serif'; c.fillText('↑↑', 800, 340); c.font = '20px Arial, sans-serif'; c.fillText('THIS WAY UP', 800, 372);
-}
-// the swab packet's top strip, torn from the left up to t (0..1)
-function setStrip(t) {
-  const { stripGeo, stripRest } = R3.prep.swab, pos = stripGeo.attributes.position, xf = -2.75 + 5.5 * t;
-  for (let i = 0; i < pos.count; i++) {
-    const x = stripRest[3 * i], y = stripRest[3 * i + 1], d = Math.max(0, xf - x);
-    pos.setXYZ(i, x - d * 0.15, y + d * 0.25, Math.min(2.2, d * 0.6));
-  }
-  pos.needsUpdate = true; stripGeo.computeVertexNormals(); stripGeo.computeBoundingSphere();
-}
-// the lid's label, after the real one: the gauge's band in its colour
-function paintLid() {
-  const { lc, ltex } = R3.prep.pack, c = lc.getContext('2d'), W = lc.width, H = lc.height, gauge = P.gauges[setup.gauge];
-  c.fillStyle = '#eef1f4'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#f8fafb'; c.strokeStyle = '#d3d9df'; c.lineWidth = 3;
-  c.beginPath(); c.roundRect(70, 26, W - 100, H - 52, 30); c.fill(); c.stroke();
-  // the tab's mark: a triangle by the corner, under the band
-  c.strokeStyle = '#8f979f'; c.lineWidth = 7; c.lineJoin = 'miter';
-  c.beginPath(); c.moveTo(96, 478); c.lineTo(96, 540); c.lineTo(156, 540); c.closePath(); c.stroke();
-  c.fillStyle = '#5c636b'; c.textAlign = 'left';
-  c.font = '600 48px Arial, sans-serif'; c.fillText('BeeDee Nexivo Diffuzics', 130, 104);
-  c.font = '24px Arial, sans-serif'; c.fillText('Closed IV Catheter System.', 130, 142);
-  // the line drawing: the catheter in its box
-  c.strokeStyle = '#6c737b'; c.lineWidth = 3; c.strokeRect(130, 166, 190, 168);
-  c.beginPath(); c.moveTo(150, 300); c.lineTo(250, 220); c.lineTo(262, 236); c.lineTo(162, 316); c.closePath(); c.stroke();
-  c.beginPath(); c.moveTo(250, 220); c.lineTo(290, 196); c.lineTo(270, 246); c.closePath(); c.stroke();
-  c.beginPath(); c.moveTo(286, 200); c.lineTo(312, 178); c.stroke();
-  c.beginPath(); c.moveTo(150, 260); c.quadraticCurveTo(210, 190, 300, 230); c.stroke();
-  c.font = '30px Arial, sans-serif'; c.fillText('REF', 132, 368);
-  // the small print, as print
-  c.fillStyle = '#b4bcc4';
-  for (let i = 0; i < 7; i++) c.fillRect(350, 176 + i * 22, 470 - (i % 3) * 70, 8);
-  // the port, drawn
-  c.fillStyle = '#7b838c'; c.beginPath(); c.roundRect(660, 300, 220, 46, 18); c.fill();
-  c.fillStyle = '#f8fafb'; c.font = 'bold 20px Arial, sans-serif'; c.fillText('BeeDee Diffuzics', 705, 330);
-  // the gauge band
-  c.fillStyle = gauge.pack; c.fillRect(70, 392, W - 100, 66);
-  c.fillStyle = '#29505d'; c.font = 'bold 50px Arial, sans-serif'; c.fillText(gauge.label, 130, 443);
-  c.fillStyle = '#b4bcc4'; for (let i = 0; i < 4; i++) c.fillRect(150, 478 + i * 16, 420, 7);
-  // a square code
-  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) if (((i * 7 + j * 13 + i * j) % 5) < 2) { c.fillStyle = '#8c949c'; c.fillRect(640 + i * 6, 472 + j * 6, 6, 6); }
-  ltex.needsUpdate = true;
-}
-// fold the lid back: t 0 sealed, 1 peeled clear of the tray
-function setLid(t) {
-  const { lidGeo, rest } = R3.prep.pack, pos = lidGeo.attributes.position, r = LID.curl;
-  const h = t * (LID.L + 1.2);
-  rest.forEach(([x, z], i) => {
-    const u = x - LID.x0;
-    let X = x, Y = 0;
-    if (u < h) {
-      const d = h - u;
-      if (d < Math.PI * r) { const th = d / r; X = LID.x0 + h - r * Math.sin(th); Y = r * (1 - Math.cos(th)); }
-      else { X = LID.x0 + h + (d - Math.PI * r); Y = 2 * r; }
-    } else if (t === 0) {
-      // the tab: the corner by the printed triangle, unsealed and a little proud
-      const cu = 1 - u / LID.tab, cz = 1 - (LID.W / 2 - z) / LID.tab;
-      if (cu > 0 && cz > 0) Y = 0.22 * Math.min(cu, cz);
-    }
-    pos.setXYZ(i, X, LID.y + Y, z);
-  });
-  pos.needsUpdate = true; lidGeo.computeVertexNormals(); lidGeo.computeBoundingSphere();
-}
-// the table beside the board, on the limb's lateral side, the pack lying along the limb
-function placePrep(box) {
-  if (!R3?.prep) return;
-  const s0 = G.worldAt(0, 0), o = G.toWorld(G.O);
-  const flat = (v) => v3.norm([v[0], 0, v[2]]);
-  const X = flat(v3.sub(G.toWorld(v3.add(G.O, G.Ax)), o)), Y = [0, 1, 0];
-  let side = v3.cross(Y, X);
-  if (v3.dot(side, flat(v3.sub(G.toWorld(v3.add(G.O, G.L)), o))) < 0) side = v3.mul(side, -1);
-  let half = 0;
-  for (const cx of [box.min.x, box.max.x]) for (const cz of [box.min.z, box.max.z]) half = Math.max(half, v3.dot(v3.sub([cx, s0[1], cz], s0), side));
-  const at = v3.add([s0[0], box.min.y + 0.4, s0[2]], v3.mul(side, half + 15));
-  // (the table's +Z runs back toward the patient: X x Y)
-  orient(R3.prep.group, at, X, Y);
-  R3.prep.group.updateMatrixWorld(true);
-  R3.prep.X = X; R3.prep.Y = Y; R3.prep.Z = v3.cross(X, Y); R3.prep.O = at;
-  paintLid(); setLid(0);
-}
 const prepPoint = (q) => v3.add(R3.prep.O, v3.add(v3.mul(R3.prep.X, q[0]), v3.add(v3.mul(R3.prep.Y, q[1]), v3.mul(R3.prep.Z, q[2]))));
 // each frame: everything on the table toward where the learner left it
 function animatePrep(dt) {
@@ -991,28 +222,28 @@ function animatePrep(dt) {
   to('sharpT', PREP.sharps === 'held' ? 0 : 1, ptr.kind === 'toTray');
   to('flip', 0, ptr.kind === 'flip' || (PREP.sharps === 'done' && PREP.drop < 0.6));
   to('drop', PREP.sharps === 'done' ? 1 : 0, false);
-  // the swab: its top strip tears off; the pad rides up out of the opening, then out
+  // the swab: its top strip tears off; the pad rides out through the mouth, then up, limp, in the fingers
   const sw = P0.swab;
-  if (Math.abs(PREP.swabT - (sw.t ?? -1)) > 1e-4) { setStrip(PREP.swabT); sw.t = PREP.swabT; }
+  if (Math.abs(PREP.swabT - (sw.t ?? -1)) > 1e-4) { sw.setStrip(PREP.swabT); sw.t = PREP.swabT; }
   sw.strip.visible = !(PREP.swab !== 'closed' && PREP.swabT > 0.97);
-  const L = PREP.swabLift;
-  // (inside, it stays under the front sheet: only what rides out past the torn edge shows)
-  sw.pad.position.set(0, 0.105 + 2.2 * L, 0.6 - 1.6 * PREP.swabPop - 4.5 * L);
+  const L = PREP.swabLift, out = Math.min(1, L / 0.35), up = Math.max(0, (L - 0.3) / 0.7);
+  sw.pad.position.set(0, 0.105 + 3.4 * up, 0.6 - 1.2 * PREP.swabPop - 3.0 * out - 1.2 * up);
+  if (Math.abs(up - (sw.bent ?? -1)) > 1e-3) { sw.bendPad(up); sw.bent = up; }
   sw.pad.visible = L < 0.97;
-  if (Math.abs(PREP.packT - (P0.lidT ?? -1)) > 1e-4) { setLid(PREP.packT < 1e-3 ? 0 : PREP.packT); P0.lidT = PREP.packT; }
-  // the flush: its header torn back, the syringe lifted out, its white cap pulled off
-  const fl = P0.flush;
-  if (Math.abs(PREP.flushT - (fl.t ?? -1)) > 1e-4) { setSleeve(PREP.flushT); fl.t = PREP.flushT; }
-  fl.syr.position.set(6.4, 0.8 + 5 * PREP.flushLift, 2.5 * PREP.flushLift);
-  fl.wcap.position.set(0.75 + 2.2 * PREP.capOff, -1.2 * Math.max(0, PREP.capOff - 0.5), 0);
-  fl.wcap.visible = PREP.capOff < 0.98;
-  fl.syr.visible = PREP.flush !== 'ready' || PREP.capOff < 0.98;
+  if (Math.abs(PREP.packT - (P0.lidT ?? -1)) > 1e-4) { R3.setLid(PREP.packT < 1e-3 ? 0 : PREP.packT); P0.lidT = PREP.packT; }
+  // the flush: its sleeve torn down its length, the syringe lifted out of it, its white cap twisted off
+  const fl = P0.flush, cap = PREP.capOff;
+  fl.setSleeve(PREP.flushT, Math.min(1, PREP.flushLift * 1.6));
+  fl.syr.position.set(fl.rest[0], fl.rest[1] + 5 * PREP.flushLift, 2.5 * PREP.flushLift);
+  fl.wcap.position.set(0.75 + 2.2 * cap, -1.2 * Math.max(0, cap - 0.5) ** 1.5, 0); fl.wcap.rotation.x = 2.4 * Math.min(1, cap * 2);
+  fl.wcap.visible = cap < 0.98;
+  fl.syr.visible = PREP.flush !== 'ready' || cap < 0.98;
   // used supplies leave the table
   const S = P0.sup;
-  S.tq.visible = !!A && !(A.tq.on || A.tq.total > 0 || R3.band.visible);
-  S.tega.visible = !!A && !A.dressing.placed;
-  S.capIn.visible = !!A && !(A.cap.on || A.cap.locked);
-  S.gz.visible = !!A && !A.pressure.gauze;
+  S.tq.visible = !(A && (A.tq.on || A.tq.total > 0 || R3.band.visible));
+  S.tega.visible = !A?.dressing.placed;
+  S.capIn.visible = !(A && (A.cap.on || A.cap.locked));
+  S.gz.visible = true;
   // the sharps tray flips up; the needle rides it, then slides off into the container
   const th = 1.9 * PREP.flip;
   P0.sharps.trayPivot.rotation.x = -th;
@@ -1128,17 +359,17 @@ function prepMove(e) {
 }
 function prepUp() {
   const k = ptr.kind;
-  if (k === 'tear' && PREP.swabT >= 0.6) { PREP.swab = 'open'; sfx('snap'); refresh(); }
+  if (k === 'tear' && PREP.swabT >= 0.6) { PREP.swab = 'open'; sfx('tear'); refresh(); }
   else if (k === 'swabOut' && PREP.swabLift >= 0.5) { PREP.swab = 'out'; refresh(); }
-  else if (k === 'peel' && PREP.packT >= 0.35) { PREP.pack = 'open'; sfx('snap'); refresh(); }
+  else if (k === 'peel' && PREP.packT >= 0.35) { PREP.pack = 'open'; sfx('peel'); refresh(); }
   else if (k === 'lift' && PREP.lift >= 0.5) { PREP.pack = 'out'; refresh(); }
-  else if (k === 'flushTear' && PREP.flushT >= 0.6) { PREP.flush = 'open'; sfx('snap'); refresh(); }
+  else if (k === 'flushTear' && PREP.flushT >= 0.6) { PREP.flush = 'open'; sfx('tear'); refresh(); }
   else if (k === 'flushLift' && PREP.flushLift >= 0.5) { PREP.flush = 'out'; refresh(); }
-  else if (k === 'flushCap' && PREP.capOff >= 0.6) { PREP.flush = 'ready'; sfx('click'); refresh(); }
+  else if (k === 'flushCap' && PREP.capOff >= 0.6) { PREP.flush = 'ready'; sfx('twist'); refresh(); }
   else if (k === 'toTray' && PREP.sharpT >= 0.6) { PREP.sharps = 'onTray'; sfx('click'); refresh(); }
   else if (k === 'flip' && PREP.flip >= 0.6) {
     const r = IV.disposeNeedle(A);
-    if (r.ok) { PREP.sharps = 'done'; sfx('snap'); } else if (r.why) toast(r.why);
+    if (r.ok) { PREP.sharps = 'done'; sfx('drop'); } else if (r.why) toast(r.why);
     refresh();
   }
 }
@@ -1183,15 +414,15 @@ function overlayInsets() {
   }
   return out;
 }
-function fitView(t, n, up, R) {
+function fitView(t, n, up, R, key) {
   const cv = ctx.three.renderer.domElement.getBoundingClientRect();
   const o = overlayInsets();
-  const tn = Math.tan(21 * D), asp = cv.width / Math.max(1, cv.height);
+  const tn = Math.tan(HALF), asp = cv.width / Math.max(1, cv.height);
   const d = Math.max(R / (tn * asp * (1 - o.l - o.r)), R / (tn * (1 - o.t - o.b)));
   const u0 = v3.norm(v3.sub(up, v3.mul(n, v3.dot(up, n)))), r0 = v3.cross(v3.mul(n, -1), u0);
   const Hh = d * tn, Hw = Hh * asp;
   const tgt = v3.add(t, v3.add(v3.mul(r0, (o.r - o.l) * Hw), v3.mul(u0, (o.t - o.b) * Hh)));
-  return { pos: v3.add(tgt, v3.mul(n, d)), target: tgt, up: u0, fitted: true };
+  return { pos: v3.add(tgt, v3.mul(n, d)), target: tgt, up: u0, fitted: true, key };
 }
 // any other view: moved sideways so what it centres on sits in the clear part of the screen
 function clearOfOverlays(w) {
@@ -1199,288 +430,152 @@ function clearOfOverlays(w) {
   const o = overlayInsets();
   const f = v3.sub(w.target, w.pos), d = Math.hypot(...f), fn = v3.mul(f, 1 / (d || 1));
   const u0 = v3.norm(v3.sub(w.up, v3.mul(fn, v3.dot(w.up, fn)))), r0 = v3.cross(fn, u0);
-  const Hh = d * Math.tan(21 * D), Hw = Hh * cv.width / Math.max(1, cv.height);
+  const Hh = d * Math.tan(HALF), Hw = Hh * cv.width / Math.max(1, cv.height);
   const sh = v3.add(v3.mul(r0, (o.r - o.l) * Hw), v3.mul(u0, (o.t - o.b) * Hh));
   return { pos: v3.add(w.pos, sh), target: v3.add(w.target, sh), up: w.up };
 }
 
 /* ---------------------------------------------------------------- placing everything */
-function placeKit() {
+const ease = (now, to, dt, rate) => now + (to - now) * (1 - Math.exp(-dt * rate)), step = (now, to, by) => (now < to ? Math.min(to, now + by) : Math.max(to, now - by)), soft = (u) => u * u * (3 - 2 * u);
+function placeKit(dt) {
   const k = R3.kit;
-  if (!A || A.pressure.removed || !R3.prep?.O) { k.visible = false; return; }
+  R3.jaw = step(R3.jaw ?? 1, !A || A.clampOpen ? 1 : 0, dt * 7);
+  if (!A || A.pressure.removed || !R3.prep?.O) { k.visible = false; R3.pool.visible = R3.leak.visible = false; return; }
   if (!kitAtSite()) {
-    // in its pack on the table, lifted out, then held over it for the seal
-    k.visible = true;
-    const q = [KIT_IN_PACK[0] + PACK_AT[0], KIT_IN_PACK[1] + PREP.lift * 4.5, KIT_IN_PACK[2] + PACK_AT[2]];
+    // in its pack on the table, lifted out (its sheath drawn off as it comes), then held over it for the seal
+    k.visible = true; R3.flat = R3.swing = 0;
+    const q = [KIT_IN_PACK[0] + PACK_AT[0], KIT_IN_PACK[1] + PREP.lift * 4.5, KIT_IN_PACK[2] + PACK_AT[2]], bare = Math.max(0, (PREP.lift - 0.5) / 0.5);
     orient(k, prepPoint(q), R3.prep.X, R3.prep.Y);
-    const off = A.kit.slide / 10, hubX = -0.15 - 2.5 - 0.45 + off;
-    drapeExt(false, hubX);
-    R3.needle.position.set(-1.6, 0, 0); R3.needle.visible = true;
-    R3.cathM.position.set(-0.15 - 1.25 + off, 0, 0); R3.cathM.rotation.z = -Math.PI / 2; R3.cathM.visible = !A.kit.off;
-    R3.bloodTube.geometry.setDrawRange(0, 0);
-    R3.hub.position.set(hubX, 0, 0); R3.ext.position.set(hubX, 0, 0);
-    R3.housing.position.set(-0.15 - 2.5 - 0.9, 0, 0); R3.housing.visible = true;
-    R3.flashFill.visible = false;
-    R3.sheath.visible = PREP.pack !== 'out';
-    for (const h of R3.hands) h.visible = PREP.pack === 'out' && !A.done.has('seal') && !A.kit.off;
-    R3.clampJaw.rotation.z = A.clampOpen ? 0.42 : 0.0;
-    R3.portCap.visible = true;
-    restWings();
+    KIT.drape(R3, null, 0, 0, soft(PREP.lift)); KIT.conform(R3, null);
+    KIT.layKit(R3, { off: A.kit.slide / 10, cath: !A.kit.off, clampOpen: R3.jaw, sheath: bare < 0.97, hands: PREP.pack === 'out' && !A.done.has('seal') && !A.kit.off });
+    R3.sheath.position.x = 5 * bare * bare;
     return;
   }
-  R3.sheath.visible = false; R3.cathM.visible = true;
-  for (const h of R3.hands) h.visible = false;
   k.visible = !!A.mark;
   if (!k.visible) return;
-  const F = veinFrame(), dir = IV.needleDir(A), dW = engineDirWorld(F, dir);
-  const tip = engineToWorld(F, IV.needleTip(A));
+  const F = veinFrame(), dW = engineDirWorld(F, IV.needleDir(A)), tip = engineToWorld(F, IV.needleTip(A));
   // hovering over the skin until it goes in: lift it a little along the needle
-  const lift = A.needle.inSkin ? 0 : 0.15;
-  let tipW = v3.sub(tip, v3.mul(dW, lift));
+  const at = v3.sub(tip, v3.mul(dW, A.needle.inSkin ? 0 : 0.15));
   // (the kit's +y is out of the skin: the grip on top, the wings underneath)
-  const up = F.Z.map((v) => -v);
-  const thr = A.cath.thread / 10, off = A.kit.slide / 10, hubX = -0.15 - 2.5 - 0.45 + thr + off;
-  // once the catheter is threaded and the needle is coming out, the hub lies flat on the skin
-  const settled = A.cath.hubbed && (A.needle.withdrawn > 0 || A.needle.shielded);
-  let kd = dW;
-  if (settled) {
-    kd = v3.norm(v3.sub(dW, v3.mul(up, v3.dot(dW, up))));
-    const hubOn = onSkin(v3.add(tipW, v3.mul(dW, hubX)), 0.25);
-    tipW = v3.sub(hubOn, v3.mul(kd, hubX));
-  }
-  orient(k, tipW, kd, up);
-  drapeExt(settled, hubX);
-  // in the kit's frame: +x toward the tip (at 0), the rest behind it
-  const back = (A.needle.withdrawn || 0) / 10;
-  R3.needle.position.set(-1.6 - back, 0, 0);
-  R3.needle.visible = !A.needle.shielded;
-  R3.cathM.position.set(-0.15 - 1.25 + thr + off, 0, 0);
-  R3.cathM.rotation.z = -Math.PI / 2;
-  if (settled) {
-    // (lying flat, the hub's nose is at the puncture: the cannula dips straight in, never along the surface)
-    const a = 30 * D, nose = hubX + 0.4;
-    R3.cathM.rotation.z = -Math.PI / 2 - a;
-    R3.cathM.position.set(nose + Math.cos(a) * 1.25, -Math.sin(a) * 1.25, 0);
-  }
-  R3.hub.position.set(hubX, 0, 0);
-  R3.ext.position.set(hubX, 0, 0);
-  showBlood();
-  R3.housing.position.set(-0.15 - 2.5 - 0.9 - back, 0, 0);
-  R3.housing.visible = !A.needle.shielded;
-  R3.flashFill.scale.set(1, Math.max(0.01, A.flash.level), 1);
-  R3.flashFill.material.color.setHex(A.flash.artery ? 0xff2a2a : 0x9a0a12);
-  R3.flashFill.visible = A.flash.level > 0.01;
-  // the clip's jaw: lifted open, pressed shut on the tube
-  R3.clampJaw.rotation.z = A.clampOpen ? 0.42 : 0.0;
-  R3.portCap.visible = !A.portOpen && !A.cap.locked;
-  conformWings(settled);
-}
-// The wings are soft plastic. Wherever they would sink into the skin they lie on it instead, and
-// once the catheter is in they lie flat on it — under the dressing, not through it: each point of
-// the wing 1.7-2.2 mm out from the smoothed skin under it (the dressing is painted 2.5 mm out).
-function restWings() {
-  if (R3.wingsAtRest) return;
-  for (const w of R3.wings) { w.geometry.attributes.position.array.set(w.userData.rest); w.geometry.attributes.position.needsUpdate = true; w.geometry.computeVertexNormals(); }
-  R3.wingsAtRest = true;
-}
-function conformWings(flat) {
-  const { THREE } = ctx;
-  if (!R3.patch?.grid) return;
-  R3.wingsAtRest = false;
-  R3.kit.updateMatrixWorld(true);
-  const v = new THREE.Vector3();
-  for (const w of R3.wings) {
-    const pos = w.geometry.attributes.position, { rest } = w.userData, M = w.matrixWorld, inv = M.clone().invert();
-    for (let i = 0; i < pos.count; i++) {
-      v.set(rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]).applyMatrix4(M);
-      const { a, l } = G.paramOf(G.fromWorld([v.x, v.y, v.z]));
-      const { p: s0, n: n0 } = skinAt(a, l);
-      const h = (v.x - s0[0]) * n0[0] + (v.y - s0[1]) * n0[1] + (v.z - s0[2]) * n0[2];
-      // (local z 0 is the upper face, 0.05 the face against the skin)
-      const want = 0.17 + (0.05 - rest[3 * i + 2]);
-      const tgt = flat ? want : Math.max(h, want);
-      v.x += n0[0] * (tgt - h); v.y += n0[1] * (tgt - h); v.z += n0[2] * (tgt - h);
-      v.applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    pos.needsUpdate = true; w.geometry.computeVertexNormals();
-  }
-}
-// a world point dropped onto the skin, lifted along the normal
-function onSkin(w, lift) {
-  const { a, l } = G.paramOf(G.fromWorld(w));
-  return v3.add(G.worldAt(a, l), v3.mul(G.normalAt(a, l), lift));
-}
-// the extension set lies on the skin once the kit is down: its tubing, clamp and port follow the arm's curve
-function drapeExt(on, hubX) {
-  const { THREE } = ctx, X = R3.extRest;
-  const key = on ? R3.kit.matrix.elements.map((v) => v.toFixed(3)).join() + hubX.toFixed(2) : '';
-  if (key === R3.drapeKey) return;
-  R3.drapeKey = key;
-  let pts = X.curve, at = { clamp: X.clamp, port: X.port, cap: X.cap };
-  if (on) {
-    const M = R3.kit.matrix, inv = M.clone().invert();
-    const drop = (p, lift) => {
-      const w = new THREE.Vector3(p[0] + hubX, p[1], p[2]).applyMatrix4(M);
-      const s = onSkin([w.x, w.y, w.z], lift);
-      const q = new THREE.Vector3(...s).applyMatrix4(inv);
-      return [q.x - hubX, q.y, q.z];
-    };
-    // (the first point stays at the hub)
-    pts = X.curve.map((p, i) => (i ? drop(p, 0.11) : p));
-    at = { clamp: drop(X.clamp, 0.2), port: drop(X.port, 0.34), cap: drop(X.cap, 0.3) };
-  }
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-  R3.tubing.geometry.dispose(); R3.tubing.geometry = new THREE.TubeGeometry(curve, 40, 0.1, 8, false);
-  const dr = R3.bloodTube.geometry.drawRange.count;
-  R3.bloodTube.geometry.dispose(); R3.bloodTube.geometry = new THREE.TubeGeometry(curve, 40, 0.075, 6, false);
-  R3.bloodTube.geometry.setDrawRange(0, dr);
-  R3.clampM.position.set(...at.clamp); R3.port.position.set(...at.port);
-  R3.extAt = at;
-}
-// blood: in the catheter once it is in the lumen, up the line as far as it has come, in the port's
-// clear end when full; at an open port it spills onto the skin
-function showBlood() {
+  const up = F.Z.map((v) => -v), thr = A.cath.thread / 10, off = A.kit.slide / 10, hubX = -0.15 - 2.5 - 0.45 + thr + off;
+  // once the catheter is threaded and the needle is coming out, the hub goes down flat on the skin
+  R3.flat = step(R3.flat || 0, A.cath.hubbed && (A.needle.withdrawn > 0 || A.needle.shielded) ? 1 : 0, dt * 2.2);
+  const flat = soft(R3.flat);
+  KIT.setKit(R3, { at, dir: dW, up, hubX, flat, lying: R3.lying });
+  // the syringe (and the port it is on) kept clear of the arm: the port turned up as far as that takes
+  R3.swing = step(R3.swing || 0, A.needle.shielded ? 1 : 0, dt * 1.6);
+  R3.tilt = step(R3.tilt, A.syringe.on ? R3.tiltTo : 0, dt * 0.9);
+  KIT.drape(R3, flat > 0 ? R3.lying : null, hubX, R3.tilt, flat || 1, soft(R3.swing));
+  if (flat >= 1 && R3.swing >= 1 && R3.tiltFor !== R3.drapeKey) { R3.tiltFor = R3.drapeKey; R3.tiltTo = KIT.tiltClear(R3, R3.lying, hubX); }
+  R3.capGo = step(R3.capGo || 0, A.portOpen || A.cap.locked ? 1 : 0, dt * 2.6);
   const inLumen = A.flash.level > 0 && (A.cathTip === 'lumen' || A.cath.inVein);
-  R3.cathM.material.color.setHex(inLumen ? 0xc9505a : 0xf6f8fa);
-  R3.bloodTube.geometry.setDrawRange(0, Math.floor(A.line.blood * 40) * 6 * 6);
-  R3.portTip.material.color.setHex(A.line.blood >= 1 ? 0x9a1822 : 0xf2f6f9);
-  const leak = R3.leak;
-  leak.visible = A.spill > 0.01 && R3.kit.visible;
-  if (leak.visible) {
-    const tipW = new ctx.THREE.Vector3(-0.6, 0, 0); R3.port.localToWorld(tipW);
-    const { a, l } = G.paramOf(G.fromWorld([tipW.x, tipW.y, tipW.z])), n = G.normalAt(a, l);
-    leak.position.set(...v3.add(G.worldAt(a, l), v3.mul(n, 0.28)));
-    leak.quaternion.setFromUnitVectors(new ctx.THREE.Vector3(0, 1, 0), new ctx.THREE.Vector3(...n));
-    const r = 0.3 + 2.2 * A.spill; leak.scale.set(r, 1, r);
+  KIT.layKit(R3, { thr, off, back: (A.needle.withdrawn || 0) / 10, settled: flat >= 1, dip: flat, needle: !A.needle.shielded, inLumen, line: A.line.blood, flash: A.flash.level, artery: A.flash.artery, clampOpen: R3.jaw, portCap: R3.capGo < 0.98 });
+  KIT.uncap(R3, soft(R3.capGo));
+  KIT.conform(R3, limb.skin, flat >= 1);
+  // blood out of an open port: a bead at its mouth, a pool on the skin under it
+  const spilt = A.spill > 0.01, f = spilt && KIT.portFrame(R3); R3.pool.visible = spilt; R3.leak.visible = spilt && A.portOpen && !A.syringe.on && !A.cap.on;
+  if (spilt) {
+    const u = Math.round(Math.min(1.4, A.spill) * 40) / 40, key = `${u}|${f.at.map((v) => v.toFixed(2))}`;
+    if (key !== R3.pool.userData.key) { R3.pool.userData.key = key; ARM.layPool(R3.pool, limb.skin, v3.add(f.at, v3.mul(f.out, 0.1)), 0.3 + 1.7 * u, R3.boardBox.top); }
+    orient(R3.leak, f.at, v3.cross(f.out, f.up), f.out); R3.leak.matrix.scale(new ctx.THREE.Vector3(0.13, 0.5 + 0.25 * Math.sin(performance.now() / 400), 0.13));
   }
 }
-function worldOfKitPart(obj) {
-  const { THREE } = ctx;
-  R3.kit.updateMatrixWorld(true);
-  const v = new THREE.Vector3(); obj.getWorldPosition(v); return [v.x, v.y, v.z];
+function worldOfKitPart(obj) { R3.kit.updateMatrixWorld(true); const v = new ctx.THREE.Vector3(); obj.getWorldPosition(v); return [v.x, v.y, v.z]; }
+function placeSyringe(dt) {
+  const on = !!A?.syringe.on, cap = !!A?.cap.on, fs = A?.syringe;
+  // (each slides onto the port as it is put there)
+  R3.join = on ? step(R3.join, 1, dt * 3) : 0; R3.joinCap = cap ? step(R3.joinCap, 1, dt * 3) : 0;
+  const lay = KIT.laySyringe(R3, { on, cap: false, twist: fs?.twist || 0, back: 1.8 * (1 - soft(R3.join)) });
+  if (cap) { KIT.laySyringe(R3, { cap: true, capTwist: A.cap.twist || 0, back: 1.5 * (1 - soft(R3.joinCap)) }); R3.syringe.visible = on; }
+  if (!on) { if (R3.stirred) { R3.flow.reset(); R3.stirred = 0; } R3.drew = 0; return; }
+  // the plunger where the saline leaves it; the blood drawn back, as it swirls and sinks in what is there
+  const ml = Math.max(0, P.flush.volumeML - fs.vol + (fs.drawn || 0)), d = ml - R3.flow.ml, bled = fs.blood || 0;
+  const inlet = d > 1e-6 ? Math.max(0, Math.min(1, (bled - R3.drew) / d)) : 0; R3.drew = bled;
+  if (bled > 0.002) R3.stirred = 6; else R3.stirred = Math.max(0, R3.stirred - dt);
+  if (R3.stirred > 0) R3.flow.step(dt, ml, inlet, lay.tilt); else if (Math.abs(d) > 1e-6) R3.flow.reset(ml);
+  KIT.fillSyringe(R3.syr, ml, R3.stirred > 0 ? R3.flow : null, lay.down);
 }
-function placeSyringe() {
-  const s = R3.syringe;
-  s.visible = !!(A && A.syringe.on);
-  R3.luer.visible = !!(A && A.cap.on);
-  if (!s.visible && !R3.luer.visible) return;
-  // the port's end of the extension set, pointing away from the hub
-  const { THREE } = ctx;
-  R3.kit.updateMatrixWorld(true);
-  const pp = R3.port.position;
-  const pw = pp.clone().applyMatrix4(R3.ext.matrixWorld);
-  const pb = pp.clone().add(new THREE.Vector3(-1, 0, 0)).applyMatrix4(R3.ext.matrixWorld);
-  const dir = v3.norm([pb.x - pw.x, pb.y - pw.y, pb.z - pw.z]);
-  const up = [0, 1, 0];
-  if (s.visible) {
-    orient(s, [pw.x + dir[0] * 0.62, pw.y + dir[1] * 0.62, pw.z + dir[2] * 0.62], v3.mul(dir, -1), v3.cross(v3.mul(dir, -1), [1, 0, 0]));
-    // the plunger goes in as the saline goes out; the twist shows as a turn about the axis
-    const fs = A.syringe, left = Math.max(0, P.flush.volumeML - fs.vol + (fs.drawn || 0)) / P.flush.volumeML;
-    R3.plunger.position.x = -0.5 - 5.5 * left;
-    R3.saline.scale.set(1, Math.max(0.01, 5.5 * left), 1);
-    R3.saline.position.x = -0.5 - 5.5 * left / 2;
-    // blood drawn back clouds into the saline from the tip
-    const bl = Math.min(5.5 * left, 1.2 + 9 * (fs.blood || 0));
-    R3.sBlood.visible = (fs.blood || 0) > 0.01;
-    R3.sBlood.scale.set(1, Math.max(0.01, bl), 1); R3.sBlood.position.x = -0.5 - bl / 2;
-    R3.sBlood.material.opacity = Math.min(0.7, 0.25 + fs.blood);
-    R3.saline.material.color.setHex((fs.blood || 0) > 0.01 ? 0xe9b9bf : 0xd6ecff);
-    s.matrix.multiply(new ctx.THREE.Matrix4().makeRotationX((A.syringe.twist || 0) * D));
-  }
-  if (R3.luer.visible) {
-    orient(R3.luer, [pw.x + dir[0] * 0.55, pw.y + dir[1] * 0.55, pw.z + dir[2] * 0.55], dir, up);
-    R3.luer.matrix.multiply(new ctx.THREE.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(new ctx.THREE.Matrix4().makeRotationY((A.cap.twist || 0) * D));
-  }
+/* The tourniquet, drawn tight as it goes on and slack as it comes off. */
+function buildBand(a) {
+  const b = R3.band; b.traverse((o) => o.geometry?.dispose()); b.clear();
+  const t = ARM.buildTourniquet(G, limb, a, R3.M.latex); b.add(t); b.userData = t.userData; R3.taut = 0;
 }
-function buildBand(aCm) {
-  const { THREE } = ctx;
-  const ring = [], N = 36, w = 1.25;
-  const pose = ctx.phantomPose(), vm = ctx.S.voxelModel;
-  let c = v3.add(G.O, v3.mul(G.Ax, aCm));
-  if (!G.wrap) {
-    // the hand's frame is flat, its axis on the back of the hand: on the forearm that runs above
-    // the skin, and a ring cast from it found nothing (the band showed in patches). The middle of
-    // the limb there instead: halfway from the back's skin to the front's, then side to side.
-    const d = G.restAt(aCm, 0), p = skinPoint(vm, pose.flip, v3.sub(d, v3.mul(G.N, 0.2)), v3.mul(G.N, -1));
-    c = v3.mul(v3.add(d, p), 0.5);
-    const e1 = skinPoint(vm, pose.flip, c, G.L), e2 = skinPoint(vm, pose.flip, c, v3.mul(G.L, -1));
-    c = v3.mul(v3.add(e1, e2), 0.5);
-  }
-  for (let i = 0; i <= N; i++) {
-    const phi = (i / N) * 2 * Math.PI;
-    const dir = v3.add(v3.mul(G.N, Math.cos(phi)), v3.mul(G.L, Math.sin(phi)));
-    const s = skinPoint(ctx.S.voxelModel, pose.flip, c, dir);
-    const out = v3.add(s, v3.mul(dir, 0.18));
-    ring.push(out);
-  }
-  const pos = [], idx = [];
-  for (let i = 0; i <= N; i++) {
-    for (const off of [-w, w]) { const p = G.toWorld(v3.add(ring[i], v3.mul(G.Ax, off))); pos.push(...p); }
-  }
-  for (let i = 0; i < N; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  R3.band.geometry.dispose(); R3.band.geometry = geo;
-  R3.band.userData.anchor = G.toWorld(ring[0]);
-  R3.band.userData.a = aCm;
+function placeBand(dt) {
+  const b = R3.band; if (!b.visible || !b.userData.dent) return;
+  const held = !A || A.tq.on || !A.tq.total; R3.taut = step(R3.taut || 0, held ? 1 : 0, dt * (held ? 1.8 : 3));
+  const s = 1 + 0.22 * (1 - soft(R3.taut)), c = b.userData.dent.at; b.scale.setScalar(s); b.position.set(...c.map((v) => v * (1 - s)));
+  if (!held && R3.taut <= 0) b.visible = false;
 }
-function placeThumb() {
-  const t = R3.thumb;
-  t.visible = !!(A && keys.space && A.mark);
-  if (!t.visible) return;
-  // on the skin, 3 cm distal of the site, pulling it taut
-  const m = A.mark, a = m.a - m.tan[0] * 3, l = m.l - m.tan[1] * 3;
-  const w = G.worldAt(a, l), n = G.normalAt(a, l);
-  t.position.set(w[0] + n[0] * 0.7, w[1] + n[1] * 0.7, w[2] + n[2] * 0.7);
-  // lying on the skin, pointing at the site
-  const { THREE } = ctx;
-  t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...v3.norm(v3.sub(G.worldAt(m.a, m.l), w))));
+/* The gloved hands: one feels, scrubs and presses; the other holds the skin taut below the site (ivKit.js). */
+function placeHands(dt) {
+  const dents = [], M = A?.mark, at = ptr.hand, job = !A ? null : keys.f || ptr.kind === 'feel' ? 'feel' : ptr.kind === 'scrub' && R3.swab.visible ? 'scrub' : A.ended && A.pressure.gauze && R3.gauze.userData.at ? 'press' : null;
+  const pin = (q) => q.map((v) => v.toFixed(2)).join();
+  R3.finger.visible = false; let key = '';
+  const push = (q, k) => { dents.push(ARM.pressed(q.p, q.R, q.d)); key += k + pin(q.p) + q.d.toFixed(2); };
+  if (job === 'feel' && at && ptr.felt) push(KIT.feel(R3, G, at, 0.1 + 0.05 * Math.sin(performance.now() / 260)), 'f');
+  else if (job === 'scrub' && at) push(KIT.scrub(R3, G, limb.skin, at), 's');
+  else if (job === 'press') { R3.held = step(R3.held || 0, ptr.down && ptr.kind === 'press' ? 1 : 0, dt * 5); const q = KIT.pressPad(R3, G, limb.skin, R3.gauze.userData.at, soft(R3.held)); if (q.d > 0.01) push(q, 'g'); }
+  R3.gauze.visible = !!(A && A.ended && A.pressure.gauze && R3.gauze.userData.at);
+  // the thumb, 3 cm below the site, drawing the skin back
+  R3.pull = step(R3.pull || 0, A && keys.space && M ? 1 : 0, dt * 4.5); R3.thumb.visible = R3.pull > 0.02 && !!M;
+  if (R3.thumb.visible) { const u = soft(R3.pull), q = KIT.holdTaut(R3, G, M, u); if (u > 0.5) push(q, 't'); }
+  if (R3.band.visible && R3.band.userData.dent) { const d = R3.band.userData.dent, k = Math.round(soft(R3.taut || 0) * 12) / 12; if (k > 0) dents.push({ ...d, depth: (x, y, z) => k * d.depth(x, y, z) }); key += 'b' + d.at.map((v) => v.toFixed(1)) + k; }
+  limb.press(dents, key);
+}
+/* The dressing: laid over the hub and the wings, up on whatever it covers, its edges down as they are pressed. */
+function placeDressing(dt) {
+  const D3 = R3.dress; D3.visible = !!(A?.dressing.placed && A.dressingAt && !A.pressure.removed); if (!D3.visible) { R3.laid = 0; return; }
+  R3.laid = step(R3.laid || 0, 1, dt * 2.4); const e = R3.edges ||= [0, 0, 0, 0]; A.dressing.edges.forEach((on, i) => { e[i] = step(e[i], on ? 1 : 0, dt * 5); });
+  const held = 1.4 * (1 - soft(R3.laid)), key = [A.dressingAt.a, A.dressingAt.l, R3.swing, R3.drapeKey.length].join(); if (D3.userData.over !== key) { D3.userData.over = key; D3.userData.under = Object.assign(KIT.cover(R3), { key }); }
+  ARM.layDressing(D3, G, limb.skin, { at: A.dressingAt, tan: A.mark.tan, under: D3.userData.under, edges: e.map(soft), held });
 }
 
 /* ---------------------------------------------------------------- the camera */
+export const FOV = 52;
+const HALF = FOV / 2 * D;
 function siteWorld() { const m = A?.mark; return m ? G.worldAt(m.a, m.l) : G.worldAt(0, 0); }
 function desiredView() {
-  const key = viewPinned || viewKey;
+  const key = viewPinned || (A ? viewKey : 'room');
   const s = siteWorld(), nrm = A?.mark ? G.normalAt(A.mark.a, A.mark.l) : G.normalAt(0, 0);
   const alongW = v3.norm(v3.sub(G.worldAt((A?.mark?.a ?? 0) + 1, A?.mark?.l ?? 0), G.worldAt(A?.mark?.a ?? 0, A?.mark?.l ?? 0)));
+  if (key === 'room') return { ...suite.view(), key };
   if (key === 'overview') {
-    // from the patient's side, above: the limb lies across the screen
+    // from the patient's side, above: the limb lies across the screen, the table beyond it
     const box = R3.bbox, c = box.c, span = box.span, side = Math.sign(G.L[0] || 1);
-    return { pos: [c[0] + side * span * 0.75, c[1] + span * 1.0, c[2] - span * 0.08], target: c, up: [0, 1, 0] };
+    return { pos: [c[0] + side * span * 0.72, c[1] + span * 0.98, c[2] - span * 0.08], target: c, up: [0, 1, 0], key };
   }
   if (key === 'band') {
     const b = R3.band.userData.anchor || s;
-    return { pos: [b[0] + 20, b[1] + 28, b[2] - 18], target: b, up: [0, 1, 0] };
+    return { pos: [b[0] + 18, b[1] + 26, b[2] - 17], target: b, up: [0, 1, 0], key };
   }
-  if (key === 'clean') return fitView(s, nrm, alongW, 3.6);
+  if (key === 'clean') return fitView(s, nrm, alongW, 4.6, key);
   if (key === 'syringe' && R3.syringe.visible) {
     const { THREE } = ctx, sc = new THREE.Vector3(-3.6, 0, 0).applyMatrix4(R3.syringe.matrix), pt = worldOfKitPart(R3.port);
     const c = [(sc.x + pt[0]) / 2, (sc.y + pt[1]) / 2, (sc.z + pt[2]) / 2];
-    return fitView(c, nrm, alongW, 6.5);
+    return fitView(c, nrm, alongW, 7.6, key);
   }
   if (key.startsWith('prep') && R3.prep?.O) {
-    const P0 = R3.prep, n = v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.35))), up = v3.mul(P0.Z, -1);
-    if (key === 'prepSwab') return fitView(prepPoint(SWAB_AT), n, up, 4.2);
-    if (key === 'prepIV') return fitView(prepPoint([PACK_AT[0], 0.6, PACK_AT[2]]), n, up, 7.8);
-    if (key === 'prepFlush') return PREP.flush === 'closed' ? fitView(prepPoint(FLUSH_AT), n, up, 9.2) : fitView(v3.add(prepWorldOf(P0.flush.syr), v3.mul(P0.X, -3.5)), n, up, 7.5);
-    if (key === 'prepSharps') return fitView(prepPoint([SHARPS_AT[0], 11, SHARPS_AT[2] + 1]), v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.7))), up, 8.5);
-    return fitView(hubWorld(), n, up, 2.8);
+    const P0 = R3.prep, n = v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.42))), up = v3.mul(P0.Z, -1);
+    if (key === 'prepSwab') return fitView(prepPoint([SWAB_AT[0], 0.5, SWAB_AT[2]]), n, up, 6, key);
+    if (key === 'prepIV') return fitView(prepPoint([PACK_AT[0], 0.6, PACK_AT[2]]), n, up, 9.6, key);
+    if (key === 'prepFlush') return PREP.flush === 'closed' ? fitView(prepPoint(FLUSH_AT), n, up, 10.8, key) : fitView(v3.add(prepWorldOf(P0.flush.syr), v3.mul(P0.X, -3.5)), n, up, 9.2, key + 2);
+    if (key === 'prepSharps') return fitView(prepPoint([SHARPS_AT[0], 11, SHARPS_AT[2] + 1]), v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.7))), up, 11, key);
+    return fitView(hubWorld(), n, up, 4.4, key);
   }
   if (key === 'site') {
     // looking down on the site, the limb running up the screen
-    return { pos: v3.add(s, v3.add(v3.mul(nrm, 22), v3.mul(alongW, -4))), target: s, up: alongW };
+    return { pos: v3.add(s, v3.add(v3.mul(nrm, 21), v3.mul(alongW, -5))), target: s, up: alongW, key };
   }
   if (key === 'wide') {
-    return { pos: v3.add(s, v3.add(v3.mul(nrm, 26), v3.mul(alongW, -16))), target: v3.add(s, v3.mul(alongW, -3)), up: [0, 1, 0] };
+    return { pos: v3.add(s, v3.add(v3.mul(nrm, 25), v3.mul(alongW, -16))), target: v3.add(s, v3.mul(alongW, -3)), up: [0, 1, 0], key };
   }
   // the needle: three-quarter view from behind and beside the hub, looking along it
   const F = A?.mark ? veinFrame() : null;
-  if (!F) return { pos: v3.add(s, v3.mul(nrm, 20)), target: s, up: [0, 1, 0] };
+  if (!F) return { pos: v3.add(s, v3.mul(nrm, 20)), target: s, up: [0, 1, 0], key };
   const yw = (A.needle.yaw || 0) * D, dirH = v3.add(v3.mul(F.X, Math.cos(yw)), v3.mul(F.Y, Math.sin(yw)));
   // (behind and above, along the needle: aimed a little behind the entry so tip and hub both show)
   const pos = v3.add(F.E, v3.add(v3.mul(dirH, -11), v3.mul(F.Z, -9)));
-  return { pos, target: v3.add(F.E, v3.mul(dirH, -1.2)), up: v3.mul(F.Z, -1) };
+  return { pos, target: v3.add(F.E, v3.mul(dirH, -1.2)), up: v3.mul(F.Z, -1), key };
 }
 function stepView() {
   if (!A) return 'overview';
@@ -1500,23 +595,26 @@ function stepView() {
   if (st === 'tqoff') return 'band';            // (its hotspot must be in view to be clicked)
   return 'wide';
 }
+/* Where the camera goes next it is carried, not snapped: over a second or two, by an eased path that draws back
+   on the way so that both places are in the picture at once, and turning evenly. Once there it only follows. */
 function updateCamera(dt) {
   const { THREE, three } = ctx;
   let want = desiredView();
-  if (!want.fitted && (viewPinned || viewKey) !== 'overview') want = clearOfOverlays(want);
-  if (!three.ivView) three.ivView = { pos: new THREE.Vector3(...want.pos), target: new THREE.Vector3(...want.target), up: new THREE.Vector3(...want.up), zoom: 1 };
-  const v = three.ivView;
-  const tgt = new THREE.Vector3(...want.target);
-  const pos = new THREE.Vector3(...want.pos).sub(tgt).multiplyScalar(v.zoom).add(tgt);
-  // where it should look from and how it should be turned; the turn eased as a rotation, so a
-  // change of view swings round rather than rolling through a flip
-  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, tgt, new THREE.Vector3(...want.up)));
-  if (!v.q) { v.q = q.clone(); v.dist = pos.distanceTo(tgt); v.pos.copy(pos); }
-  const k = 1 - Math.exp(-dt * 2.4);
-  v.pos.lerp(pos, k); v.q.slerp(q, k); v.dist += (pos.distanceTo(tgt) - v.dist) * k;
+  if (!want.fitted && !['overview', 'room'].includes(want.key)) want = { ...clearOfOverlays(want), key: want.key };
+  const c1 = new THREE.Vector3(...want.target), pos = new THREE.Vector3(...want.pos), q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, c1, new THREE.Vector3(...want.up)));
+  const v = three.ivView ||= { pos: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(), zoom: 1, fov: FOV }, d1 = pos.distanceTo(c1) * v.zoom;
+  if (!v.q) Object.assign(v, { q: q1.clone(), c: c1.clone(), d: d1, key: want.key, last: c1.clone(), u: 1 });
+  if (v.key !== want.key || v.last.distanceTo(c1) > 1.5) {
+    const far = v.c.distanceTo(c1), turn = v.q.angleTo(q1); v.key = want.key;
+    Object.assign(v, { from: { c: v.c.clone(), q: v.q.clone(), d: v.d }, u: 0, T: Math.min(2.4, 0.75 + far / 45 + turn * 0.55), rise: Math.min(0.5 * far, 22) });
+  }
+  v.last.copy(c1);
+  if (v.u < 1) {
+    v.u = Math.min(1, v.u + dt / v.T); const u = v.u, e = u * u * u * (u * (6 * u - 15) + 10), f = v.from;
+    v.c.lerpVectors(f.c, c1, e); v.q.slerpQuaternions(f.q, q1, e); v.d = f.d + (d1 - f.d) * e + v.rise * Math.sin(Math.PI * e) ** 2;
+  } else { const k = 1 - Math.exp(-dt * 5); v.c.lerp(c1, k); v.q.slerp(q1, k); v.d += (d1 - v.d) * k; }
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.q);
-  v.target.copy(v.pos).addScaledVector(fwd, v.dist);
-  v.up.set(0, 1, 0).applyQuaternion(v.q);
+  v.pos.copy(v.c).addScaledVector(fwd, -v.d); v.target.copy(v.c); v.up.set(0, 1, 0).applyQuaternion(v.q);
 }
 
 /* ---------------------------------------------------------------- input */
@@ -1585,7 +683,7 @@ function onDown(e, canvas, cam) {
     const r = IV.applyTourniquet(A, h.a > G.site.tourniquetAboveCm);
     if (!r.ok) return toast(r.why);
     buildBand(h.a);
-    R3.band.visible = true; sfx('snap'); setTool(null); refresh();
+    R3.band.visible = true; sfx('strap'); setTool(null); refresh();
     return;
   }
   // (the seal step shows the pack whatever is in hand: a click on it picks the IV up)
@@ -1622,15 +720,12 @@ function onMove(e, canvas, cam, dx, dy, dt) {
   if (ptr.kind === 'feel') { palpateAt(e, canvas, cam); return; }
   // the palpating finger follows the cursor while F is held
   if (keys.f && !ptr.down) palpateAt(e, canvas, cam);
-  if (!ptr.down) { R3.finger.visible = keys.f && !!hitPatch(e, canvas, cam); return; }
+  if (!ptr.down) return;
   if (PREP_KINDS.includes(ptr.kind)) { prepMove(e); return; }
   if (ptr.kind === 'scrub') {
     const h = hitPatch(e, canvas, cam); if (!h || !A.mark) return;
-    // the swab rides under the cursor, flat on the skin
-    const n = G.normalAt(h.a, h.l);
-    R3.swab.position.set(...v3.add(h.point, v3.mul(n, 0.12)));
-    R3.swab.quaternion.setFromUnitVectors(new ctx.THREE.Vector3(0, 1, 0), new ctx.THREE.Vector3(...n));
-    R3.swab.visible = true;
+    // the swab rides under the cursor, flat on the skin, the fingers on it
+    ptr.hand = { a: h.a, l: h.l }; R3.swab.visible = true;
     scrubAt(h, dt, Math.hypot(dx, dy));
   } else if (ptr.kind === 'advance') {
     const r = IV.advance(A, -dy * 0.05);
@@ -1661,7 +756,7 @@ function onMove(e, canvas, cam, dx, dy, dt) {
   }
 }
 function onUp() {
-  if (ptr.kind === 'scrub') sfx('scrubStop');
+  if (ptr.kind === 'scrub') sfx('hush');
   prepUp();
   if (R3) R3.swab.visible = false;
   ptr.kind = null;
@@ -1711,9 +806,9 @@ function markAt(a, l) {
 }
 function palpateAt(e, canvas, cam) {
   const h = hitPatch(e, canvas, cam);
-  R3.finger.visible = !!h;
+  ptr.felt = !!h;
   if (!h) return;
-  R3.finger.position.set(...v3.add(h.point, v3.mul(G.normalAt(h.a, h.l), 0.45)));
+  ptr.hand = { a: h.a, l: h.l };
   // a fingertip on the cleaned site undoes the prep
   if (A.mark && A.clean.cells && Math.hypot(h.a - A.mark.a, h.l - A.mark.l) * 10 < P.clean.radiusMM && (A.clean.dryFrom != null || A.done.has('clean'))) {
     IV.touchCleaned(A); paint();
@@ -1752,7 +847,7 @@ function scrubAt(h, dt, movedPx) {
   const inTarget = Math.hypot(da, dl) * 10 < P.clean.radiusMM;
   const r = IV.cleanStroke(A, hit / tot, inTarget && movedPx > 0 ? dt : 0);
   if (r && r.why) toast(r.why);
-  sfx('scrub');
+  sfx('rub', movedPx / Math.max(0.004, dt) / 900);
   paint();
 }
 
@@ -1795,7 +890,7 @@ function onKey(e, down) {
   if (!ctx || ctx.S.mode !== 'iv') return;
   if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (k === 'f') { keys.f = down; if (!down && R3) R3.finger.visible = false; e.preventDefault(); return; }
+  if (k === 'f') { keys.f = down; if (!down) ptr.felt = false; e.preventDefault(); return; }
   if (e.code === 'Space') {
     e.preventDefault();
     if (keys.space === down) return;
@@ -2076,7 +1171,7 @@ function wireTouchPad() {
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch { /* */ }
       if (!A) return;
-      if (b.toggle) { keys.f = !keys.f; el.classList.toggle('on', keys.f); if (!keys.f && R3) R3.finger.visible = false; return; }
+      if (b.toggle) { keys.f = !keys.f; el.classList.toggle('on', keys.f); if (!keys.f) ptr.felt = false; return; }
       el.classList.add('down');
       if (b.hold) { fakeKey(b.hold, true); return; }
       const once = () => (b.thread ? ivWheel({ deltaY: -100, preventDefault() {} }) : (fakeKey(b.rep, true), fakeKey(b.rep, false)));
@@ -2105,7 +1200,7 @@ function hotspots(cam) {
   const box = $('ivHot'); if (!box || !A || !R3) return;
   const st = IV.currentStep(A), list = [];
   const { THREE } = ctx;
-  if (R3.band.visible && R3.band.userData.anchor) list.push({ id: 'tq', at: R3.band.userData.anchor, want: st === 'tqoff', icon: '⊂⊃', tip: 'Tourniquet' });
+  if (R3.band.visible && A.tq.on && R3.band.userData.anchor) list.push({ id: 'tq', at: R3.band.userData.anchor, want: st === 'tqoff', icon: '⊂⊃', tip: 'Tourniquet' });
   if (R3.kit.visible && A.cath.hubbed) {
     list.push({ id: 'clamp', at: worldOfKitPart(R3.clampM), want: ['clamp1', 'clamp2', 'clamp3'].includes(st), icon: A.clampOpen ? '◇' : '◆', tip: A.clampOpen ? 'Clamp: open' : 'Clamp: closed' });
     if (!A.portOpen && !A.cap.locked) list.push({ id: 'portcap', at: worldOfKitPart(R3.portCap), want: st === 'portcap', icon: '○', tip: 'Port cap' });
@@ -2151,7 +1246,7 @@ function hotspots(cam) {
 function hotClick(id) {
   if (!A) return;
   let r = { ok: true };
-  if (id === 'tq') { r = IV.releaseTourniquet(A); if (r.ok) { R3.band.visible = false; sfx('snap'); } }
+  if (id === 'tq') { r = IV.releaseTourniquet(A); if (r.ok) sfx('slip'); }
   else if (id === 'clamp') { r = IV.toggleClamp(A); if (r.ok) sfx('click'); }
   else if (id === 'portcap') { r = IV.removePortCap(A); if (r.ok) sfx('click'); }
   else if (id === 'port') {
@@ -2161,7 +1256,7 @@ function hotClick(id) {
     }
     else if (tool === 'cap') r = IV.attachCap(A, !!A.capTouched);
     if (r.ok) setTool(null);
-  } else if (id.startsWith('edge')) r = IV.pressEdge(A, +id.slice(4));
+  } else if (id.startsWith('edge')) { r = IV.pressEdge(A, +id.slice(4)); if (r.ok) sfx('press'); }
   if (!r.ok && r.why) toast(r.why);
   refresh();
 }
@@ -2207,28 +1302,11 @@ function drawTrace(db) {
   g.fillStyle = '#d7a64a'; g.fillText('depth', 54, 14); g.fillStyle = '#d0303a'; g.fillText('flash', 98, 14);
 }
 
-/* ---------------------------------------------------------------- sound: short, quiet, synthesised */
-let audio = null, scrubSrc = null;
-function sfx(kind) {
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    const a = audio, t = a.currentTime, out = a.createGain(); out.gain.value = 0.12; out.connect(a.destination);
-    const noise = (dur) => { const b = a.createBuffer(1, a.sampleRate * dur, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(); s.buffer = b; return s; };
-    if (kind === 'snap') { const s = noise(0.08), f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; s.connect(f).connect(out); s.start(t); }
-    else if (kind === 'click' || kind === 'twist') { const o = a.createOscillator(); o.frequency.value = kind === 'click' ? 2200 : 1300; const e = a.createGain(); e.gain.setValueAtTime(0.6, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.05); o.connect(e).connect(out); o.start(t); o.stop(t + 0.06); }
-    else if (kind === 'pop') { const o = a.createOscillator(); o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(180, t + 0.08); const e = a.createGain(); e.gain.setValueAtTime(0.5, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.connect(e).connect(out); o.start(t); o.stop(t + 0.12); }
-    else if (kind === 'creak') { const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 90; const e = a.createGain(); e.gain.setValueAtTime(0.25, t); e.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(e).connect(out); o.start(t); o.stop(t + 0.2); }
-    else if (kind === 'scrub' && !scrubSrc) { const s = noise(0.3), f = a.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2500; s.loop = true; const e = a.createGain(); e.gain.value = 0.25; s.connect(f).connect(e).connect(out); s.start(t); scrubSrc = s; clearTimeout(sfx.st); sfx.st = setTimeout(() => sfx('scrubStop'), 200); }
-    else if (kind === 'scrub') { clearTimeout(sfx.st); sfx.st = setTimeout(() => sfx('scrubStop'), 200); }
-    else if (kind === 'scrubStop' && scrubSrc) { try { scrubSrc.stop(); } catch { /* */ } scrubSrc = null; }
-  } catch { /* no audio, no matter */ }
-}
-
 /* ---------------------------------------------------------------- the frame */
 let prevTip = 'outside', prevStep = null, prevFlash = false, prevEnded = false;
 function frame(now) {
   loop = requestAnimationFrame(frame);
-  if (!ctx || ctx.S.mode !== 'iv' || !R3) return;
+  if (!ctx || ctx.S.mode !== 'iv' || !R3 || !G || !R3.patch) return;
   const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
   if (A && !A.finished) {
     IV.update(A, dt);
@@ -2251,15 +1329,7 @@ function frame(now) {
   // (the last step, or End, finishes the attempt from an input handler: the debrief follows on the next frame)
   if (A && A.finished && !A.debriefShown) { A.debriefShown = true; showDebrief(); }
   animatePrep(dt);
-  placeKit(); placeSyringe(); placeThumb();
-  if (R3.gauze) {
-    R3.gauze.visible = !!(A && A.ended && A.pressure.gauze);
-    if (R3.gauze.visible && R3.gauze.userData.at) {
-      const h = R3.gauze.userData.at, n = G.normalAt(h.a, h.l);
-      R3.gauze.position.set(...v3.add(h.point, v3.mul(n, ptr.down && ptr.kind === 'press' ? 0.08 : 0.2)));
-      R3.gauze.quaternion.setFromUnitVectors(new ctx.THREE.Vector3(0, 1, 0), new ctx.THREE.Vector3(...n));
-    }
-  }
+  if (A) { placeKit(dt); placeSyringe(dt); placeBand(dt); placeDressing(dt); placeHands(dt); } else R3.kit.visible = false;
   animateRings(dt);
   updateCamera(dt);
   hotspots(ctx.three.cam);
@@ -2327,35 +1397,35 @@ function showSetup(on) {
   // up with the mode change)
   setTimeout(() => window.__mobileSetPage?.(on ? 'setup' : 'bay'), 0);
 }
+let loading = 0;
 async function loadSite() {
-  const site = cfg.sites[setup.site], S = ctx.S;
+  const site = cfg.sites[setup.site], S = ctx.S, mine = ++loading, gone = () => mine !== loading || S.mode !== 'iv';
   if (S.subject !== site.subject) await ctx.setSubject(site.subject);
+  if (!KIT) await during('Loading the IV room', loadParts());
+  if (gone()) return false;
+  await opening('Setting up the site', () => { if (!gone()) laySite(); });
+  return !gone();
+}
+// the arm laid on its board with everything round it, and the first picture drawn (so that nothing halts later)
+function laySite() {
+  const { S, three } = ctx;
   S.objRot = { x: 0, y: 0, z: 0 }; S.objOff.x = 0; S.objOff.z = 0; S.objOff.y = 0; S.joints = {}; S.legRot = 0;
-  ctx.syncScene();
-  disposeRoom(); makeRoom();
-  G = buildGeometry(setup.site);
-  placeBoard();
-  buildPatch();
+  ctx.syncScene(); disposeRoom(); makeRoom();
+  limb = skinOf(three.chestGroup); G = buildGeometry(cfg.sites[setup.site], setup.site, limb.caster, ctx.phantomPose());
+  placeBoard(); buildPatch(); ivSyncScene();
+  if (three.ivView) three.ivView.q = null;
+  three.renderer.compile(three.scene, three.cam);
 }
-// the board under the limb, and the overview framing (again for every fresh room)
-function placeBoard() {
-  const { THREE, three } = ctx;
-  const box = new THREE.Box3().setFromObject(three.chestGroup);
-  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-  R3.board.scale.set(sz.x + 10, 2.4, sz.z + 6);
-  R3.board.position.set(c.x, box.min.y - 1.2, c.z);
-  R3.bbox = { c: [c.x, c.y, c.z], span: Math.max(sz.x, sz.z, 30) };
-  placePrep(box);
-}
+// the board under the limb, the table beside it, the room round them (ivRoom.js), and the overview framing
+function placeBoard() { SUITE.layOut(R3, G, limb, suite, new ctx.THREE.Box3().setFromObject(ctx.three.chestGroup)); }
 async function start() {
   attempts += 1;
-  if (!G || G.siteKey !== setup.site) await loadSite();
-  else { disposeRoom(); makeRoom(); placeBoard(); buildPatch(); }
+  if (!KIT || !G || G.siteKey !== setup.site) { if (!await loadSite()) return; } else await opening('Setting up the site', laySite);
   A = IV.createAttempt(cfg, { ...setup, number: attempts });
   // (Assessment: somewhere between some veins seen and none, unannounced)
   A.difficulty = (setup.mode === 'assessment' ? 25 + 5 * Math.floor(Math.random() * 16) : setup.difficulty) / 100;
   $('ivTools')?.style.setProperty('--gc', P.gauges[setup.gauge].color);
-  tool = null; keys.space = false; keys.f = false;
+  tool = null; keys.space = false; keys.f = false; ptr.hand = null; ptr.felt = false;
   resetPrep();
   prevTip = 'outside'; prevStep = null; prevFlash = false; prevEnded = false;
   if (ctx.three.ivView) ctx.three.ivView.zoom = 1;
@@ -2370,25 +1440,29 @@ export function ivSyncScene() {
   const { S, three } = ctx;
   const on = S.mode === 'iv';
   if (R3) R3.group.visible = on;
+  if (suite) suite.group.visible = on && !!R3;
   if (!on) return;
   if (three.tube) three.tube.visible = false;
   if (three.lamp) three.lamp.intensity = 0;
   if (three.cr) three.cr.visible = false;
   for (const k of ['det', 'detMarks', 'detArrow', 'aecGroup']) if (three[k]) three[k].visible = false;
-  if (three.amb) three.amb.intensity = 0.95;
-  if (three.key) three.key.intensity = 1.0;
+  // (the room's own light: ivRoom.js)
+  if (three.amb) three.amb.intensity = suite ? 0 : 0.95;
+  if (three.key) three.key.intensity = suite ? 0 : 1.0;
+  if (three.rim) three.rim.intensity = suite ? 0 : 0.35;
 }
 export function ivApplyMode(on) {
   if (!ctx) return;
   if (on) {
     attempts = 0; A = null;
     showSetup(true);
-    loadSite().then(() => { ctx.syncScene(); });
+    loadSite().then((ok) => { if (ok) ctx.syncScene(); }).catch((e) => { console.error('IV room', e); toast('The room did not load.'); });
     cancelAnimationFrame(loop); lastT = 0; loop = requestAnimationFrame(frame);
   } else {
     cancelAnimationFrame(loop); loop = 0;
-    disposeRoom(); G = null; A = null;
+    loading++; disposeRoom(); G = null; A = null;
     ctx.three.ivView = null;
+    const { amb, key, rim } = ctx.three; if (amb) amb.intensity = 0.9; if (key) key.intensity = 0.9; if (rim) rim.intensity = 0.35;
     $('ivDebrief')?.classList.remove('show');
   }
   ivSyncScene();
@@ -2400,7 +1474,7 @@ export function initIV(context) {
   const seg = (id, key) => document.querySelectorAll(`#${id} button`).forEach((b) => b.addEventListener('click', async () => {
     setup[key] = b.dataset.v;
     document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('on', x === b));
-    if (key === 'site' && ctx.S.mode === 'iv') { await loadSite(); ctx.syncScene(); }
+    if (key === 'site' && ctx.S.mode === 'iv' && await loadSite()) ctx.syncScene();
   }));
   seg('ivSiteSeg', 'site'); seg('ivModeSeg', 'mode'); seg('ivGaugeSeg', 'gauge');
   // under the sites, what the chosen one asks of the technique (the hand: a smaller gauge, a
@@ -2441,7 +1515,7 @@ export function initIV(context) {
   window.addEventListener('blur', () => { if (keys.space && A && A.mark) IV.setTraction(A, false); keys.space = false; keys.f = false; });
   // the hook the browser checks drive the room with: where a site point is on the screen
   if (typeof window !== 'undefined') window.radsimIV = { attempt: () => A, IV, cfg, geometry: () => G, room: () => R3, start, setup, view: () => ctx.three.ivView, THREE: () => ctx.THREE, three: () => ctx.three,
-    prep: () => PREP, setTool, refresh, mark: markAt, band: (a) => { buildBand(a); R3.band.visible = true; }, dress: (a, l) => { A.dressingAt = { a, l }; refresh(); },
+    prep: () => PREP, setTool, refresh, mark: markAt, band: (a) => { buildBand(a); R3.band.visible = true; }, limb: () => limb, suite: () => suite, dress: (a, l) => { A.dressingAt = { a, l }; refresh(); },
     hit: (x, y) => hitPatch({ clientX: x, clientY: y }, ctx.three.renderer.domElement, ctx.three.cam), tool: () => tool,
     screen: (a, l) => {
       const { THREE, three } = ctx, w = G.worldAt(a, l), v = new THREE.Vector3(...w).project(three.cam);
