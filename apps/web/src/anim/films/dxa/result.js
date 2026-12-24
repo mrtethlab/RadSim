@@ -1,13 +1,15 @@
 /* DXA FILM, chapter 4: the analysis and the report. The bone's edges found against the soft-tissue
    baseline; the vertebrae counted up from the iliac crest by the dips the discs make; BMC summed
    and area counted in a region, BMD their ratio; the hip positioned in the foot holder and its
-   regions (neck, trochanter, intertrochanteric, Ward's, total); the T-score against young adults,
+   zones (the femoral neck, and the total hip round it); the T-score against young adults,
    the WHO categories, the Z-score against the patient's own age; precision and the least
    significant change for follow-up; and the report. Every image, region and number is the app's
    own study of this patient (dxa.json, baked from dxa.js). */
 import { setOpacity } from '../../kit/stage.js';
 import { ZP } from './room.js';
 import { mapCanvas, blit, boneOf } from './data.js';
+import { vertebrae } from '../../../core/dxaZones.js';
+import { BONE } from '../../../core/dxaFemur.js';
 
 export function results(api, S) {
   const { px, sfx, span, lerp, clamp01, rng } = api;
@@ -22,14 +24,14 @@ export function results(api, S) {
   const roiBox = (g, r) => [g.x + (SP.nx - 1 - r.x1) * g.cell, g.y + (SP.nz - r.b) * g.cell, (r.x1 - r.x0 + 1) * g.cell, (r.b - r.a) * g.cell];
   const rowY = (g, row) => g.y + (SP.nz - row) * g.cell;
 
-  // the bone's edges: bone pixels (over the soft-tissue baseline) with a non-bone neighbour,
-  // inside the spine's column (the analysis' own, findLevels)
-  const THR = 0.1;                                                 // g/cm2: present, not baseline
+  // the bone's edges: the analysis' own (vertebrae: the column alone, no rib and no pelvis), each of
+  // its pixels with a neighbour that is not. From L4 up: below it the same rows run into the pelvis.
+  const THR = SP?.edge ?? 0.19;                                    // g/cm2: the analysis' own edge of bone
   const edges = (() => {
     if (!SP) return [];
-    const { nx, nz, bmd } = SP, col = SP.col || [0, nx - 1], out = [];
-    const bone = (r, c) => r >= 0 && r < nz && c >= 0 && c < nx && bmd[r * nx + c] > THR;
-    for (let r = 0; r < nz; r++) for (let c = Math.max(0, col[0] - 6); c <= Math.min(nx - 1, col[1] + 6); c++) {
+    const { nx, nz, bmd } = SP, V = vertebrae({ nx, nz, px: SP.px, region: 'spine' }, bmd.map((v) => v * BONE / THR)), low = nz - Math.min(...SP.rois.map((q) => q.a)), out = [];
+    const bone = (r, c) => r < 0 || r >= nz || (c >= 0 && c < nx && V[r * nx + c] === 1);      // (the column runs on past the picture)
+    for (let r = 0; r < low; r++) for (let c = 0; c < nx; c++) {
       if (bone(r, c) && (!bone(r - 1, c) || !bone(r + 1, c) || !bone(r, c - 1) || !bone(r, c + 1))) out.push([r, c]);
     }
     return out;                                                    // image rows (superior first), stored cols
@@ -40,14 +42,14 @@ export function results(api, S) {
     let bmc = 0, n = 0;
     for (let row = r.a; row < r.b; row++) {
       const ir = SP.nz - 1 - row;
-      for (let c = r.x0; c <= r.x1; c++) { const v = SP.bmd[ir * SP.nx + c]; if (v > 0.02) { bmc += v * pxA; n++; } }
+      for (let c = r.x0; c <= r.x1; c++) { const v = SP.bmd[ir * SP.nx + c]; if (v > THR) { bmc += v * pxA; n++; } }
       rows.push([bmc, n * pxA]);
     }
     return rows;
   }
 
   // ---------------------------------------------------------------- the hip's regions as overlays
-  const REG = { Neck: [255, 236, 39], Wards: [176, 108, 255], Troch: [41, 173, 255], Inter: [255, 119, 168] };
+  const REG = { Neck: [255, 236, 39], Total: [41, 173, 255] };
   const overlays = (() => {
     if (!HP || typeof document === 'undefined') return {};
     const out = {}, { nx, nz, mask, regions } = HP;
@@ -61,14 +63,9 @@ export function results(api, S) {
       g.putImageData(im, 0, 0); return cv;
     };
     regions.forEach((name, k) => {
-      if (name === 'Total') {
-        const inT = (r, c) => r >= 0 && r < nz && c >= 0 && c < nx && (mask[r * nx + c] >> k) & 1;
-        out.Total = make((r, c) => (inT(r, c) && (!inT(r - 1, c) || !inT(r + 1, c) || !inT(r, c - 1) || !inT(r, c + 1)) ? [255, 255, 255, 255] : null));
-      } else {
-        const col = REG[name], inR = (r, c) => r >= 0 && r < nz && c >= 0 && c < nx && (mask[r * nx + c] >> k) & 1;
-        // a faint fill, a solid border
-        out[name] = make((r, c) => (!inR(r, c) ? null : (!inR(r - 1, c) || !inR(r + 1, c) || !inR(r, c - 1) || !inR(r, c + 1)) ? [...col, 255] : [...col, 50]));
-      }
+      const col = REG[name], inR = (r, c) => r >= 0 && r < nz && c >= 0 && c < nx && (mask[r * nx + c] >> k) & 1;
+      // a faint fill, a solid border
+      out[name] = make((r, c) => (!inR(r, c) ? null : (!inR(r - 1, c) || !inR(r + 1, c) || !inR(r, c - 1) || !inR(r, c + 1)) ? [...col, 255] : [...col, 50]));
     });
     return out;
   })();
@@ -194,12 +191,12 @@ export function results(api, S) {
           const xx = bx + 3 + (SP.prof[row] / pmax) * (bw - 6), yy = rowY(g, row);
           if (lx != null) px.line(lx, ly, xx, yy, 'bone'); lx = xx; ly = yy;
         }
-        // the dips: the disc spaces; the lowest, at the iliac crest, L4-L5
-        const kd = span(t, 3, 4.5);
+        // the dips: the disc spaces; the one at the iliac crest, L4-L5
+        const kd = span(t, 3, 4.5), crestDip = SP.crestDip ?? 0;
         (SP.dips || []).forEach((d, i) => {
           const yy = rowY(g, d);
-          px.line(g.x, yy, g.x + g.w, yy, i === 0 ? 'orange' : 'cyan', 0.75 * kd, 2);
-          px.line(bx, yy, bx + bw, yy, i === 0 ? 'orange' : 'cyan', 0.75 * kd, 2);
+          px.line(g.x, yy, g.x + g.w, yy, i === crestDip ? 'orange' : 'cyan', 0.75 * kd, 2);
+          px.line(bx, yy, bx + bw, yy, i === crestDip ? 'orange' : 'cyan', 0.75 * kd, 2);
         });
         // the regions, counted up from the crest
         const order = ['L4', 'L3', 'L2', 'L1'];
@@ -210,7 +207,7 @@ export function results(api, S) {
           px.frame(b[0], b[1], b[2], b[3], 'yellow', k);
           px.text(lab, b[0] - 2, b[1] + b[3] / 2 - 2, 'yellow', k, 1, 'right');
         });
-        if (t > 3 && t < 7.5) { const d = SP.dips?.[0]; if (d != null) api.mark([g.x - 4, rowY(g, d) - 5, g.w + bw + 18, 10], 'orange', t); }
+        if (t > 3 && t < 7.5) { const d = SP.dips?.[SP.crestDip ?? 0]; if (d != null) api.mark([g.x - 4, rowY(g, d) - 5, g.w + bw + 18, 10], 'orange', t); }
         if (t >= 7.5) { const r1 = SP.rois.find((q) => q.label === 'L1'), r4 = SP.rois.find((q) => q.label === 'L4'); const a = roiBox(g, r1), b = roiBox(g, r4); api.mark([a[0] - 12, a[1], a[2] + 14, b[1] + b[3] - a[1]], 'yellow', t); }
       },
       caption: [
@@ -303,19 +300,19 @@ export function results(api, S) {
       ],
     },
     {
-      title: 'The hip’s regions', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
-      cues: [[1.2, () => sfx.blip(660)], [4.2, () => sfx.blip(740)], [6.2, () => sfx.blip(830)], [8.6, () => sfx.blip(990)]],
+      title: 'The hip’s two zones', minW: 190, dur: 15, view: 'pixel', scale: '10 cm',
+      cues: [[1.2, () => sfx.blip(660)], [5.7, () => sfx.blip(830)]],
       frame(t) {
         px.fillAll('ink');
         if (!HP) return;
         const cell = Math.min((px.H - 16) / HP.nz, (px.W - 92) / HP.nx), h = HP.nz * cell, g = { x: 14, y: 8, cell, w: HP.nx * cell, h };
         blit(px, mapCanvas(HP, 'bmd', hipCol), g.x, g.y, cell);
         api.keepOut([g.x, g.y, g.w, g.h]);
-        const show = [['Neck', 1], ['Troch', 4], ['Inter', 6], ['Wards', 8.6], ['Total', 10]];
+        const show = [['Total', 5.5], ['Neck', 1]];             // (the neck's box over the total's outline)
         for (const [name, at] of show) { const k = span(t, at, at + 0.8); if (k > 0 && overlays[name]) blit(px, overlays[name], g.x, g.y, cell, null, k); }
         // the numbers: neck and total hip
         const tx = g.x + g.w + 12, tw = px.W - tx - 6;
-        const rows = [['Neck', 'yellow'], ['Troch', 'blue'], ['Inter', 'pink'], ['Wards', 'violet'], ['Total', 'white']];
+        const rows = [['Neck', 'yellow'], ['Total', 'blue']];
         box(tx, g.y, tw, 8 + rows.length * 10);
         rows.forEach(([lab, c], i) => {
           const r = hipRoi(lab), at = show.find((s) => s[0] === lab)[1], k = span(t, at, at + 0.8);
@@ -323,14 +320,14 @@ export function results(api, S) {
           px.rect(tx + 4, g.y + 5 + i * 10, 5, 5, c, k);
           px.text(r.bmd.toFixed(3), tx + tw - 4, g.y + 5 + i * 10, c, k, 1, 'right');
         });
-        const mk = t < 4 ? 'Neck' : t < 10 ? null : 'Total';
-        if (t >= 4 && t < 10) { const a = hipBox(g, 'Troch'), b = hipBox(g, 'Inter'); if (a && b) { const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]); api.mark([x0, y0, Math.max(a[0] + a[2], b[0] + b[2]) - x0, Math.max(a[1] + a[3], b[1] + b[3]) - y0], 'cyan', t); } }
-        else if (mk) { const b = hipBox(g, mk); if (b) api.mark(b, mk === 'Neck' ? 'yellow' : 'white', t); }
+        const mk = t < 5.5 ? 'Neck' : t < 11 ? 'Total' : null, b = mk && hipBox(g, mk);
+        if (b) api.mark(b, mk === 'Neck' ? 'yellow' : 'cyan', t);
+        else api.mark([tx, g.y, tw, 8 + rows.length * 10], 'white', t);
       },
       caption: [
-        { from: 1, to: 4, text: 'The <b>femoral neck</b>: a band across its narrowest part, square to its axis.' },
-        { from: 4, to: 10, text: 'Below it the <b>trochanter</b> and the <b>intertrochanteric</b> region; Ward’s area, the neck’s least dense spot, is shown but never used to diagnose.' },
-        { from: 10, to: 15, text: 'Together they make the <b>total hip</b>. The femoral neck and the total hip are the two the diagnosis uses.' },
+        { from: 1, to: 5.5, text: 'The <b>femoral neck</b>: a short box across the neck, square to its axis.' },
+        { from: 5.5, to: 11, text: 'The <b>total hip</b>: the neck, both trochanters and the top of the shaft. The head is left out: the socket lies over it.' },
+        { from: 11, to: 15, text: 'These two zones are the ones the diagnosis uses.' },
       ],
     },
     {
@@ -376,7 +373,7 @@ export function results(api, S) {
       },
       caption: [
         { from: 0.5, to: 5, text: 'The BMD is compared with healthy <b>young adults</b> of the same sex at peak bone mass: their mean and their spread, the standard deviation.' },
-        { from: 5, to: 15, text: '<b>T-score</b> = (BMD − young-adult mean) ÷ SD. Femoral neck: (0.520 − 0.858) ÷ 0.120 = <b>−2.8</b> SD.' },
+        { from: 5, to: 15, text: '<b>T-score</b> = (BMD − young-adult mean) ÷ SD. Femoral neck: (0.521 − 0.858) ÷ 0.120 = <b>−2.8</b> SD.' },
       ],
     },
     {

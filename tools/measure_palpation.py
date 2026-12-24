@@ -434,9 +434,11 @@ def trunk(name):
             fh = lm(name, 'femoralHead' + side)
             # the crest is nearly flat from 8 to 11 cm out and falls away laterally (measured: z -11.1
             # to -11.3, then -14.3 at 15 cm); it is felt at the SIDE, so take its summit 11-14 cm out
+            # (from the front of the flank, level with the bone: coming at it from above, the mark on the
+            # skin was 5 cm up the waist, and it is the crest's HEIGHT that is centred by)
             top = extreme(V, pelvis & xband(V, s * 11, s * 14), 2, 1)
             if top is not None:
-                out['iliacCrest' + side] = entry(top, [s, 0, 0.6], f'Iliac crest ({side})',
+                out['iliacCrest' + side] = entry(top, [s * 0.7, 0.714, 0], f'Iliac crest ({side})',
                     'the highest point of the iliac crest 11-14 cm from the midline, where it is felt at the side (L4-L5)')
             # the ASIS: the most anterior point of the iliac wing ABOVE the hip joint and lateral to it
             a = extreme(V, pelvis & zband(V, fh[2] + 3, crest_z) & xband(V, s * 8, s * 16), 1, 1)

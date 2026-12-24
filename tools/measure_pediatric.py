@@ -201,7 +201,7 @@ def measure():
                                    'the front of the sternum 30 % of the way from the notch to the xiphoid (the manubriosternal joint)', 'low')
     for side, H, sgn, A in (('R', hipR, -1, asis[0]), ('L', hipL, 1, asis[1])):
         c = H[np.argmax(H[:, 2])]
-        pal[f'iliacCrest{side}'] = palp(c, [sgn * 0.857, 0, 0.514], f'Iliac crest ({side})', 'the top of the hip-bone label on this side')
+        pal[f'iliacCrest{side}'] = palp(c, [sgn * 0.7, -0.714, 0], f'Iliac crest ({side})', 'the top of the hip-bone label on this side')
         pal[f'asis{side}'] = palp(A, [0, -1, 0], f'ASIS ({side})', 'the most anterior ilium 4-12 cm off the midline, below the crest')
         F = V.pts('femur_right' if side == 'R' else 'femur_left')
         gt = F[np.argmax(sgn * (F[:, 0] - mid_x))]

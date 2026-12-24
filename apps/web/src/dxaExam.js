@@ -13,9 +13,10 @@
    The scanning, the analysis and the report are dxa.js's; this decides what the operator must
    have done before SCAN does anything, and says what is missing.
    ============================================================================ */
-import { makeIntake } from './dxaIntake.js';
+import { makeIntake, WORN } from './dxaIntake.js';
+import { ARTIFACTS, spoils } from './core/dxaArtifacts.js';
 import { makePatient } from './dxaReport.js';
-import { dxa, registerExam, precisionStats, precisionVerdict, ISCD_MIN_PRECISION, ISCD_MIN_DF } from './dxa.js';
+import { dxa, headline, registerExam, precisionStats, precisionVerdict, ISCD_MIN_PRECISION, ISCD_MIN_DF } from './dxa.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,11 +46,18 @@ function onMark() {
   return !!e && Math.abs(e.dz) <= TOL.laser && Math.abs(e.dx) <= TOL.laser;
 }
 const scanning = () => !!X && (X.phase === 'scan');
+/* METAL LEFT ON THE PATIENT is looked for before the first scan. Nothing stops an operator who does not
+   look: it is then in the picture, over the bone, and the scan has to be made again without it. */
+const metal = () => (X.kind === 'exam' ? [{ k: 'metal', soft: true, t: 'Check for metal: belt, piercing, pockets', ok: !!X.metal, act: 'Check' }] : []);
+function takeOff() {
+  const D = dxa.D, on = (D.art || []).filter((k) => WORN.includes(k)); D.art = (D.art || []).filter((k) => !WORN.includes(k)); X.metal = true; dxa.syncHead();
+  X.note = on.length ? `Taken off: ${on.map((k) => ARTIFACTS[k].say).join(', ')}.` : 'No metal on the patient.'; renderPanel();
+}
 const siteNow = () => (X?.kind === 'prec' ? X.site : X?.plan?.[X.i]);
 function steps() {
   if (!scanning()) return [];
   const D = dxa.D, site = siteNow();
-  if (site === 'spine') return [
+  if (site === 'spine') return [...metal(),
     { k: 'centre', t: 'Centre the patient between the lines', ok: centred(),
       tip: 'Offset (cross axis) lays the midline on the dashed line; Rotate (vertical) squares the patient to it.' },
     { k: 'block', t: 'Rest the legs on the knee block', ok: D.props === 'block',
@@ -57,7 +65,7 @@ function steps() {
     { k: 'mark', t: 'Laser 1 in above the ASIS, on the midline', ok: onMark(),
       tip: 'Drive the arm with the pad; the laser is the field\'s lower edge.' },
   ];
-  if (site === 'hip') return [
+  if (site === 'hip') return [...(X.metal ? [] : metal()),
     { k: 'centre', t: 'Patient still centred between the lines', ok: centred() },
     { k: 'holder', t: 'Feet in the foot holder, turned in', ok: D.props === 'holder',
       tip: 'The holder turns both legs in about 20 degrees, which lays the femoral neck flat.', act: 'Swap block for foot holder' },
@@ -112,20 +120,23 @@ function renderPanel() {
   if (X.phase === 'next') {
     const r = X.results[X.plan[X.i - 1]];
     el.innerHTML = head + `<div class="dxe-h">${SITE_LABEL[X.plan[X.i - 1]]} done</div>${resultLine(r)}`
-      + `<button class="dxe-b" data-act="report">Open the report</button><button class="dxe-b" data-act="toNext">&#9654; Next: ${SITE_LABEL[siteNow()]}</button>`;
+      + imageActs() + `<button class="dxe-b" data-act="toNext">&#9654; Next: ${SITE_LABEL[siteNow()]}</button>`;
     return;
   }
   if (X.phase === 'done') {
     const done = X.plan.map((s) => X.results[s]).filter(Boolean);
-    const worst = done.slice().sort((a, b) => a.T - b.T)[0];
+    const worst = done.filter((r) => !r.nodx).sort((a, b) => a.T - b.T)[0];
     el.innerHTML = head + `<div class="dxe-h">Exam complete</div>${done.map(resultLine).join('')}`
-      + (worst ? `<div class="dxe-sum">Reported on the lowest T-score: <b>${esc(worst.dx)}</b> (${esc(worst.regionLabel)}, T ${worst.T.toFixed(1)})</div>` : '')
-      + `<button class="dxe-b" data-act="report">Open the reports</button><button class="dxe-b" data-act="intro">&#9654; Next patient</button>`;
+      + (worst ? `<div class="dxe-sum">Reported on the lowest T-score: <b>${esc(worst.dx)}</b> (${esc(worst.regionLabel)}${worst.dxSite ? `, ${esc(worst.dxSite)}` : ''}, T ${worst.T.toFixed(1)})</div>` : '')
+      + imageActs() + `<button class="dxe-b" data-act="intro">&#9654; Next patient</button>`;
     return;
   }
   el.innerHTML = head + `<button class="dxe-b" data-act="intake">Back to the intake form</button>`;
 }
-const resultLine = (r) => r ? `<div class="dxe-res"><b>${esc(r.regionLabel)}</b> BMD ${r.mean.toFixed(3)} &middot; T ${r.T.toFixed(1)} &middot; Z ${r.Z.toFixed(1)}<br><span>${esc(r.dx)}</span></div>` : '';
+const imageActs = () => `<button class="dxe-b" data-act="image">Check the image and zones</button><button class="dxe-b" data-act="report">Open the report</button><button class="dxe-b ghost" data-dx="rescan">Rescan</button>`;
+// what is still being counted that is not this patient's bone, and what puts it right
+const spoilt = (r) => spoils(r).map((a) => `<div class="dxe-bad">${esc(a.say.replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase()))} ${a.off ? 'over' : 'in'} ${r.region === 'spine' ? a.levels.join(', ') : 'the hip'}: ${a.off ? `rescan without ${a.many ? 'them' : 'it'}` : `leave ${a.levels.length > 1 ? 'them' : a.levels[0]} out`}</div>`).join('');
+const resultLine = (r) => r ? `<div class="dxe-res"><b>${esc(r.regionLabel)}</b>${r.region === 'spine' && r.span !== 'L1–L4' ? ` ${r.span}` : ''} BMD ${r.mean.toFixed(3)} &middot; T ${headline(r).T.toFixed(1)} &middot; Z ${headline(r).Z.toFixed(1)}<br><span>${esc(r.dx)}${r.dxSite ? ` &middot; ${esc(r.dxSite)}` : ''}</span>${spoilt(r)}</div>` : '';
 
 /* ---- the intro and the intake form ---- */
 function showModal(html) {
@@ -201,7 +212,7 @@ function intake() {
 async function begin() {
   const P = X.P, D = dxa.D;
   hideModal();
-  D.intake = P; D.sex = P.sex; D.age = P.age; D.weight = P.weight; D.loss = P.loss; D.faLoss = P.faLoss || 0;
+  D.view = D.redo = null; D.intake = P; D.sex = P.sex; D.age = P.age; D.weight = P.weight; D.loss = P.loss; D.faLoss = P.faLoss || 0; D.art = P.art.map((a) => a.k); X.metal = false;
   D.patient = { ...makePatient(P.sex, P.age, P.seed), name: P.name, id: P.id, height: P.height, sex: P.sex, fromIntake: P.seed };
   setUI();
   X.plan = P.verdict.plan.slice(); X.i = 0; X.results = {};
@@ -237,6 +248,7 @@ async function toSite() {
   const first = site === X.plan[0] || dxa.ctx.S.subject !== 'chestabdopelvis';
   await dxa.useRegion(region, { park: false });
   if (first) lieDown();
+  dxa.filePrior(region);
   dxa.setStatus(site === 'spine' ? 'The patient is on the table: centre them between the lines.'
     : 'Hip next: swap the knee block for the foot holder, then drive to the hip\'s mark.');
   renderPanel();
@@ -251,6 +263,7 @@ async function chooseArm(side) {
   const t = dxa.landmarkTargets();
   D.headZ = t ? t.z + 24 + Math.random() : 0; D.crossX = 0; dxa.syncHead();
   X.note = '';
+  if (side === X.P.verdict.forearmSide) dxa.filePrior(`forearm${side}`);
   dxa.setStatus(`The ${side === 'L' ? 'left' : 'right'} forearm is on the table.`);
   renderPanel();
 }
@@ -263,6 +276,8 @@ function setUI() {
   set('dxAge', D.age, String(D.age));
   set('dxWt', D.weight, `${D.weight} kg`);
   set('dxLoss', Math.round(D.loss * 100), `${Math.round(D.loss * 100)} %`);
+  // (what is in this patient is for the operator to find: the picker is for free scanning)
+  if ($('dxArt')) { $('dxArt').value = D.art?.[0] || ''; $('dxArtRow').hidden = !!X; }
 }
 
 /* ---- what SCAN waits for, and what follows it ---- */
@@ -272,20 +287,27 @@ function canScan() {
   if (X.phase !== 'scan') return X.phase === 'intake' ? 'Finish the intake form first.' : 'Choose the next step in the exam panel.';
   const site = siteNow();
   if (site !== 'forearm' && dxa.D.region !== SITE_REGION[site]) return `Not ready: select ${SITE_LABEL[site]} on the console.`;
-  const miss = steps().find((s) => !s.ok);
+  // (the laser may be off its mark, or metal left on: the scan then shows what that costs, and can be made again)
+  const miss = steps().find((s) => !s.ok && s.k !== 'mark' && !s.soft);
   return miss ? `Not ready: ${miss.t.toLowerCase()}.` : null;
 }
 function onScanDone(sc) {
   if (!X) return;
   // a study that found no region is not a result: the operator rescans (the console says why)
-  if (!sc?.rois?.length) { X.note = 'No region was found: check the laser and scan again.'; renderPanel(); return; }
+  if (!sc?.rois?.length) { X.note = 'No zones were found: check the laser and scan again.'; renderPanel(); return; }
   if (X.kind === 'prec') { precScanDone(sc); return; }
-  const e = dxa.D.history?.[0];
+  const e = sc.entry; X.note = '';
   if (!e || X.phase !== 'scan') return;
   X.results[siteNow()] = e;
   X.i++;
   X.phase = X.i < X.plan.length ? 'next' : 'done';
   renderPanel();
+}
+/* The scan just made is to be made again: back to its site, the patient where they lie. */
+function onRescan(e) {
+  if (X?.kind !== 'exam' || !X.plan || X.phase === 'scan') return;
+  const i = X.plan.findIndex((s) => X.results[s] === e); if (i < 0) return;
+  delete X.results[X.plan[i]]; X.i = i; X.phase = 'scan'; X.note = ''; renderPanel();
 }
 
 /* ============================================================================
@@ -328,7 +350,7 @@ async function precStart(site, n, k) {
   const pts = Array.from({ length: n }, (_, j) => ({ loss: +(0.3 * j / Math.max(1, n - 1)).toFixed(3), vals: [] }))
     .sort(() => Math.random() - 0.5).map((p, j) => ({ ...p, no: j + 1 }));
   X = { kind: 'prec', site, n, k, pts, j: 0, phase: 'scan', manual: [], auto: 0, note: '' };
-  D.intake = null; D.sex = 'f'; D.age = 65; D.faLoss = 0; D.loss = pts[0].loss; setUI();
+  D.intake = null; D.sex = 'f'; D.age = 65; D.faLoss = 0; D.art = null; D.loss = pts[0].loss; setUI();
   await dxa.useRegion(SITE_REGION[site], { park: false });
   lieDown();
   dxa.setStatus('Precision assessment: position the first patient and scan.');
@@ -461,11 +483,12 @@ function act(a) {
   const D = dxa.D;
   if (a === 'intro') intro();
   else if (a === 'generate') generate();
-  else if (a === 'free') { X = null; D.faLoss = 0; D.intake = null; hideModal(); renderPanel(); }
+  else if (a === 'free') { X = null; if (D.intake) D.patient = null; D.faLoss = 0; D.intake = null; D.art = null; setUI(); dxa.syncHead(); hideModal(); renderPanel(); }
   else if (a === 'intake') intake();
   else if (a.startsWith('site:')) { const s = a.slice(5); X.choice.has(s) ? X.choice.delete(s) : X.choice.add(s); intake(); }
   else if (a === 'accept' || a === 'delay') { X.decision = { delay: a === 'delay', sites: [...X.choice] }; intake(); }
   else if (a === 'begin' || a === 'scanAnyway') begin();
+  else if (a === 'metal') takeOff();
   else if (a === 'block') { D.props = 'block'; D.legRot = 0; setSlider('dxLeg', 0); dxa.syncProps(); renderPanel(); }
   else if (a === 'holder') {
     D.props = 'holder';
@@ -476,7 +499,7 @@ function act(a) {
   else if (a === 'length') { const fa = dxa.forearm(); if (fa) D.forearmLen = Math.round(fa.len * 2) / 2; renderPanel(); }
   else if (a === 'lenDn' || a === 'lenUp') { D.forearmLen = Math.max(15, (D.forearmLen || 25) + (a === 'lenUp' ? 0.5 : -0.5)); renderPanel(); }
   else if (a === 'toNext') toSite();
-  else if (a === 'report') dxa.ctx.setContent?.('report');
+  else if (a === 'report' || a === 'image') { dxa.D.view = null; dxa.ctx.setContent?.(a); }
   else if (a === 'precSetup') precSetup();
   else if (a.startsWith('prec:')) { const [, site, n, k] = a.split(':'); precStart(site, +n, +k); }
   else if (a === 'precAuto') precAuto();
@@ -495,7 +518,7 @@ export function dxaExamMode(on) {
 }
 
 export function initDxaExam() {
-  registerExam({ canScan, onScanDone, active: () => scanning() || X?.phase === 'auto', noFile: () => X?.kind === 'prec' });
+  registerExam({ canScan, onScanDone, onRescan, onReport: () => renderPanel(), active: () => scanning() || X?.phase === 'auto', noFile: () => X?.kind === 'prec' });
   for (const id of ['dxExam', 'dxModal']) {
     $(id)?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');

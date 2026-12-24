@@ -756,6 +756,8 @@
     <!-- Densitometry: the written report, and the strip of stored studies shared by
          the Image and Report views -->
     <div class="dxreport" id="dxReport"><div class="dxrep-scroll" id="dxReportPane"></div></div>
+    <!-- the Image view: the scan with its zones to move and paint, the previous study beside it (dxaEdit.js) -->
+    <div class="dxedit" id="dxEdit"></div>
     <div class="dxstrip-wrap" id="dxStripWrap"><div class="dxstrip" id="dxStrip"></div></div>
     <!-- Image-view overlay (x-ray): 4-corner metadata + last-10 review strip -->
     <div class="imgview-ui" id="imgViewUI">
@@ -1833,6 +1835,8 @@
           <div class="mini" style="margin-top:8px">
             <button id="dxLaserHome">&#9678; Centre laser</button>
           </div>
+          <label class="cttoggle" style="margin-top:8px"><input type="checkbox" id="dxPoints" checked>
+            Palpation points</label>
           <div class="ctrst-note" id="dxPosNote"></div>
         </div>
       </div>
@@ -1860,6 +1864,8 @@
           <div class="row"><div class="rl">Mineral loss</div>
             <div class="valchip" id="dxLossV">0 %</div></div>
           <input type="range" id="dxLoss" min="0" max="40" value="0" step="1">
+          <div id="dxArtRow" style="margin-top:9px"><div class="rl" style="margin-bottom:5px">Hardware and artifacts</div>
+            <select id="dxArt" class="slsel" style="width:100%" aria-label="Hardware and artifacts"></select></div>
           <div class="mini" style="margin-top:9px">
             <button id="dxKeep">&#10515; Keep scan</button>
             <button id="dxClear">&#10005; Clear series</button>
@@ -1867,14 +1873,13 @@
         </div>
       </div>
       <div class="grp dx-only">
-        <div class="lab">Analysis regions</div>
+        <div class="lab">Analysis zones</div>
         <div class="bod">
           <label class="cttoggle"><input type="checkbox" id="dxShowRois" checked>
-            <span>Show scored regions <small style="color:var(--muted)">(green)</small></span></label>
-          <label class="cttoggle" style="margin-top:8px"><input type="checkbox" id="dxEditRois">
-            <span>Adjust regions <small style="color:var(--muted)">(drag cuts &amp; edges)</small></span></label>
-          <div class="mini" style="margin-top:8px">
-            <button id="dxRoiReset">&#8635; Re-detect levels</button>
+            <span>Show zones</span></label>
+          <div class="dxzbtns">
+            <button id="dxAuto" data-dx="auto" disabled>&#8635; Auto-detect zones</button>
+            <button id="dxRegen" data-dx="regen" disabled>Regenerate Report</button>
           </div>
         </div>
       </div>

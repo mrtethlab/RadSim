@@ -461,9 +461,9 @@
    "y": -6.6,
    "z": -3.8,
    "dir": [
-    0.857,
-    0.0,
-    0.514
+    0.7,
+    0.714,
+    0.0
    ],
    "how": "the highest point of the iliac crest 11-14 cm from the midline, where it is felt at the side (L4-L5)",
    "confidence": "medium"
@@ -500,9 +500,9 @@
    "y": -5.2,
    "z": -3.8,
    "dir": [
-    -0.857,
-    0.0,
-    0.514
+    -0.7,
+    0.714,
+    0.0
    ],
    "how": "the highest point of the iliac crest 11-14 cm from the midline, where it is felt at the side (L4-L5)",
    "confidence": "medium"
@@ -606,9 +606,9 @@
    "y": -0.97,
    "z": 12.07,
    "dir": [
-    0.858,
-    0.0,
-    0.514
+    0.7,
+    0.714,
+    0.0
    ],
    "how": "the top of the hip-bone label on this side",
    "confidence": "medium"
@@ -645,9 +645,9 @@
    "y": -0.38,
    "z": 12.53,
    "dir": [
-    -0.858,
-    0.0,
-    0.514
+    -0.7,
+    0.714,
+    0.0
    ],
    "how": "the top of the hip-bone label on this side",
    "confidence": "medium"

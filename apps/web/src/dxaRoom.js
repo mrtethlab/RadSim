@@ -17,6 +17,7 @@
    ============================================================================ */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { limb as tube, table } from './anim/kit/form.js';
 
 // HEAD_UNDER: the head's underside above the pad, clear of the deepest patient this room carries
 // (the chest-abdomen-pelvis volume is 33 cm front to back; at 31 the arm cut through the belly)
@@ -149,11 +150,13 @@ export function buildLoonar() {
   arm.add(mesh(rbox(20, 70, D - 2, 4), M.white2, px, FLOOR + 35, 0));
   arm.add(mesh(rbox(19, headY + 4 - (FLOOR + 70) + 4, D - 4, 4), M.grey, px, (FLOOR + 70 + headY + 4) / 2, 0));
   arm.add(mesh(rbox(21, 1.4, D - 1, 0.6), M.greyD, px, FLOOR + 70, 0));
-  // the head: over the table from the pillar, its far end rounded, a control panel on top
+  // the head: over the table from the pillar, its far end rounded, a control panel on top. Its materials are
+  // its own: it is seen through while it stands between the eye and the laser (dxaAim.js)
+  const own = (m) => m.clone(), first = arm.children.length;
   const headLen = W + 26, hx = px + headLen / 2 - 4;
-  arm.add(mesh(rbox(headLen, 10, D, 4.5), M.white, hx, headY + 5, 0));
-  arm.add(mesh(rbox(headLen - 4, 3, D - 6, 1.2), M.grey, hx, headY + 0.6, 0));
-  const panel = mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.8, 32), M.white2, px + headLen - 16, headY + 10.4, 0);
+  arm.add(mesh(rbox(headLen, 10, D, 4.5), own(M.white), hx, headY + 5, 0));
+  arm.add(mesh(rbox(headLen - 4, 3, D - 6, 1.2), own(M.grey), hx, headY + 0.6, 0));
+  const panel = mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.8, 32), own(M.white2), px + headLen - 16, headY + 10.4, 0);
   panel.scale.set(1.3, 1, 0.9); arm.add(panel);
   const leds = decal(canvasTex(128, 96, (g) => {
     g.clearRect(0, 0, 128, 96);
@@ -162,12 +165,13 @@ export function buildLoonar() {
     g.strokeStyle = '#9aa1a8'; g.lineWidth = 3; g.beginPath(); g.arc(48, 62, 14, 0, 2 * Math.PI); g.stroke();
   }), 12, 9);
   leds.rotation.x = -Math.PI / 2; leds.position.set(px + headLen - 16, headY + 10.9, 0); arm.add(leds);
+  const head = arm.children.slice(first);
   // where the fan is, during a pass: a bright slot on the head's underside that sweeps across
   const sweep = mesh(new THREE.BoxGeometry(5, 0.4, D - 10), new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0 }), 0, headY - 1.1, 0);
   arm.add(sweep);
 
   for (const g of [table, arm]) g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { table, arm, sweep, headX: [px + 6, px + headLen - 6] };
+  return { table, arm, head, sweep, headX: [px + 6, px + headLen - 6] };
 }
 
 /* ---------------------------------------------------------------- the accessories */
@@ -207,17 +211,18 @@ export const HOLDER_LEAN = Math.atan2(HOLDER.W / 2, HOLDER.H);
    the femur: build_cap_thighs.py), the knee KNEE_RUN further on:
      'block'   the hips and knees flexed over the knee block (blockZ: the block's near face)
      'holder'  straight along the table, the feet up and turned in against the foot holder */
-const SKIN = () => new THREE.MeshStandardMaterial({ color: 0xe2b496, roughness: 0.7, emissive: 0x5a3a28, transparent: true, opacity: 0.55, depthWrite: false });
-function limb(a, b, r0, r1, mat) {
-  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), len = A.distanceTo(B);
-  const g = new THREE.CylinderGeometry(r1, r0, len, 20, 1, false);
-  const m = new THREE.Mesh(g, mat);
-  m.position.copy(A).add(B).multiplyScalar(0.5);
-  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
-  const cap = (p, r) => { const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat); s.position.copy(p); return s; };
-  const grp = new THREE.Group(); grp.add(m, cap(A, r0), cap(B, r1));
-  return grp;
+const SKIN = () => new THREE.MeshStandardMaterial({ color: 0xe2b496, roughness: 0.7, emissive: 0x5a3a28, transparent: true, opacity: 0.62 });
+/* One smooth limb through the places given, { p, r } from its near end to its far one, both ends closed. */
+function limbThrough(at, mat) {
+  const n = at.length - 1, len = [0]; for (let i = 1; i <= n; i++) len.push(len[i - 1] + at[i].p.distanceTo(at[i - 1].p));
+  const radius = table(at.map((q, i) => [len[i] / len[n], q.r])), cap = (t) => Math.min(1, Math.sqrt(1 - (1 - Math.min(1, t / 0.035)) ** 2) + 0.02, Math.sqrt(1 - (1 - Math.min(1, (1 - t) / 0.035)) ** 2) + 0.02);
+  return new THREE.Mesh(tube(at.map((q) => q.p.toArray()), (t) => radius(t)[0] * cap(t), { nu: 28, nv: 64 }), mat);
 }
+// the thigh from the volume's cut end, the knee, the calf (fullest a third of the way down), the ankle
+const leg = (P, r, knee, ankle, mat) => { const m = (a, b, t) => a.clone().lerp(b, t); return limbThrough([{ p: P, r }, { p: m(P, knee, 0.5), r: r * 0.55 + 3.4 }, { p: knee, r: 6 }, { p: m(knee, ankle, 0.3), r: 6.1 }, { p: m(knee, ankle, 0.72), r: 4.5 }, { p: ankle, r: 3.8 }], mat); };
+// a foot from under the heel to the toes: broadest at the ball, thinning to the toes (its thickness along `d`)
+const FOOT = table([[0, 2.6, 2.6], [0.1, 3.5, 4.4], [0.35, 3.6, 4.2], [0.68, 4.7, 2.7], [0.9, 4.2, 1.7], [1, 2.2, 0.8]]);
+const foot = (heel, toe, d, mat) => { const m = (t) => heel.clone().lerp(toe, t).toArray(); return new THREE.Mesh(tube([m(-0.14), m(0.3), m(0.7), m(1.08)], (t) => FOOT(t), { nu: 28, nv: 40, up: d.toArray() }), mat); };
 const KNEE_RUN = 21;                     // cm from the stump to the knee, the leg straight
 export function buildLegs(stumps, pose, down, opts = {}) {
   const mat = SKIN();
@@ -233,10 +238,8 @@ export function buildLegs(stumps, pose, down, opts = {}) {
       // along the block's top; the foot hangs past its far edge
       const knee = P.clone().addScaledVector(d, opts.kneeRun ?? 12).setY(BLOCK.H + 6.5);
       const ankle = knee.clone().addScaledVector(d, 38).setY(BLOCK.H + 5);
-      g.add(limb(P.toArray(), knee.toArray(), r, 6.2, mat));
-      g.add(limb(knee.toArray(), ankle.toArray(), 6.0, 3.8, mat));
-      const toe = ankle.clone().addScaledVector(d, 6).setY(BLOCK.H + 16);
-      g.add(limb(ankle.toArray(), toe.toArray(), 4.2, 3.4, mat));
+      const toe = ankle.clone().addScaledVector(d, 6).setY(BLOCK.H + 18);
+      g.add(leg(P, r, knee, ankle, mat), foot(ankle.clone().addScaledVector(d, 1).setY(BLOCK.H + 3), toe, d, mat));
     } else {
       // straight along the table; at the holder (opts.holderAt: its base's centre, room cm) each
       // foot stands up from its heel and leans in, its inner edge flat on the triangle's side
@@ -247,9 +250,7 @@ export function buildLegs(stumps, pose, down, opts = {}) {
         const ankle = knee.clone().addScaledVector(d, 40).setY(4.2);
         const heel = ankle.clone().addScaledVector(d, 3).setY(3.2);
         const toe = heel.clone().add(new THREE.Vector3(0, 19, 0).addScaledVector(out, 7));
-        g.add(limb(P.toArray(), knee.toArray(), r, 6.3, mat));
-        g.add(limb(knee.toArray(), ankle.toArray(), 6.1, 3.9, mat));
-        g.add(limb(heel.toArray(), toe.toArray(), 4.4, 3.6, mat));
+        g.add(leg(P, r, knee, ankle, mat), foot(heel, toe, d, mat));
         continue;
       }
       const at = new THREE.Vector3(...opts.holderAt).setY(0);
@@ -261,11 +262,7 @@ export function buildLegs(stumps, pose, down, opts = {}) {
       const ankle = heel.clone().addScaledVector(d, -5).setY(4.4);
       const knee = P.clone().addScaledVector(d, KNEE_RUN).setY(6.3);
       knee.addScaledVector(out, out.dot(ankle.clone().sub(knee)) * 0.4);
-      g.add(limb(P.toArray(), knee.toArray(), r, 6.3, mat));
-      g.add(limb(knee.toArray(), ankle.toArray(), 6.1, 3.9, mat));
-      g.add(limb(ankle.toArray(), heel.toArray(), 4.2, FOOT_R, mat));
-      const toe = heel.clone().addScaledVector(up, 20);
-      g.add(limb(heel.toArray(), toe.toArray(), FOOT_R + 0.3, 3.4, mat));
+      g.add(leg(P, r, knee, ankle, mat), foot(heel, heel.clone().addScaledVector(up, 21), d, mat));
     }
   }
   return g;

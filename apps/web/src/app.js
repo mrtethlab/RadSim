@@ -53,6 +53,7 @@ import { initMRI, mriApplyMode, mriSyncScene } from './mri.js';
 import { buildRoom, buildTubeHead, ROOM_GAP, TABLE_FLOOR, WALL_FLOOR, SEATED_FLOOR } from './room.js';
 import { initDXA, dxaApplyMode, dxaSyncScene, dxaImageToBay, dxaReportToBay, dxaMirror } from './dxa.js';
 import { initDxaExam, dxaExamMode } from './dxaExam.js';
+import { initDxaEdit } from './dxaEdit.js';
 import { initPasting, pastingSelect, pastingActive, pastingArmed, pastingBlocked, pastingStart, pastingRelease,
          pastingRoomChanged, pastingSync, pastingState } from './pasting.js';
 // models cut from another (the foot from the lower extremity) take its measured points
@@ -1266,7 +1267,7 @@ const S = {
         // T compares against a young adult of the same SEX, which is why the reference
         // has to be chosen rather than averaged; Z compares against the patient's own age
         sex:'f', age:62, weight:70,
-        showRois:true, editRois:false,   // the green scored map, and whether it can be dragged
+        showRois:true,                   // the zones drawn on the images
         // Where the operator has driven the arm. headZ is the scanning head's centre along
         // the couch (cm, + toward the head end); crossX slides only the laser's centring
         // mark across the table, because the head is wide enough to cover the full width
@@ -2612,7 +2613,7 @@ function setContent(c){
   const slices=(c==='slices');   // CT cross-sectional viewer (reconstructed transverse slices)
   document.body.classList.toggle('bay-flat', c!=='3d');   // (the room's 3D-only overlays step aside)
   const recons=(c==='recons');   // CT reconstruction planning / multiplanar viewer
-  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
+  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
   // switching the bay to 3D in CT defaults to Orbit (whole-scene view), not a fixed PoV
   if(!img && !slices && !recons && S.mode==='ct') setCTPov('orbit');
   // In CT with scouts acquired, the Image (Scout) view IS the scout window (AP+LAT
@@ -2632,6 +2633,7 @@ function setContent(c){
   // pages. Both draw from the same ten filed studies and share the review strip.
   const dxaRep=(c==='report' && S.mode==='dxa');
   const dxrp=$('dxReport'); if(dxrp) dxrp.classList.toggle('show', dxaRep);
+  $('dxEdit')?.classList.remove('show');
   const dxsw=$('dxStripWrap'); if(dxsw) dxsw.classList.toggle('show', dxaImg||dxaRep);
   if(dxaRep){ dxaReportToBay();
     $('bigFilm').style.display='none'; $('bignote').style.display='none';
@@ -2641,9 +2643,10 @@ function setContent(c){
   const ownMode=(fluoroImg||mammoImg||usImg||dxaImg);
   const xrayImg=(img && S.hasImage && !scouts && !ownMode);
   let ownShown=false;
-  if(ownMode){ $('bigFilm').style.display='block';
+  if(dxaImg){ $('bigFilm').style.display='none'; ownShown=dxaImageToBay(); $('dxEdit').classList.toggle('show', ownShown); }   // the study with its zones (dxaEdit.js)
+  else if(ownMode){ $('bigFilm').style.display='block';
     ownShown=fluoroImg?fluoroImageToBay():mammoImg?mammoImageToBay()
-            :dxaImg?dxaImageToBay():usImageToBay();
+            :usImageToBay();
     if(!ownShown) $('bigFilm').style.display='none'; }
   else $('bigFilm').style.display=xrayImg?'block':'none';
   $('bignote').style.display=(img && !scouts && (ownMode ? !ownShown : !S.hasImage))?'flex':'none';
@@ -4503,9 +4506,11 @@ window.addEventListener('load',()=>{
             buildPhantom: () => buildPhantom(),
             // where the patient lies (their legs are drawn from it), and the bay's views
             phantomPose: () => ({ center: [S.objOff.x, restHeight() + S.objOff.y, S.objOff.z], flip: voxelFlips(), rot: objMat() }),
+            // the same body as it lay on another day (the study before this one): its own turn, its own legs
+            visitPhantom: ({ legRot=0, x=0, y=0 }) => S.voxelModel?.data ? S.voxelModel.makePhantom([0, restHeight(), 0], voxelFlips(), matFor({ x, y, z:0 }), posedVolume(S.voxelModel, legRot)) : null,
             setContent: (c) => setContent(c), syncScene,
             loadModelUrl, baseUrl: import.meta.env.BASE_URL });
-  initDxaExam();
+  initDxaExam(); initDxaEdit({ S });
   initPasting({ S, Sound, setWarn, receptorGap, publishStitched, detectorSignal,
     computeTile: (o) => computeRadiograph({ tile:true, marker:!!o?.marker }),
     exposureMs: () => Math.max(0.02, aecActive()? 0.05 : exposureTimeSec())*1000,

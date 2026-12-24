@@ -15,7 +15,7 @@
    than useless for teaching what a trend report is.
    ============================================================================ */
 
-import { REF, ageMean, scores, classify, ISCD_Z_AGE, isForearm, lscFor, changeVs } from './dxa.js';
+import { refOf, ageMean, scores, classify, ISCD_Z_AGE, isForearm, lscFor, changeVs, pairOf, ONE } from './dxa.js';
 
 /* ---- the invented half -------------------------------------------------------
    Deterministic from a seed so a re-render of the same study produces the same
@@ -45,7 +45,7 @@ export function makePatient(sex, age, seed) {
            dob: new Date(by, bm - 1, bd), referrer: REFERRERS[Math.floor(r() * REFERRERS.length)],
            height: Math.round((sex === 'm' ? 176 : 163) + (r() - 0.5) * 16) };
 }
-const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate())
+export const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate())
   .padStart(2, '0')}/${d.getFullYear()}`;
 
 /* ---- BMD against age, with the WHO bands behind it ---------------------------
@@ -58,7 +58,7 @@ const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.
 const AXES = { radius33: [0.40, 0.90, 0.10] };     // [low, high, tick step], g/cm2
 export function drawAgeChart(cv, opts) {
   const { site, sex, points, xMin = 20, xMax = 100 } = opts;
-  const r = REF[site][sex];
+  const r = refOf(site, sex);
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   const L = 46, R = 34, T = 12, B = 30;
@@ -129,26 +129,18 @@ export function drawAgeChart(cv, opts) {
 /* ---- the page ---------------------------------------------------------------- */
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+const ZONE = { Neck: 'Femoral neck', Total: 'Total hip' };
 export function reportHTML(entry, history, charts, prec = null) {
   const p = entry.patient, spine = entry.region === 'spine';
-  /* A femur report is not an alphabetised list. Its regions have a fixed order on every
-     printout — neck, Ward's, trochanter, intertrochanteric, total — and each is scored
-     against its OWN reference, because the intertrochanteric region is half again as dense
-     as the trochanter and one mean for all five would call a normal trochanter osteoporotic.
-     Sorting by name gave "Inter–Wards" as the study's title, which names nothing. */
-  const FEMUR_ORDER = ['Neck', 'Wards', 'Troch', 'Inter', 'Total'];
-  const rows = entry.rois.slice().sort(spine
-    ? (a, b) => a.label.localeCompare(b.label)
-    : (a, b) => FEMUR_ORDER.indexOf(a.label) - FEMUR_ORDER.indexOf(b.label));
+  // L1 to L4 down the page; the hip's two zones, each scored against its own reference
+  const rows = entry.rois.slice().sort((a, b) => a.label.localeCompare(b.label));
   const label = entry.regionLabel;
   // a forearm study is its one region, so the sum row IS the study and the region rows are empty
   const forearm = isForearm(entry.region);
-  const span = spine
-    ? (rows.length ? `${rows[0].label}–${rows[rows.length - 1].label}` : 'Total')
-    : forearm ? 'Radius 33%' : 'Total hip';
+  const span = entry.span, gone = rows.filter((r) => r.out).map((r) => r.label);
   const line = (r) => {
-    const s = scores(r.bmd, spine ? 'spine' : (r.site || 'total'), entry.sex, entry.age);
-    return `<tr><td>${r.label}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
+    const s = scores(r.bmd, r.site || 'total', entry.sex, entry.age);
+    return `<tr${r.out ? ' class="out"' : ''}><td>${ZONE[r.label] || r.label}${r.out ? ' <small>left out</small>' : ''}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
       + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${s.T.toFixed(1)}</td><td>${s.Z.toFixed(1)}</td></tr>`;
   };
   // the trend rows: newest first, each against the one before it, judged on the LSC on file
@@ -156,9 +148,9 @@ export function reportHTML(entry, history, charts, prec = null) {
   const lsc = lscFor(entry.region, prec);
   const trend = hist.map((h, i) => {
     const prev = hist[i + 1];
-    const c = prev ? changeVs(prev.mean, h.mean, lsc) : null;
+    const two = prev && pairOf(h, prev), c = two ? changeVs(two.prev, two.cur, lsc) : null;
     return `<tr><td>${fmtDate(h.when)}</td><td>${h.age.toFixed(1)}</td>`
-      + `<td><b>${h.mean.toFixed(3)}</b></td>`
+      + `<td><b>${h.mean.toFixed(3)}</b>${spine ? ` <small>${h.span}</small>` : ''}</td>`
       + `<td>${c == null ? '—' : (c.d > 0 ? '+' : '') + c.d.toFixed(3)}</td>`
       + `<td>${c == null ? '—' : (c.pc > 0 ? '+' : '') + c.pc.toFixed(1) + ' %' + (c.sig ? ' *' : '')}</td></tr>`;
   }).join('');
@@ -166,15 +158,16 @@ export function reportHTML(entry, history, charts, prec = null) {
      question deserves words: how much it changed since the last study, against what bar, and so
      whether it is a change at all. The entry on show is compared with the study before it. */
   const i0 = hist.indexOf(entry);
-  const vsPrev = i0 >= 0 && hist[i0 + 1] ? changeVs(hist[i0 + 1].mean, entry.mean, lsc) : null;
+  const both = i0 >= 0 && hist[i0 + 1] ? pairOf(entry, hist[i0 + 1]) : null, vsPrev = both ? changeVs(both.prev, both.cur, lsc) : null;
   const lscTxt = lsc.measured ? `${lsc.abs.toFixed(3)} g/cm&sup2; (${lsc.pct.toFixed(1)} %)` : `${lsc.pct.toFixed(1)} %`;
-  const verdict = vsPrev ? `<div class="dxrep-note" style="margin-top:6px"><b>Since ${fmtDate(hist[i0 + 1].when)}:</b> `
+  const verdict = vsPrev ? `<div class="dxrep-note" style="margin-top:6px"><b>Since ${fmtDate(hist[i0 + 1].when)}${both.same ? '' : `, ${both.span} in both`}:</b> `
     + `${vsPrev.d > 0 ? '+' : ''}${vsPrev.d.toFixed(3)} g/cm&sup2; (${vsPrev.pc > 0 ? '+' : ''}${vsPrev.pc.toFixed(1)} %), `
     + (vsPrev.sig ? `which exceeds the least significant change of ${lscTxt}: a significant ${vsPrev.d < 0 ? 'decrease' : 'increase'}.`
       : `within the least significant change of ${lscTxt}: no significant change.`)
     + (lsc.measured ? '' : ' (No precision assessment on file: this LSC is a placeholder, not a measured one.)')
+    + (entry.match ? `<br><b>Zones ${entry.match.ok ? 'comparable' : 'not comparable'} with that study</b>${entry.match.ok ? '.' : `: ${entry.match.fix.map((f) => esc(f.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))).join('; ')}.`}` : '')
     + '</div>' : '';
-  const cl = classify(entry.T, entry.Z, entry.age), dx = cl.label;
+  const cl = entry.nodx ? { label: ONE, cls: 'below' } : classify(entry.T, entry.Z, entry.age), dx = cl.label;
   return `
 <div class="dxrep-page">
   <div class="dxrep-hd">
@@ -186,7 +179,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     <tr><td class="k">Patient:</td><td>${esc(p.name)}</td><td class="k">Referring Physician:</td><td>${esc(p.referrer)}</td></tr>
     <tr><td class="k">Birth Date:</td><td>${fmtDate(p.dob)}</td><td class="k">Patient ID:</td><td>${esc(p.id)}</td></tr>
     <tr><td class="k">Height:</td><td>${p.height} cm</td><td class="k">Measured:</td><td>${fmtDate(entry.when)}</td></tr>
-    <tr><td class="k">Weight:</td><td>${entry.weight} kg</td><td class="k">Analyzed:</td><td>${fmtDate(entry.when)}</td></tr>
+    <tr><td class="k">Weight:</td><td>${entry.weight} kg</td><td class="k">Analyzed:</td><td>${fmtDate(entry.analyzed || entry.when)}${entry.analyzed ? ' (zones adjusted)' : ''}</td></tr>
     <tr><td class="k">Sex:</td><td>${entry.sex === 'm' ? 'Male' : 'Female'}</td>
         <td class="k">Ethnicity:</td><td>${esc(p.ethnicity)}</td></tr>
     <tr><td class="k">Age:</td><td>${entry.age}</td><td class="k">Scan Mode:</td><td>Standard &middot; 146.0 &micro;Gy</td></tr>
@@ -200,7 +193,7 @@ export function reportHTML(entry, history, charts, prec = null) {
     <div class="dxrep-col">
       <div class="dxrep-cap">${esc(label)} Bone Density</div>
       <img class="dxrep-img" src="${entry.img}" alt="">
-      <div class="dxrep-note">Image not for diagnosis</div>
+      <div class="dxrep-note">Image not for diagnosis${entry.hand > 0.0005 ? ` &middot; ${(100 * entry.hand).toFixed(1)} % of a zone painted by hand` : ''}</div>
     </div>
     <div class="dxrep-col">
       <div class="dxrep-cap">Reference: young adult and age-matched (simulated) ${esc(label)}: ${span} (BMD)</div>
@@ -208,14 +201,15 @@ export function reportHTML(entry, history, charts, prec = null) {
       <table class="dxrep-tab">
         <tr><th>Region</th><th>Area<br><small>(cm&sup2;)</small></th><th>BMC<br><small>(g)</small></th>
             <th>BMD<br><small>(g/cm&sup2;)</small></th><th>Young-Adult<br>T-score</th><th>Age-Matched<br>Z-score</th></tr>
-        ${(forearm ? [] : rows).map(line).join('')}
+        ${(spine ? rows : rows.filter((r) => r.label === 'Neck')).map(line).join('')}
         <tr class="sum"><td>${span}</td><td>${entry.area.toFixed(2)}</td><td>${entry.bmc.toFixed(2)}</td>
             <td><b>${entry.mean.toFixed(3)}</b></td><td><b>${(entry.totT ?? entry.T).toFixed(1)}</b></td>
             <td><b>${(entry.totZ ?? entry.Z).toFixed(1)}</b></td></tr>
       </table>
     </div>
   </div>
-  <div class="dxrep-dx dxrep-${cl.cls}">${dx} &middot; T ${entry.T.toFixed(1)} &middot; Z ${entry.Z.toFixed(1)}${entry.dxSite ? ` &middot; ${entry.dxSite}` : ''}</div>
+  <div class="dxrep-dx dxrep-${cl.cls}">${entry.nodx ? `${dx}. Use another site.` : `${dx} &middot; T ${entry.T.toFixed(1)} &middot; Z ${entry.Z.toFixed(1)}`}${entry.dxSite ? ` &middot; ${entry.dxSite}` : ''}</div>
+  ${gone.length ? `<div class="dxrep-note">Left out of the result: ${gone.join(', ')}. Compared with a reference for ${span}.</div>` : ''}
   ${hist.length > 1 ? `
   <div class="dxrep-cap" style="margin-top:14px">Densitometry Trend: ${span}</div>
   <img class="dxrep-chart wide" src="${charts.trend}" alt="">
