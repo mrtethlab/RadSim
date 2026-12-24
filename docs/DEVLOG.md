@@ -8,7 +8,7 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
-### Model Editor: every material in its colour, and the patient the right way round
+### Model Editor: every material in its colour, and the patient the right way round — [#115](https://github.com/mrtethlab/RadSim/pull/115)
 - **No more magenta.** The editor kept its own table of 29 materials; the models use up to 62 (named vessels, bowel gas and gut lumens, gland, graded bone). The palette, the slice and the 3D preview now read the app's own legend (`BodyMaterials`), so there is no second table to fall behind.
 - **The slice was a mirror image of the patient on every model**: upside down for those stored in the house axes (the chest had its spine at the top), left for right for the two stored rolled 180° (chest / abdo / pelvis, head & neck). It is now the axial CT convention: front at the top, the patient's right on the viewer's left.
 - **The 3D preview was mirrored too**, and the two rolled models lay face down. It turns the model about its long axis instead of reflecting it.
