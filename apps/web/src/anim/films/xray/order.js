@@ -7,7 +7,7 @@ export const ORDER = [
   ['mAs, kV and contrast', ['mA and time', 'A short time stops motion', 'kV and contrast', 'kV for the exam', 'Automatic exposure control', 'Choosing the chambers', 'The dose']],
   ['Scatter and the grid', ['Scatter', 'The grid', 'Grid ratio', 'Grid errors']],
   ['Sharpness and distortion', ['Divergence', 'Magnification', 'Penumbra', 'Elongation', 'Foreshortening', 'Angling for true length', 'Angling to clear overlap']],
-  ['The detector', ['The flat-panel detector', 'Light, then charge', 'One pixel element', 'Read out row by row', 'Analog to digital']],
+  ['The detector', ['The flat-panel detector', 'Light, then charge', 'Indirect and direct', 'One pixel element', 'Read out row by row', 'Analog to digital']],
   ['The image', ['Into the image matrix', 'The histogram', 'Rescaling to the VOI', 'The exposure index', 'The look-up table', 'Brightness and contrast', 'On the monitor']],
   ['The exams', ['Two views', 'The chest', 'What the chest film finds', 'Erect, or lying down', 'PA, or AP', 'The abdomen', 'Reading a fracture', 'Checking the repair', 'Implants', 'Joints',
     'A child is not a small adult']],

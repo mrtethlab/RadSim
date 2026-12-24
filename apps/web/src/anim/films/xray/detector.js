@@ -1,10 +1,11 @@
 /* X-RAY FILM: the detector. The AEC's chambers ending the exposure; the flat panel's
    layers; an x-ray turned to light in a caesium iodide needle and to charge in a pixel's
-   photodiode; the pixel's parts (detecting area, storage capacitor, thin-film transistor, gate and
+   photodiode, and beside it the direct kind, x-ray straight to charge (direct.js); the pixel's parts (detecting area, storage capacitor, thin-film transistor, gate and
    data lines); the rows read out one at a time; the charge amplified and digitised. */
 import * as THREE from 'three';
 import { electron, keVColor } from '../../kit/micro.js';
 import { std, mesh, setOpacity, canvasPlane } from '../../kit/stage.js';
+import { pairScene } from './direct.js';
 
 export async function detector(api, S) {
   const { px, sfx, span, lerp, clamp01, rng } = api;
@@ -283,6 +284,16 @@ export async function detector(api, S) {
         { from: 0.5, to: 4.5, text: 'An x-ray is absorbed in a <b>caesium iodide needle</b> and its energy comes out as a burst of thousands of visible light photons.' },
         { from: 4.5, to: 8.5, text: 'The needles are columns: the light runs down inside them, reflected at their walls, instead of spreading sideways and blurring the image.' },
         { from: 8.5, to: 13, text: 'At the bottom each pixel’s <b>photodiode</b> turns the light into electric charge, held in its <b>storage capacitor</b>: more x-rays, more charge.' },
+      ],
+    },
+    {
+      title: 'Indirect and direct', dur: 21, view: 'pixel', scale: '100 µm', minW: 150,
+      cues: [[1, () => sfx.tick()], [7.6, () => sfx.blip(660)], [14.2, () => sfx.blip(880)]],
+      frame(t) { const [a, b] = pairScene(api, t); if (t > 0.8) api.mark(t < 7 ? a.all : t < 14 ? b.layer : b.bars, 'yellow', t); },
+      caption: [
+        { from: 0.5, to: 7, text: 'That detector is <b>indirect</b>: x-ray to light, then light to charge. The needles hold most of the light in, but a little gets out into the next pixels.' },
+        { from: 7, to: 14, text: 'A <b>direct</b> detector has no scintillator. A layer of <b>amorphous selenium</b> turns the x-ray straight into charge, and a high voltage pulls it down.' },
+        { from: 14, to: 21, text: 'The charge lands in one pixel, so the image is sharper. But selenium stops fewer x-rays at these energies, so most x-ray rooms use the indirect kind.' },
       ],
     },
     {
