@@ -116,7 +116,7 @@ function askVendor(from) {
 export async function startTutorial(mode) {
   const steps = STEPS[mode];
   if (!steps) return;
-  ctx.applyMode(TUT_MODE[mode] || mode);     // the tutorial runs inside the real mode
+  await ctx.openMode(TUT_MODE[mode] || mode);     // the tutorial runs inside the real mode
   T = { mode, steps, i: -1, met: false, opening: true };
   const mine = T;
   if (TUT_IFACE[mode]) { T.iface = ctx.ctIface(); T.vendor = ctx.ctVendor(); try { if (TUT_VENDOR[mode]) await ctx.setCtVendor(TUT_VENDOR[mode]); await ctx.setCtIface(TUT_IFACE[mode]); } catch (err) { console.error(err); } if (T !== mine) return; }

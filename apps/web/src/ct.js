@@ -24,6 +24,7 @@ import { trackShot } from './ctTrackShot.js';
 import { LEADS, makeEcg } from './core/ecg.js';
 import { makeEcgPanel } from './ctEcg.js';
 import { buildGantryModel, buildCouchModel, useThree } from './ctModel.js';
+import { during, opening } from './loading.js';
 
 let ctx = null;
 let couch = null, gantry = null, gantrySpin = null;  // couch pallet (moves) + gantry ring (static) + rotor (turns while scanning, inside the shell)
@@ -487,13 +488,13 @@ function injectSymbols() {
 let room = null, roomAsked = null, dressRig = null;
 function needRoom() {
   if (roomAsked || !ctx.three?.renderer) return;
-  roomAsked = import('./ctRoom.js').then((m) => {
+  roomAsked = during('Loading the CT room', import('./ctRoom.js').then((m) => {
     room = m.buildCTRoom(ctx.three.renderer, { frame: injectorFrame, ecgScreen: ecg.canvas }); room.group.visible = false; ctx.three.scene.add(room.group, room.ecg.leads.group);
     // the pads are seen from inside the bore too, where the room is not
     ctx.three.scene.onBeforeRender = () => { if (ctx.S.mode === 'ct') ecgFrame(room.ecg); else room.ecg.leads.group.visible = false; };
     dressRig = () => m.dress(ctx.three.renderer, gantry, couch, couchBase); dressRig();
     ctSyncScene();
-  }).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
+  })).catch((e) => { console.warn('CT room unavailable', e); roomAsked = null; });
 }
 // The injector on its stand does what its terminal's does: its display, its pump, and the bottles going
 // down by what has been given.
@@ -625,14 +626,25 @@ function wireModeToggle() {
       // opens nothing
       if ((card.dataset.mode === 'editor' || card.dataset.real)
         && document.body.classList.contains('mobile')) return;
-      applyMode(card.dataset.mode);
-      if (card.dataset.real) ctx.setRealistic?.(card.dataset.real);
-      else if (card.dataset.mode === 'xray') ctx.onXrayOpen?.();        // the x-ray room opens on a PA hand
+      ctOpenMode(card.dataset.mode, () => {
+        if (card.dataset.real) ctx.setRealistic?.(card.dataset.real);
+        else if (card.dataset.mode === 'xray') ctx.onXrayOpen?.();        // the x-ray room opens on a PA hand
+      });
     });
   });
 }
 
 export function ctApplyMode(mode) { applyMode(mode); }
+/* Into a mode from the menu. The first time, its room is built and drawn for the first time, which halts
+   the page: the loading screen goes up before that, not after. */
+const ROOMS = { xray: 'the x-ray room', ct: 'the CT room', fluoro: 'the operating room', mammo: 'the mammography room', us: 'the ultrasound room',
+  dxa: 'the bone density room', iv: 'the IV room', mri: 'the MRI room', editor: 'the model editor' };
+const seen = new Set();
+export function ctOpenMode(mode, then) {
+  const go = () => { applyMode(mode); then?.(); };
+  if (seen.has(mode)) { go(); return Promise.resolve(); }
+  seen.add(mode); return opening('Loading ' + (ROOMS[mode] || 'the room'), go);
+}
 
 // Tear down the CT scout session to a clean slate: no scouts, no live-view mirror,
 // idle console, patient/couch/isocentre zeroed. Called on every mode switch so the
@@ -5403,7 +5415,7 @@ const LOAD = { electrons: () => import('./ctConsole.js'), cannon: () => import('
 async function useConsole() {
   const kind = isElectrons() ? 'electrons' : 'cannon'; if (console_ && console_ === consoles[kind]) return;
   if (console_) { if (['scanning', 'scout', 'tracking'].includes(ctx.S.ct.phase)) bridge.stop(); console_.leave(); console_ = null; conHook = null; resetCTSession(true); setGantryTilt?.(0); }
-  if (!consoles[kind]) { const m = await LOAD[kind](); consoles[kind] ||= m.initConsole(bridge); }
+  if (!consoles[kind]) { const m = await during('Loading the console', LOAD[kind]()); consoles[kind] ||= m.initConsole(bridge); }
   if (!vendorIface() || (isElectrons() ? 'electrons' : 'cannon') !== kind) return;      // changed again meanwhile
   console_ = consoles[kind]; console_.start();
 }

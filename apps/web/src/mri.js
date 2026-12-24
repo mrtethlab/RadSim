@@ -28,6 +28,7 @@ import { makePractice } from './mriPractice.js';
 import { makeDesk } from './mriDesk.js';
 import { makeViewer } from './mriViewer.js';
 import { Sound } from './audio/sound.js';
+import { during } from './loading.js';
 
 const $ = (id) => document.getElementById(id);
 const STAGES = [['request', 'Request', 'II'], ['screen', 'Screening', 'II'], ['prep', 'Preparation', 'II'], ['position', 'Position', 'IV'], ['landmark', 'Landmark', 'IV'], ['console', 'Scan', 'III']];
@@ -137,7 +138,7 @@ function restep() { if (!X.steps.length) return; X.steps = []; X.cur = null; X.s
 
 /* ---------------------------------------------------------------- the buttons */
 const DO = {
-  exam(v) { if (v === X.exam) return; const o = { exam: v, b0: X.b0 }; X = fresh(o); reset3d(); load(E().model).catch(() => {}); },
+  exam(v) { if (v === X.exam) return; const o = { exam: v, b0: X.b0 }; X = fresh(o); reset3d(); volume().catch(() => {}); },
   b0(v) { if (+v !== X.b0) restep(); X.b0 = +v; }, angio() { restep(); X.angio = !X.angio; }, gd() { X = Object.assign(fresh({ exam: X.exam, b0: X.b0, angio: X.angio, gd: !X.gd }), { ids: X.ids }); },
   newpt() { seed++; X = fresh({ exam: X.exam, b0: X.b0, angio: X.angio, gd: X.gd && X.exam === 'brain' }); reset3d(); go('request'); viewer.clear(); desk.clear(); },
   ids() { X.ids = !X.ids; }, q(v) { X.open = X.open === v ? null : v; },
@@ -363,14 +364,16 @@ function screens(t) {
 }
 function reset3d() { frame.dirty = true; stageView(); }
 
+// the volume that is scanned, under the loading screen
+const volume = () => during('Loading the patient', load(E().model));
 /* ---------------------------------------------------------------- in and out */
 async function buildRoom() {
-  if (room) return; building = building || buildMRRoom(ctx.three.renderer); try { const r = await building; if (room) return; room = r; ctx.three.scene.add(room.group); room.group.visible = ctx.S.mode === 'mri'; mriSyncScene(); if (X && ctx.S.mode === 'mri') stageView(); } catch (e) { building = null; console.warn('MR room', e); flash('The room did not load: check the connection'); }
+  if (room) return; building = building || during('Loading the MRI room', buildMRRoom(ctx.three.renderer)); try { const r = await building; if (room) return; room = r; ctx.three.scene.add(room.group); room.group.visible = ctx.S.mode === 'mri'; mriSyncScene(); if (X && ctx.S.mode === 'mri') stageView(); } catch (e) { building = null; console.warn('MR room', e); flash('The room did not load: check the connection'); }
 }
 export function mriApplyMode(on) {
   if (!ctx) return; const { three } = ctx;
   if (on) {
-    X = fresh(); viewer.clear(); desk.clear(); modal(null); setView('room'); column(); hud(); buildRoom(); load(E().model).catch(() => {}); const o = ORBIT.request; three.setOrbit?.({ az: o[0] + 0.25, el: o[1] + 0.08, rad: o[2] + 90, t: o[3] }); lookAt(o); last = 0; cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
+    X = fresh(); viewer.clear(); desk.clear(); modal(null); setView('room'); column(); hud(); buildRoom(); volume().catch(() => {}); const o = ORBIT.request; three.setOrbit?.({ az: o[0] + 0.25, el: o[1] + 0.08, rad: o[2] + 90, t: o[3] }); lookAt(o); last = 0; cancelAnimationFrame(loop); loop = requestAnimationFrame(frame);
     MRSound.enter(cold); if (!cold) Sound.sample('coldHead').then((s) => { cold = s; if (X) MRSound.enter(s); }); if (!prepTone) ask({ kind: 'sound', p: PREP, b0: 3 }, { pr: 40 }).then((s) => { prepTone = s; }).catch(() => {}); listen();
   } else if (X) {
     cancelAnimationFrame(loop); loop = 0; if (X.run) halt(); MRSound.leave(); Sound.stopTableSound(true); frame.motor = false; X = null; glide = null; document.body.classList.remove('mr-desk', 'mr-view'); place(); desk.open(false); viewer.open(false); modal(null); stopWorkers(); if (room) room.group.visible = false;
@@ -399,6 +402,6 @@ export function initMRI(context) {
   document.addEventListener('keydown', (e) => { if (!X || ctx.S.mode !== 'mri') return; if (e.key === 'Escape' && $('mrModal').querySelector('.mrd-card [data-m=close]')) { modal(null); return; } if (X.view === 'images' && viewer.key(e)) e.preventDefault(); });
   new ResizeObserver(place).observe($('mrDesk')); window.addEventListener('resize', place);
   tutor = makePractice({ X: () => X, exam: () => E(), room: () => room, ready: buildRoom, go, begin, skip, halt, setView, align, act: (v) => DO.act(v), close: () => modal(null), wake: () => MRSound.enter(cold), redraw: () => { column(); desk.refresh(); hud(); mriSyncScene(); },
-    restart(s) { const o = { exam: 'brain', b0: X.b0, angio: X.angio }, own = seed; if (X.run) halt(); seed = s; X = fresh(o); seed = own; reset3d(); load(E().model).catch(() => {}); viewer.clear(); desk.clear(); go('request'); } });
+    restart(s) { const o = { exam: 'brain', b0: X.b0, angio: X.angio }, own = seed; if (X.run) halt(); seed = s; X = fresh(o); seed = own; reset3d(); volume().catch(() => {}); viewer.clear(); desk.clear(); go('request'); } });
   if (typeof window !== 'undefined') window.radsimMR = { ...tutor, state: () => X, room: () => room, go, DO, begin, desk: () => desk, viewer: () => viewer, column, setView, wanted, apply };
 }

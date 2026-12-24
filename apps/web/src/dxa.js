@@ -25,6 +25,7 @@ import { findLevels } from './core/dxaSpine.js';
 import { autoZones, zoneRois, cloneZones, compareZones, copyZones, counted, cutOff, forearmRuns, spineSpan } from './core/dxaZones.js';
 import { ARTIFACTS, REACH, overlay, seen } from './core/dxaArtifacts.js';
 import { drawStudy, place, studyImage, NAME } from './dxaView.js';
+import { during } from './loading.js';
 export { findLevels, zoneRois, compareZones, copyZones, cutOff, spineSpan, ARTIFACTS };
 
 let ctx = null, D = null;
@@ -1427,12 +1428,12 @@ function styloidSkin(ph) {
 /* THE ROOM (dxaSuite.js), loaded when the mode is first opened; in it the machine takes the room's light. */
 function needSuite() {
   if (suiteAsked || !ctx.three?.renderer || typeof document === 'undefined') return;
-  suiteAsked = import('./dxaSuite.js').then((m) => {
+  suiteAsked = during('Loading the bone density room', import('./dxaSuite.js').then((m) => {
     screen = document.createElement('canvas'); screen.width = m.SCREEN.W; screen.height = m.SCREEN.H;
     suite = m.buildSuite(ctx.three.renderer, { screen }); suite.group.visible = false; ctx.three.handGroup.parent.add(suite.group);
     suite.dress = (...g) => m.dress(ctx.three.renderer, ...g.filter(Boolean)); suite.dress(room.table, room.arm, block, holder, legs);
     drawScreen(); dxaSyncScene();
-  }).catch((e) => { console.warn('densitometry room unavailable', e); suiteAsked = null; });
+  })).catch((e) => { console.warn('densitometry room unavailable', e); suiteAsked = null; });
 }
 function lightSuite(on) {
   const { three } = ctx, up = !!suite;

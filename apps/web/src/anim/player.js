@@ -112,7 +112,8 @@ function buildDom() {
   const c3 = el('canvas', 'anim-3d', stage);
   const cp = el('canvas', 'anim-px', stage);
   const fade = el('div', 'anim-fade', stage);
-  const load = el('div', 'anim-load', stage, '<span>Loading</span>');
+  const load = el('div', 'anim-load', root, '<i class="veil-ring"></i><b>Loading the animation</b>');
+  root.classList.add('loading');
   const scale = el('div', 'anim-scale', stage, '<i></i><span></span>');
   const top = el('div', 'anim-top', root);
   const title = el('div', 'anim-title', top);
@@ -202,10 +203,10 @@ export async function openAnimation(mode) {
     }));
     dom.title.textContent = film.title;
     paintChapters();
-    dom.load.hidden = true;
+    dom.load.hidden = true; dom.root.classList.remove('loading');
   } catch (e) {
     console.error('animation failed', e);
-    dom.load.innerHTML = '<span>Could not load this animation.</span>';
+    dom.load.innerHTML = '<b>Could not load this animation.</b>';
   }
 }
 export function closeAnimation() {

@@ -10,6 +10,7 @@
    ============================================================================ */
 import { loadVoxelModel } from './model/voxelLoader.js';
 import { VoxelPhantom } from './core/voxelPhantom.js';
+import { begin } from './loading.js';
 
 // The predetermined HU materials list (matches the baked models' legend).
 export const ED_MATERIALS = [
@@ -162,7 +163,7 @@ async function loadPreset(id) {
   const $ = ctx.$; const hint = $('edHint');
   try {
     if (hint) hint.textContent = 'Loading ' + id + '…';
-    const vm = await loadVoxelModel(import.meta.env.BASE_URL + 'models/' + id, id);
+    const job = begin('Loading ' + id), vm = await loadVoxelModel(import.meta.env.BASE_URL + 'models/' + id, id, (k) => job.progress(k)).finally(job.done);
     if (!vm.data) throw new Error('backend-only model — no volume in the browser');
     let [nx, ny, nz] = vm.dims, sp = vm.spacingMM.slice(), data = vm.data;
     // downsample big presets so slice painting + the live 3D rebuild stay practical

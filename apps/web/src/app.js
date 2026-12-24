@@ -10,6 +10,7 @@ import { AttenuationEngine } from './core/engine.js';
 import { Detector, EI_K, AEC_CHAMBER_CAL } from './core/detector.js';
 import { Sound } from './audio/sound.js';
 import { loadModelUrl } from './model/loader.js';
+import * as Loading from './loading.js';
 import { loadVoxelModel } from './model/voxelLoader.js';
 import { muOverBins, eulerMatrix } from './core/voxelPhantom.js';
 import { segmentFemur, poseFemurs, raiseLeg } from './core/limbPose.js';
@@ -42,7 +43,7 @@ import { boxBlurMasked, latitudeImage, equalisedSignal } from './core/equalise.j
 import { BodyMaterials } from './core/materials.js';
 import { ComputeClient } from './compute/client.js';
 import { initTutorial } from './tutorial.js';
-import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctSetIface, ctOpenConsole, ctApplyMode } from './ct.js';
+import { initCT, couchSpeedMMps, sliceTime, ctSyncScene, ctApplyPov, ctRenderViewer, ctRenderRecons, ctApplyAcqMode, ctApplyVendor, ctSetIface, ctOpenConsole, ctApplyMode, ctOpenMode } from './ct.js';
 import { initEditor, editorApplyMode, editorSyncScene } from './editor.js';
 import { initMobile } from './mobile.js';
 import { fluoroPointer, initFluoro, fluoroApplyMode, fluoroSyncScene, fluoroImageToBay } from './fluoro.js';
@@ -435,7 +436,12 @@ function loadSubject(sub){
   return subjectLoads[sub] || (subjectLoads[sub]=readSubject(sub).finally(()=>{ delete subjectLoads[sub]; }));
 }
 async function readSubject(sub){
-  const vm=await loadVoxelModel(import.meta.env.BASE_URL+'models/'+sub, sub);
+  // the loading screen: from the first byte until the patient is in the room (the volume is most of the wait)
+  const job=Loading.begin('Loading the patient: '+(VOXEL_MODELS[sub]?.title||sub));
+  try{ return await readFiles(sub, (k)=>job.progress(k*0.85), job); } finally{ job.done(); }
+}
+async function readFiles(sub, tell, job){
+  const vm=await loadVoxelModel(import.meta.env.BASE_URL+'models/'+sub, sub, tell);
   // the arm's chest-wall slab is solid where the source had lung (core/thoraxFill.js)
   if(sub==='upperextremity' && vm.data) fillThoraxLung({ data:vm.data, dims:vm.dims, spacingMM:vm.spacingMM });
   await loadJointFields(sub);
@@ -445,6 +451,7 @@ async function readSubject(sub){
     // as a single object: the material-shaded mesh plus, when the model ships one, a
     // photo-textured SKIN. Only one child is visible at a time (see applyPhotoSkin).
     const grp=await loadModelUrl(vm.meshUrl);
+    job.progress(0.92);
     prepVoxelMesh(grp, sub==='metalphantom');
     grp.userData.role='plain';
     const wrap=new THREE.Group(); wrap.add(grp);
@@ -588,7 +595,7 @@ async function ensureBoneMesh(sub){
   const vm=S.voxelCache?.[sub], wrap=three.voxelMeshes?.[sub];
   if(!vm?.boneUrl || !wrap || wrap.userData.bone) return !!wrap?.userData.bone;
   if(wrap.userData.boneLoading) return wrap.userData.boneLoading;
-  wrap.userData.boneLoading=loadModelUrl(vm.boneUrl).then(grp=>{
+  wrap.userData.boneLoading=Loading.during('Loading the bones', loadModelUrl(vm.boneUrl)).then(grp=>{
     grp.traverse(o=>{ if(!o.isMesh) return;
       o.castShadow=true; o.receiveShadow=true; o.userData.bone=true;
       if(!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
@@ -4379,12 +4386,12 @@ function initExtras(){
 // the process animations: a film of each mode's whole process, loaded only when asked for
 document.querySelectorAll('#homeScreen .hc-anim').forEach((b)=>b.addEventListener('click',(e)=>{
   e.stopPropagation();
-  import('./anim/player.js').then((m)=>m.openAnimation(b.dataset.anim));
+  Loading.during('Loading the animation', import('./anim/player.js')).then((m)=>m.openAnimation(b.dataset.anim));
 }));
 // the fluoroscopy card's surgical films: a chooser of them, each opened by its id
 document.querySelectorAll('#homeScreen .hc-surg').forEach((b)=>b.addEventListener('click',(e)=>{
   e.stopPropagation();
-  import('./anim/player.js').then((m)=>m.openSurgicalMenu(b));
+  Loading.during('Loading the animations', import('./anim/player.js')).then((m)=>m.openSurgicalMenu(b));
 }));
 const COMPUTE_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
   || !!import.meta.env.VITE_COMPUTE_URL;
@@ -4538,7 +4545,7 @@ window.addEventListener('load',()=>{
     rightVec: () => { const R=objMat(); return [R[0], R[3], R[6]]; },   // the patient's right, in the room
     bilateral: () => BILATERAL.has(S.subject),
     midlineX: () => S.objOff.x-BK().x, receptorGap });
-  initTutorial({ applyMode: ctApplyMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface,
+  initTutorial({ applyMode: ctApplyMode, openMode: ctOpenMode, ctIface: ()=>S.ct.iface||'radsim', setCtIface: ctSetIface,
                  ctVendor: ()=>S.ct.vendor, setCtVendor });
   initPalpation({ THREE, three, S, voxelFlips, objMat, poseLoc,
     modelCentre: () => [S.objOff.x-BK().x, restHeight() + S.objOff.y, S.objOff.z-BK().z] });
@@ -4576,8 +4583,8 @@ window.addEventListener('load',()=>{
      it cost every visitor 3.5 MB before they had picked a mode — and DXA, ultrasound and
      mammography each swap it straight out for their own patient anyway. The rooms that
      use whatever subject is current ask for it on entry instead: see ensureSubject. */
-  document.body.classList.add('mode-home');     // open on the menu, not inside a mode
-  S.mode='home';
+  // (the page is on the menu from its first picture: index.html's body carries mode-home)
+  S.mode='home'; Loading.started();
 });
 
 /* Test/QC hook for the barium field. The fluoroscopy UI is not built yet, so this is how the
