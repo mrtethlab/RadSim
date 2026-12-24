@@ -9,7 +9,7 @@
    partial volume, motion, rings, too few views, truncation, stair-step, windmill, cone beam:
    each a simulated scan of the model, ct/artsim.js); contrast (injector, saline, rate and volume,
    bolus tracking and test bolus, phases); the heart (the beat in per cent, prospective and retrospective
-   gating, an artery caught moving); two energies (GSI); dose (CTDI, DLP, tube current modulation); the
+   gating, an artery caught moving); two energies (dual-spectral CT, however the scanner does it); dose (CTDI, DLP, tube current modulation); the
    exams, what each looks for and shows. Its sets: the app's own CT rig in a
    room with the patient and, under the covers, the rotating frame (ct/rig.js); its slices and
    their arithmetic (ct/slice.js, prepared once in ct/recon.js). */
@@ -23,7 +23,7 @@ import { picture } from './ct/image.js';
 import { contrast } from './ct/contrast.js';
 import { cardiac } from './ct/cardiac.js';
 import { TILE } from './ct/heart.js';
-import { gsi } from './ct/gsi.js';
+import { dsct } from './ct/dsct.js';
 import { dose } from './ct/dose.js';
 import { artefacts } from './ct/artefacts.js';
 import { artJobs } from './ct/artjobs.js';
@@ -48,7 +48,7 @@ export async function build(api) {
   // matrices current before a frame measures anything on screen (the player renders after it)
   S.sync = () => { api.camera.updateMatrixWorld(true); S.room.updateMatrixWorld(true); };
   const chapters = [];
-  for (const ch of [scanner, scanning, reconstruction, picture, artefacts, contrast, cardiac, gsi, dose, exams]) {
+  for (const ch of [scanner, scanning, reconstruction, picture, artefacts, contrast, cardiac, dsct, dose, exams]) {
     const c = await ch(api, S);
     if (c?.steps.length) chapters.push(c);
   }

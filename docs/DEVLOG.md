@@ -6,6 +6,13 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-24
+
+### CT and X-ray animations: dual-spectral CT in general, and direct detectors
+- **Two energies: DSCT** (`films/ct/dsct.js`, was `gsi.js`) covers every way to get the pair: two scans, two tubes, fast kV switching, a split filter, a two-layer detector, and photon counting. GSI is named as General Electrons' version, in the switching step. The spectra are worked out from the tube and the filters' attenuation (`beams.js`).
+- **One detector element** goes on to a photon-counting element (`films/ct/direct.js`): cadmium telluride under the same septa, the charge drawn straight down, and a pulse for each photon as high as its energy.
+- **Indirect and direct** (`films/xray/direct.js`) is a new X-ray step: caesium iodide and amorphous selenium side by side, taking the same x-rays.
+
 ## 2026-12-23
 
 ### MRI animation and Help: tall and square windows

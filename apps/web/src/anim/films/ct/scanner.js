@@ -2,7 +2,7 @@
    the rotating frame and what it carries: the tube (the X-ray film's insert, turned to lie along
    the patient), the generator, the cooling, the slip ring and brushes with the data link; the
    bowtie filter and the collimator jaws; the detector arc, one element in section (septa,
-   scintillator, photodiode); the detector's rows along the patient, the collimation choosing
+   scintillator, photodiode), and the same place in a photon-counting detector (direct.js); the detector's rows along the patient, the collimation choosing
    them and rows added into slices (rows.js); and the data acquisition system reading it view by
    view. */
 import * as THREE from 'three';
@@ -11,6 +11,7 @@ import { setOpacity } from '../../kit/stage.js';
 import { HALF, ZP } from './rig.js';
 import { hud, box, spinAngle, fanStream } from './kit.js';
 import { rowSteps } from './rows.js';
+import { directScene, elementGeo } from './direct.js';
 
 export function scanner(api, S) {
   const { px, sfx, span, lerp, rng } = api;
@@ -47,8 +48,7 @@ export function scanner(api, S) {
      the top, as they do in the gantry: primaries straight; scattered ones slanting. */
   function elementScene(t, P = 13) {
     px.fillAll('ink');
-    const W = px.W, H = px.H, n = 9, ew = Math.floor(Math.min(28, (W - 30) / n)), x0 = Math.round((W - ew * n) / 2);
-    const sTop = 34, sBot = 86, scTop = 88, scBot = 128, pdTop = 130, pdBot = 140, barTop = 150, barH = 34;
+    const { n, ew, x0, sTop, sBot, scTop, scBot, pdTop, pdBot, barTop, barH } = elementGeo(px);
     const focusT = t % P, cur = new Float32Array(n);
     // the septa
     for (let k = 0; k <= n; k++) px.rect(x0 + k * ew - 1, sTop, 2, sBot - sTop, 'lead');
@@ -366,12 +366,20 @@ export function scanner(api, S) {
       ],
     },
     {
-      title: 'One detector element', dur: 13, view: 'pixel', fadeIn: 0.3, scale: '1 mm',
+      title: 'One detector element', dur: 33, view: 'pixel', minW: 150, fadeIn: 0.3, scale: '1 mm',
       cues: [[1.4, () => sfx.blip(990)], [6.9, () => sfx.thud()]],
-      frame(t) { elementScene(t); },
+      frame(t) {
+        const k = span(t, 12.8, 13.5); if (k < 1) elementScene(t, 40);
+        if (k <= 0) return;
+        const u = t - 12.8, r = directScene(api, u, k);
+        if (t > 13.5) api.mark(t < 19.6 ? r.slab : t < 26 ? r.mid : r.pulses, t < 26 ? 'yellow' : 'lime', t);
+      },
       caption: [
         { from: 0.8, to: 6.4, text: 'In section: each element is a ceramic <b>scintillator</b> that turns each x-ray into a flash of light, over a <b>photodiode</b> that turns the light into current.' },
         { from: 6.4, to: 13, text: 'Above them, thin tungsten <b>septa</b> aimed at the focal spot: photons scattered in the patient come in slanting and are stopped.' },
+        { from: 13, to: 19.6, text: 'A <b>photon-counting</b> detector has no scintillator. A semiconductor, cadmium telluride, turns each x-ray <b>directly</b> into electric charge.' },
+        { from: 19.6, to: 26, text: 'A high voltage pulls the charge straight down. No light spreads, so no walls are needed, and the elements can be <b>smaller</b>.' },
+        { from: 26, to: 33, text: 'Each x-ray gives one pulse, as high as its <b>energy</b>. Pulses over a threshold are counted; the noise below it is left out.' },
       ],
     },
     {

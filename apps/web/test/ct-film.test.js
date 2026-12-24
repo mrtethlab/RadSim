@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aorta, peak, above, reaches, fluidAt, DEAD_ML } from '../src/anim/films/ct/bolus.js';
 import { TILE, SCAN_N, squeeze, coronary, speed, travel, restful, timeOf, pctOf, heartAt, scanHeart, endSystole } from '../src/anim/films/ct/heart.js';
-import { iodineAt, monoGrey, light } from '../src/anim/films/ct/gsi.js';
+import { iodineAt, monoGrey, light } from '../src/anim/films/ct/dsct.js';
+import { beam, meanOf, shared, stops } from '../src/anim/films/ct/beams.js';
+import { arrival, signal, THRESHOLD } from '../src/anim/films/ct/direct.js';
+import { hit, shareOut } from '../src/anim/films/xray/direct.js';
+import { ORDER } from '../src/anim/films/xray/order.js';
+import { rng } from '../src/anim/pixel.js';
 
 test('a bolus: a faster one peaks higher and sooner, a larger one higher, later and for longer', () => {
   const slow = peak({ ml: 100, rate: 3 }), fast = peak({ ml: 100, rate: 5 }), little = peak({ ml: 60, rate: 4 }), much = peak({ ml: 120, rate: 4 });
@@ -53,9 +58,30 @@ test('two energies: iodine blazes at 40 keV, is unchanged at 65 and fades above;
   assert.ok(light(4 - 1e-6, 0.03) < 0.001 && light(4 - 1e-6, 0.34) > 0.3);
 });
 
+test('dual-spectral CT: tin parts the two beams, gold and tin differ, and the layers sort by energy', () => {
+  const low = beam(80), high = beam(140), tin = beam(140, { tin: 0.05 });
+  assert.ok(meanOf(high) > meanOf(low) + 15 && meanOf(tin) > meanOf(high) + 15); assert.ok(shared(low, tin) < shared(low, high) / 2);
+  assert.ok(meanOf(beam(120, { tin: 0.06 })) > meanOf(beam(120, { gold: 0.005 })) + 12);
+  assert.ok(stops(45, 0) > 0.75 && stops(100, 0) < 0.25 && stops(100, 1) > 0.5);
+});
+
+test('counting photons: every pulse clears the threshold, by its energy, and the noise never does', () => {
+  let top = 0; for (let T = 0; T < 40; T += 0.003) top = Math.max(top, signal([], T)); assert.ok(top < THRESHOLD * 0.7, `noise ${top}`);
+  for (let k = 0; k < 60; k++) { const p = arrival(rng, k), v = signal([p], p.lands); assert.ok(p.lands > p.stop && p.stop > p.at && v > THRESHOLD && Math.abs(v - p.E) < 10, `${k}: ${p.E} read ${v}`); }
+});
+
+test('x-ray: a direct element keeps its signal in one pixel, an indirect one loses a little to each side; selenium stops fewer', () => {
+  assert.deepEqual(shareOut('se', 2, 6), [[2, 1]]);
+  const s = shareOut('csi', 2, 6); assert.deepEqual(s.map(([i]) => i), [1, 2, 3]); assert.ok(Math.abs(s.reduce((a, [, v]) => a + v, 0) - 1) < 1e-9 && s[1][1] > 0.6);
+  assert.equal(shareOut('csi', 0, 6).length, 2);
+  let a = 0, b = 0; for (let k = 0; k < 300; k++) { const h = hit(rng, k); a += h.csi; b += h.se; } assert.ok(a > b * 1.2);
+  const det = ORDER.find(([t]) => t === 'The detector')[1]; assert.equal(det.indexOf('Indirect and direct'), det.indexOf('Light, then charge') + 1);
+  for (const f of ['detector', 'direct']) assert.ok(!/photon.count/i.test(readFileSync(new URL(`../src/anim/films/xray/${f}.js`, import.meta.url), 'utf8')), f);
+});
+
 /* Every caption of the new chapters: short, plain, and following on from the one before. */
 test('the new chapters\' captions are short and follow one another', () => {
-  for (const f of ['contrast', 'cardiac', 'gsi']) {
+  for (const f of ['contrast', 'cardiac', 'dsct']) {
     const src = readFileSync(new URL(`../src/anim/films/ct/${f}.js`, import.meta.url), 'utf8').replace(/\r/g, '');
     const steps = src.slice(src.indexOf('const steps = [')).split(/\n\s+title: /).slice(1); assert.ok(steps.length >= 6);
     for (const s of steps) {
