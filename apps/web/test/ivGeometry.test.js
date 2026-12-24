@@ -36,3 +36,15 @@ test('a ring round the limb touches the skin all round', () => {
 test('a line laid from the site keeps to the top of a round limb, and where it is held it is left alone', () => {
   for (const l of [-9, -5, 0, 3, 5.5, 9]) { const w = G.worldAt(-8, l), q = G.onTop(w), p = G.paramOf(G.fromWorld(q)); assert.ok(Math.abs(p.l) <= 0.55 * 4 + 0.02, `${l} -> ${p.l}`); assert.ok(p.l * l >= 0 && Math.abs(p.a + 8) < 1e-6); assert.ok(q[1] > 3); assert.deepEqual(G.onTop(w, 0), w); }
 });
+test('on a limb that tapers a straight line down it stays straight: no step from one half centimetre to the next', () => {
+  // (a cone, as a forearm is: 5 cm at the elbow's end, 2.6 at the wrist's)
+  const C = [], r = (z) => 3.8 + 0.06 * z, at = (i, j) => [r(j - 20) * Math.cos(i / 192 * 2 * Math.PI), r(j - 20) * Math.sin(i / 192 * 2 * Math.PI), j - 20];
+  for (let j = 0; j < 40; j++) for (let i = 0; i < 192; i++) C.push(...at(i, j), ...at(i + 1, j), ...at(i + 1, j + 1), ...at(i, j), ...at(i + 1, j + 1), ...at(i, j + 1));
+  const K = buildGeometry({ subject: 'arm', frame: { origin: [0, 0, 0], along: [0, 0, 1], lateral: [1, 0, 0], outward: [0, 1, 0] }, veins: [] }, 'x', makeCaster(Float32Array.from(C)), {});
+  for (const l of [-3, 1.5, 4]) {
+    const phi = []; for (let a = -8; a <= 8; a += 0.05) { const w = K.worldAt(a, l); phi.push(Math.atan2(w[0], w[1])); }
+    const step = phi.slice(1).map((p, i) => (p - phi[i]) * 3.8), most = Math.max(...step.map(Math.abs));
+    assert.ok(most < 0.01, `${l} cm round: a step of ${(10 * most).toFixed(2)} mm in half a millimetre`);
+    const q = K.paramOf(K.fromWorld(K.worldAt(2.23, l))); assert.ok(Math.abs(q.l - l) < 0.01);
+  }
+});

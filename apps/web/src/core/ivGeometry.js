@@ -62,7 +62,9 @@ export function buildGeometry(site, siteKey, caster, pose) {
   // the skin from a point of the limb's own frame, along a direction of it
   const cast = (p, d) => fromWorld(caster.skinPoint(toWorld(p), turn(d)));
   const centre = (a) => v3.add(O, v3.mul(Ax, a)), rCache = new Map();
-  const radiusAt = (a) => { const k = Math.round(a * 2); if (!rCache.has(k)) { const c = centre(k / 2); rCache.set(k, Math.max(1.2, Math.hypot(...v3.sub(cast(c, N), c)))); } return rCache.get(k); };
+  // (measured every half centimetre and evenly between, or what lies on a tapering limb would step sideways)
+  const radiusOf = (k) => { if (!rCache.has(k)) { const c = centre(k / 2); rCache.set(k, Math.max(1.2, Math.hypot(...v3.sub(cast(c, N), c)))); } return rCache.get(k); };
+  const radiusAt = (a) => { const k = Math.floor(a * 2), u = a * 2 - k, r = radiusOf(k); return u ? r + (radiusOf(k + 1) - r) * u : r; };
   const from = (a, l) => { if (!wrap) return [v3.add(centre(a), v3.add(v3.mul(L, l), v3.mul(N, -1.5))), N]; const phi = l / radiusAt(a); return [centre(a), v3.add(v3.mul(N, Math.cos(phi)), v3.mul(L, Math.sin(phi)))]; };
   // (a hand is not round: its skin is what is met from over its back, on the fingers too; null in a gap)
   // (looked up from a millimetre's grid, each of its points cast once)

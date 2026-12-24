@@ -20,7 +20,7 @@ handoff document and is not committed.)
 - **The camera** eases between the arm and the tray, and sees more (52 degrees).
 - **Softer sounds** (`ivSound.js`). The tourniquet's middle pitch went from 3.1 to 0.56 kHz and the scrub's from 11 to 0.75 kHz, and neither starts at once any more.
 - **The animation** uses the same room, kit, hands and blood, with a new power injector.
-- The film's test found the sleeve cutting 0.8 mm into the syringe between two stored frames; it goes round it now.
+- **Found on the way:** the clamp could lie under the cross-section panel at the step that asks for it, so the clamp and cap steps have their own view. On the forearm, everything laid on the skin stepped 2 mm sideways every half centimetre, because the limb's radius was not interpolated. The sleeve cut 0.8 mm into the syringe between two stored frames. The barium drawer showed in IV mode. On a phone, the view buttons covered the needle's angle.
 
 ### BMD: a room, a real laser, zones that land on the bone, and the last scan beside this one
 - **The report's boxes are on the vertebrae.** The levels are found as a chain of discs and named from the iliac crest (`core/dxaSpine.js`). Checked at 126 laser positions.

@@ -2076,7 +2076,7 @@ body.mode-iv .app{grid-template-columns:1fr 300px}
 body.mode-iv .app > .col:not(.iv-col){display:none}
 body.mode-iv .iv-col{display:block; padding:14px 14px 30px; overflow-y:auto}
 body.mode-iv .iv-only{display:block}
-body.mode-iv #palpPanel, body.mode-iv #ctrstPanel{display:none}
+body.mode-iv .ctrst{display:none}
 body.mode-iv.iv-tool .bay canvas#view{cursor:crosshair}
 .ivh{font-size:15px; font-weight:700; letter-spacing:.06em; color:var(--dtxt); margin:2px 0 10px}
 .ivlab{font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--dmuted); margin:12px 0 6px}
@@ -2211,7 +2211,10 @@ body.mobile.mode-iv .ivtools button span{display:none}
 body.mobile.mode-iv .ivtools button svg{width:30px; height:30px}
 body.mobile.mode-iv .ivxs, body.mobile.mode-iv .ivangle{left:8px; bottom:76px; transform:scale(.62); transform-origin:bottom left}
 body.mobile.mode-iv .ivflash{bottom:76px; right:8px}
-body.mobile.mode-iv .ivviews{top:auto; bottom:76px; left:50%; right:auto; transform:translateX(-50%)}
+/* (beside the Home bar: along the bottom they lay on the section's angle and the flash gauge) */
+body.mobile.mode-iv .ivviews{top:8px; bottom:auto; left:auto; right:8px; transform:none; gap:3px}
+body.mobile.mode-iv .ivviews button{padding:9px 5px; font-size:11px; min-height:40px}
+@media (max-width:372px){ body.mobile.mode-iv .ivviews{right:4px; gap:2px} body.mobile.mode-iv .ivviews button{padding:9px 3px; font-size:10px} }
 body.mobile.mode-iv .ivdebrief{align-items:flex-start; overflow-y:auto; padding:10px 0}
 body.mobile.mode-iv .ivd-card{max-width:calc(100% - 16px)}
 body.mobile.mode-iv .ivd-row{grid-template-columns:1fr}

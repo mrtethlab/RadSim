@@ -416,9 +416,13 @@ function overlayInsets() {
 }
 function fitView(t, n, up, R, key) {
   const cv = ctx.three.renderer.domElement.getBoundingClientRect();
-  const o = overlayInsets();
+  let o = overlayInsets();
   const tn = Math.tan(HALF), asp = cv.width / Math.max(1, cv.height);
-  const d = Math.max(R / (tn * asp * (1 - o.l - o.r)), R / (tn * (1 - o.t - o.b)));
+  const far = (o) => Math.max(R / (tn * asp * (1 - o.l - o.r)), R / (tn * (1 - o.t - o.b)));
+  // the section, in its corner: to the right of it or above it, whichever leaves more room
+  const x = key === 'line' && $('ivXs')?.classList.contains('show') && $('ivXs').getBoundingClientRect();
+  if (x && x.width) { const a = { ...o, l: Math.min(0.5, (x.right - cv.left + 8) / cv.width) }, b = { ...o, b: Math.max(o.b, Math.min(0.5, (cv.bottom - x.top + 8) / cv.height)) }; o = far(a) < far(b) ? a : b; }
+  const d = far(o);
   const u0 = v3.norm(v3.sub(up, v3.mul(n, v3.dot(up, n)))), r0 = v3.cross(v3.mul(n, -1), u0);
   const Hh = d * tn, Hw = Hh * asp;
   const tgt = v3.add(t, v3.add(v3.mul(r0, (o.r - o.l) * Hw), v3.mul(u0, (o.t - o.b) * Hh)));
@@ -554,6 +558,11 @@ function desiredView() {
     const c = [(sc.x + pt[0]) / 2, (sc.y + pt[1]) / 2, (sc.z + pt[2]) / 2];
     return fitView(c, nrm, alongW, 7.6, key);
   }
+  if (key === 'line' && R3.kit.visible) {
+    // the line from the hub to its port, the clamp between them
+    const a = hubWorld(), b = worldOfKitPart(R3.port);
+    return fitView(v3.mul(v3.add(a, b), 0.5), nrm, alongW, Math.hypot(...v3.sub(a, b)) / 2 + 1.8, key);
+  }
   if (key.startsWith('prep') && R3.prep?.O) {
     const P0 = R3.prep, n = v3.norm(v3.add(P0.Y, v3.mul(P0.Z, 0.42))), up = v3.mul(P0.Z, -1);
     if (key === 'prepSwab') return fitView(prepPoint([SWAB_AT[0], 0.5, SWAB_AT[2]]), n, up, 6, key);
@@ -593,6 +602,7 @@ function stepView() {
   if (['palpate', 'clean', 'dressing'].includes(st)) return 'site';
   if (['seal', 'align', 'anchor', 'insert', 'flash', 'thread', 'withdraw'].includes(st)) return 'needle';
   if (st === 'tqoff') return 'band';            // (its hotspot must be in view to be clicked)
+  if (['clamp1', 'portcap', 'syringe', 'cap'].includes(st)) return 'line';
   return 'wide';
 }
 /* Where the camera goes next it is carried, not snapped: over a second or two, by an eased path that draws back
