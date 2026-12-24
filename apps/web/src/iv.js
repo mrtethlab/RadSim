@@ -65,6 +65,8 @@ function makeRoom() {
 function disposeRoom() {
   if (!R3) return;
   limb?.restore(); limb?.clear();
+  // (the skin patch's two pictures are its shader's own, which dropThings does not look into)
+  R3.patch?.pic.tex.dispose(); R3.patch?.rel.tex.dispose();
   ctx.three.scene.remove(R3.group); KIT.dropThings(R3); R3 = null;
 }
 // the skin of the arm on show, as something to touch (kept: it takes a moment to make)
