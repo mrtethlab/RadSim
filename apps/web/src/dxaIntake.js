@@ -24,9 +24,16 @@
    Non-dominant is the hand they do not write with — unless that wrist was the one broken, when
    the other is measured (a healed fracture is not the bone being assessed).
 
+   And something may lie in the bone's way. HARDWARE AND CHANGED BONE stay with the patient, and are
+   on the form: screws at L4-L5 or cement in L1, an old compression fracture, arthritis. The spine is
+   still scanned while two of L1-L4 can be read, and the level is left out of the result (ISCD).
+   METAL WORN — a buckle, a piercing, coins — is on nobody's form: it is found by looking, and taken
+   off. `art` holds all of it, by the names in core/dxaArtifacts.js, with how many years it has been there.
+
    Pure: a seed makes one patient, the same every time (the report re-derives from it).
    ============================================================================ */
 
+export const WORN = ['buckle', 'piercing', 'coins'];
 export const TABLE_LIMIT_KG = 159;        // 350 lb
 export const DELAY_DAYS = { barium: 14, contrast: 7, nuclear: 7, calcium: 1 };
 /* Extra mineral the one-third radius has lost in primary hyperparathyroidism, beyond the rest of
@@ -46,7 +53,8 @@ const FIRST_F = ['Miriam', 'Aiko', 'Rosalind', 'Femi', 'Ingrid', 'Carmen', 'Priy
 const FIRST_M = ['Emeka', 'Anders', 'Rafael', 'Kenji', 'Marcus', 'Tobias', 'Idris', 'Levi', 'Walter', 'Omar'];
 
 /* One patient. `force` (tests) sets a field's case: { delay: 'pregnant' | 'barium' | ... | null,
-   forearm: 'weight' | 'hpt' | 'hips' | 'fusion' | null, hand: 'R' | 'L', wrist: 'L' | 'R' }
+   forearm: 'weight' | 'hpt' | 'hips' | 'fusion' | null, bone: 'rods' | 'cement' | 'arthritis' | null,
+   worn: 'buckle' | 'piercing' | 'coins' | null, hand: 'R' | 'L', wrist: 'L' | 'R' }
    (wrist: a broken wrist on that side). */
 export function makeIntake(seed, force = {}) {
   const r = rng(seed);
@@ -171,10 +179,25 @@ export function makeIntake(seed, force = {}) {
   if (fk === 'hpt') { loss = Math.min(0.4, loss + 0.03); faLoss = HPT_FOREARM_LOSS; risks.push('Primary hyperparathyroidism'); }
   if (/Coeliac/.test(conditions)) { loss = Math.min(0.4, loss + 0.03); risks.push('Coeliac disease (malabsorption)'); }
 
+  /* ---- what lies over the bone, or has happened to it. Drawn from a stream of its own, so every
+     seed is still the person it was. */
+  const q = rng((seed ^ 0x5bd1e995) >>> 0), art = [], years = () => 1 + Math.floor(q() * 7), bk = q(), wk = q(), pk = [pick(q, ['rods', 'cement', 'arthritis']), pick(q, WORN)];
+  if (/^Spine/.test(fracture)) { const at = +/at (\d+)/.exec(fracture)[1]; art.push({ k: 'crush', years: Math.max(0, age - at) }); f('fracture').a = `Spine (compression fracture of L1) found on x-ray at ${at}`; }
+  const bone = 'bone' in force ? force.bone : !fk && !art.length && bk < 0.2 ? pk[0] : null, y = years();
+  if (bone) art.push({ k: bone, years: y });
+  if (bone === 'rods') f('surgery').a = `Spinal fusion, L4 to L5, with rods and screws (${yr - y})`;
+  if (bone === 'cement') f('surgery').a = `Vertebroplasty: cement injected into L1 (${yr - y})`;
+  if (bone === 'arthritis') f('conditions').a = `${conditions === 'None' ? '' : `${conditions}; `}Osteoarthritis of the lower back`.replace(/; O/, '; o');
+  if (fk === 'fusion') art.push({ k: 'rods', years: y });
+  if (delay === 'calcium') art.push({ k: 'tablets', years: 0 });
+  if (delay === 'barium') art.push({ k: 'barium', years: 0 });
+  const worn = 'worn' in force ? force.worn : wk < 0.35 ? pk[1] : null;
+  if (worn) art.push({ k: worn, years: 0 });
+
   const P = {
     seed, sex, age, height, weight, bmi: +bmiNow.toFixed(1),
     name, id,
-    fields, risks, loss: +loss.toFixed(3), faLoss,
+    fields, risks, loss: +loss.toFixed(3), faLoss, art,
     indication: risks.length ? 'Osteoporosis screening; risk factors below'
       : sex === 'f' ? (age >= 65 ? 'Routine screening, woman 65 or older' : 'Postmenopausal screening')
       : 'Screening, man with risk of bone loss',
@@ -221,10 +244,17 @@ export function intakeVerdict(P) {
       sites.delete('hip'); sites.add('forearm');
       why.push('Both hips replaced: neither hip can be measured. ISCD: add the forearm when a hip cannot be measured.');
     }
+    // ISCD: the spine is reported from the vertebrae that can be read, and two of them are enough
     if (/spinal fusion|rods|screws/i.test(sx)) {
-      sites.delete('spine'); sites.add('forearm');
-      why.push('Spinal fusion with hardware: the lumbar spine cannot be interpreted. ISCD: add the forearm when the spine cannot be measured.');
+      const m = /L(\d) to L(\d)/.exec(sx), lost = m ? [1, 2, 3, 4].filter((l) => l >= +m[1] && l <= +m[2]).map((l) => `L${l}`) : ['L1', 'L2', 'L3', 'L4'];
+      if (lost.length > 2) {
+        sites.delete('spine'); sites.add('forearm');
+        why.push('Spinal fusion with hardware: the lumbar spine cannot be interpreted. ISCD: add the forearm when the spine cannot be measured.');
+      } else why.push(`Screws in ${lost.join(' and ')}: leave ${lost.length > 1 ? 'them' : 'it'} out of the result. ISCD: the other vertebrae can still be reported.`);
     }
+    const one = /cement injected into (L\d)/i.exec(sx) || /compression fracture of (L\d)/i.exec(a.fracture || '');
+    if (one && sites.has('spine')) why.push(`${/cement/i.test(one[0]) ? 'Cement' : 'A compression fracture'} in ${one[1]}: leave it out of the result. ISCD: the other vertebrae can still be reported.`);
+    if (/arthritis of the lower back/i.test(cond) && sites.has('spine')) why.push('Arthritis adds bone to the spine: compare the levels, and leave out one that differs from the next by more than 1.0 T.');
     if (/hyperparathyroidism/i.test(cond)) {
       sites.add('forearm');
       why.push('Hyperparathyroidism takes cortical bone first, and the one-third radius is nearly all cortex. ISCD: add the forearm.');

@@ -4,11 +4,19 @@
                 from the pelvis up and the box's two sides. Hip: { neck, cut } (core/dxaFemur.js).
                 Forearm: { ra, rb }, the band across the radius.
      sc.paint   what was painted by hand, a byte a pixel: 0 as found, INC counted, EXC left out
+     sc.out     the vertebrae left out of the spine's result, by name
    and from the two, zoneRois() makes what the numbers are made of: for every zone, the pixels counted. */
 import { findLevels } from './dxaSpine.js';
 import { placeHip, hipZones, femurBone, trochanterShown, headOf, medialOf, BONE } from './dxaFemur.js';
 
 export const INC = 1, EXC = 2;
+/* The vertebrae a spine's result is made of, as a report names them: L1–L4, L1–L3, or L1, L2, L4. */
+export const LEVELS = ['L1', 'L2', 'L3', 'L4'];
+export function spineSpan(labels) {
+  const l = labels.slice().sort(), n = l.length; if (n < 2) return l[0] || '';
+  return +l[n - 1][1] - +l[0][1] === n - 1 ? `${l[0]}–${l[n - 1]}` : l.join(', ');
+}
+export const counted = (rois) => rois.filter((r) => !r.out);
 const isHip = (r) => r === 'hipL' || r === 'hipR';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -32,12 +40,36 @@ export function boneMap(sc, bmd) {
   return (sc.bone = out);
 }
 
+/* THE VERTEBRAE'S OWN BONE. The ribs, the transverse processes, the iliac crests and the sacrum's wings are
+   bone too, and join on to the column at the sides; counted, they made BMD a matter of how wide the box
+   was drawn (1.22 g/cm2 with it close to the spine, 1.13 with it as wide as the picture). So the column's
+   two edges are followed row by row, and a row that sticks out past its neighbours is cut back to them,
+   with a few millimetres' grace: the edge of a real one is not a ruler's. The box's sides then change
+   nothing until they are moved into the vertebrae themselves. */
+const GRACE = 0.3, NEAR = 1.6, GAP = 0.9;                            // cm: past the neighbours; how far they reach; a hole that is still the column (a screw seen end on)
+export function vertebrae(sc, bmd) {
+  if (sc.vert) return sc.vert;
+  const { nx, nz, px } = sc, bone = boneMap(sc, bmd), m = Math.round(middle(sc, bmd)), gap = Math.round(GAP / px), L = new Array(nz).fill(null), R = new Array(nz).fill(null);
+  for (let r = 0; r < nz; r++) {
+    const run = (d) => { let last = null, miss = 0; for (let c = m; c >= 0 && c < nx && miss <= gap; c += d) if (bone[r * nx + c]) { last = c; miss = 0; } else miss++; return last; };
+    const a = run(-1), b = run(1); if (a == null || b == null) continue;
+    // (a row that runs off the picture is the pelvis or a rib, and says nothing about the column)
+    if (a > 0) L[r] = a; if (b < nx - 1) R[r] = b;
+  }
+  const usual = (e) => { const w = Math.round(NEAR / px), at = (r) => { for (let h = w; h < nz + w; h += w) { const v = []; for (let k = Math.max(0, r - h); k <= Math.min(nz - 1, r + h); k++) if (e[k] != null) v.push(e[k]); if (v.length > w) { v.sort((p, q) => p - q); return v[v.length >> 1]; } } return m; }; return e.map((_, r) => at(r)); };
+  const a = usual(L), b = usual(R), more = Math.round(GRACE / px), out = new Uint8Array(nx * nz);
+  for (let r = 0; r < nz; r++) for (let c = Math.max(0, a[r] - more); c <= Math.min(nx - 1, b[r] + more); c++) out[r * nx + c] = bone[r * nx + c];
+  return (sc.vert = out);
+}
+
 /* What the machine finds for itself. */
 export function autoZones(sc, bmd) {
   if (sc.region === 'spine') {
     const lv = findLevels(sc, bmd), r = lv.rois; if (!r.length) return null;
-    const side = Math.round(0.35 / sc.px);                          // a little soft tissue either side
-    return { cuts: [r[0].a, ...r.map((q) => q.b)], labels: r.map((q) => q.label), x0: Math.max(0, lv.col[0] - side), x1: Math.min(sc.nx - 1, lv.col[1] + side) };
+    // the box: a centimetre of soft tissue either side of the widest vertebra
+    const side = Math.round(1 / sc.px), v = vertebrae(sc, bmd), top = r[r.length - 1].b; let a = lv.col[0], b = lv.col[1];
+    for (let k = r[0].a * sc.nx; k < top * sc.nx; k++) if (v[k]) { const c = k % sc.nx; if (c < a) a = c; if (c > b) b = c; }
+    return { cuts: [r[0].a, ...r.map((q) => q.b)], labels: r.map((q) => q.label), x0: Math.max(0, a - side), x1: Math.min(sc.nx - 1, b + side) };
   }
   if (isHip(sc.region)) return placeHip(sc, bmd);
   return null;
@@ -61,7 +93,7 @@ export function zoneRois(sc, bmd) {
     for (let i = 0; i < Z.labels.length; i++) {
       const area = new Uint8Array(nx * nz), a = Z.cuts[i], b = Z.cuts[i + 1];
       for (let r = Math.max(0, a); r < Math.min(nz, b); r++) area.fill(1, r * nx + Z.x0, r * nx + Z.x1 + 1);
-      add(Z.labels[i], 'spine', area, bone, { a, b, x0: Z.x0, x1: Z.x1 });
+      add(Z.labels[i], Z.labels[i], area, vertebrae(sc, bmd), { a, b, x0: Z.x0, x1: Z.x1, out: !!sc.out?.includes(Z.labels[i]) });
     }
   } else if (isHip(sc.region)) {
     const z = hipZones(sc, Z);
@@ -97,6 +129,18 @@ export function brush(sc, c, r, rad, how) {
   for (let y = Math.max(0, Math.ceil(r - rad)); y <= Math.min(nz - 1, Math.floor(r + rad)); y++) for (let x = Math.max(0, Math.ceil(c - rad)); x <= Math.min(nx - 1, Math.floor(c + rad)); x++) {
     if ((x - c) ** 2 + (y - r) ** 2 > rad * rad) continue;
     const k = y * nx + x; if (sc.paint[k] !== how) { sc.paint[k] = how; did = true; }
+  }
+  return did;
+}
+/* A POLYGON: every pixel whose middle lies inside the closed line through the points (col, row). A line
+   that crosses itself still fills all it goes round. */
+export function fillPolygon(sc, pts, how) {
+  const { nx, nz } = sc, n = pts.length; if (n < 3) return false; sc.paint ||= new Uint8Array(nx * nz);
+  let did = false; const lo = Math.max(0, Math.ceil(Math.min(...pts.map((p) => p[1])))), hi = Math.min(nz - 1, Math.floor(Math.max(...pts.map((p) => p[1]))));
+  for (let r = lo; r <= hi; r++) {
+    const x = []; for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; if ((a[1] <= r) !== (b[1] <= r)) x.push([a[0] + (r - a[1]) / (b[1] - a[1]) * (b[0] - a[0]), b[1] > a[1] ? 1 : -1]); }
+    x.sort((p, q) => p[0] - q[0]); let w = 0;
+    for (let i = 0; i + 1 < x.length; i++) { w += x[i][1]; if (!w) continue; for (let c = Math.max(0, Math.ceil(x[i][0])); c <= Math.min(nx - 1, Math.floor(x[i + 1][0])); c++) { const k = r * nx + c; if (sc.paint[k] !== how) { sc.paint[k] = how; did = true; } } }
   }
   return did;
 }
@@ -208,7 +252,7 @@ export function cutOff(sc, bmd) {
      length     within 3 pixels: one bone-density centre's rule for the whole spine zone, in the ISCD
                 DXA Atlas (which says it is not a consensus)
      area       within 5 %: the same atlas, from other centres
-     levels     the same vertebrae
+     levels     the same vertebrae: one left out of either study is left out of both
      rotation   the hip: the same amount of lesser trochanter showing (its size, shape and place are
                 what the leg's turn is judged by at follow-up); no published figure, so the limit here
                 is the simulator's: about 7 degrees of leg turn
@@ -223,13 +267,12 @@ export function compareZones(cur, prev, sameLoss = null) {
   const row = (label, len, c, p, sum) => { const area = pc(c.area, p.area), r = { label, len, area, bmd: pc(c.bmd, p.bmd), bmdCur: c.bmd, bmdPrev: p.bmd, lenOk: len == null || Math.abs(len) <= LIMIT.len, areaOk: Math.abs(area) <= LIMIT.area, sum }; rows.push(r); return r; };
   const spell = (n, big, small) => `${Math.abs(n)} px ${n > 0 ? big : small}`;
   if (cur.region === 'spine') {
-    const shared = ['L1', 'L2', 'L3', 'L4'].filter((l) => by(cur, l) && by(prev, l)), lost = prev.rois.filter((r) => !by(cur, r.label)).map((r) => r.label);
+    const shared = LEVELS.filter((l) => by(cur, l) && by(prev, l) && !by(cur, l).out && !by(prev, l).out), lost = prev.rois.filter((r) => !r.out && !by(cur, r.label)).map((r) => r.label);
     const tot = (s) => { let area = 0, bmc = 0, len = 0; for (const l of shared) { const r = by(s, l); area += r.area; bmc += r.bmc; len += r.b - r.a; } return { area, bmd: area > 0 ? bmc / area : 0, len }; };
     for (const l of shared) { const c = by(cur, l), p = by(prev, l), r = row(l, (c.b - c.a) - (p.b - p.a), c, p); if (!r.lenOk) fix.push(`${l} is ${spell(r.len, 'longer', 'shorter')}`); else if (!r.areaOk) fix.push(`${l}: area ${r.area > 0 ? '+' : ''}${r.area.toFixed(0)} %`); }
-    if (shared.length) { const c = tot(cur), p = tot(prev), r = row(`${shared[0]}–${shared[shared.length - 1]}`, c.len - p.len, c, p, true); if (!r.lenOk) fix.unshift(`The whole zone is ${spell(r.len, 'longer', 'shorter')}`); }
-    checks.push({ label: 'Same levels', ok: !lost.length, value: lost.length ? `${lost.sort().join(', ')} missing` : `${shared.length} of ${prev.rois.length}` });
+    if (shared.length) { const c = tot(cur), p = tot(prev), r = row(spineSpan(shared), c.len - p.len, c, p, true); if (!r.lenOk) fix.unshift(`The whole zone is ${spell(r.len, 'longer', 'shorter')}`); }
+    checks.push({ label: 'Same levels', ok: !lost.length && shared.length > 1, value: lost.length ? `${lost.sort().join(', ')} missing` : spineSpan(shared) || 'none' }); if (shared.length < 2 && !lost.length) fix.unshift('Fewer than two vertebrae to compare');
     if (lost.length) { rescan = true; fix.unshift(`${lost.join(', ')} missing from this image`); }
-    const w = (Zc.x1 - Zc.x0) - (Zp.x1 - Zp.x0); checks.push({ label: 'Zone width', ok: Math.abs(w) <= LIMIT.len, value: `${w > 0 ? '+' : ''}${w} px` }); if (Math.abs(w) > LIMIT.len) fix.push(`The zone is ${spell(w, 'wider', 'narrower')}`);
   } else if (isHip(cur.region)) {
     const N = Zc.neck, M = Zp.neck, dl = Math.round(N.len - M.len), dw = Math.round(N.wid - M.wid), cutC = N.c[1] - Zc.cut, cutP = M.c[1] - Zp.cut, dc = Math.round(cutC - cutP);
     const n = row('Neck', dl, by(cur, 'Neck'), by(prev, 'Neck')), t = row('Total', dc, by(cur, 'Total'), by(prev, 'Total'), true);
@@ -245,7 +288,7 @@ export function compareZones(cur, prev, sameLoss = null) {
     const r = row('Radius 33%', dh, c, p, true); if (!r.lenOk) fix.push(`The zone is ${spell(dh, 'longer', 'shorter')}`); else if (!r.areaOk) fix.push(`Area ${r.area > 0 ? '+' : ''}${r.area.toFixed(0)} %`);
     checks.push({ label: 'From the styloid', ok: Math.abs(ds) <= LIMIT.len, value: `${ds > 0 ? '+' : ''}${ds} px` }); if (Math.abs(ds) > LIMIT.len) fix.push(`The zone is ${spell(ds, 'too far up', 'too far down')}`);
   }
-  const hand = Math.max(0, ...cur.rois.map((r) => r.hand || 0)); checks.push({ label: 'Painted by hand', ok: hand <= LIMIT.hand, value: `${(100 * hand).toFixed(1)} %` }); if (hand > LIMIT.hand) fix.push('Too much painted by hand');
+  const hand = Math.max(0, ...counted(cur.rois).map((r) => r.hand || 0)); checks.push({ label: 'Painted by hand', ok: hand <= LIMIT.hand, value: `${(100 * hand).toFixed(1)} %` }); if (hand > LIMIT.hand) fix.push('Too much painted by hand');
   return { rows, checks, fix, rescan, ok: !fix.length };
 }
 
@@ -270,7 +313,8 @@ export function copyZones(sc, bmd, prev) {
   }
   let paint = null;
   if (prev.paint) { paint = new Uint8Array(sc.nx * sc.nz); for (let r = 0; r < sc.nz; r++) for (let c = 0; c < sc.nx; c++) { const x = c - dc, y = r - dr; if (x >= 0 && y >= 0 && x < prev.nx && y < prev.nz) paint[r * sc.nx + c] = prev.paint[y * prev.nx + x]; } }
-  return { zones: Z, paint };
+  // (left out of either: a level spoilt since is no more use today for having been sound last time)
+  const out = LEVELS.filter((l) => prev.out?.includes(l) || sc.out?.includes(l)); return { zones: Z, paint, out: out.length && out.length < 4 ? out : null };
 }
 function middle(sc, bmd) { const b = boneMap(sc, bmd); let s = 0, n = 0; const col = new Float32Array(sc.nx); for (let r = 0; r < sc.nz; r++) for (let c = 0; c < sc.nx; c++) col[c] += b[r * sc.nx + c]; let m = 0; for (const v of col) m = Math.max(m, v); for (let c = 0; c < sc.nx; c++) if (col[c] > m * 0.8) { s += c; n++; } return n ? s / n : sc.nx / 2; }
 /* The shift that lays one picture on the other best, looked for round a first guess: the mean difference

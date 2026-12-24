@@ -15,7 +15,7 @@
    than useless for teaching what a trend report is.
    ============================================================================ */
 
-import { REF, ageMean, scores, classify, ISCD_Z_AGE, isForearm, lscFor, changeVs } from './dxa.js';
+import { refOf, ageMean, scores, classify, ISCD_Z_AGE, isForearm, lscFor, changeVs, pairOf, ONE } from './dxa.js';
 
 /* ---- the invented half -------------------------------------------------------
    Deterministic from a seed so a re-render of the same study produces the same
@@ -58,7 +58,7 @@ export const fmtDate = (d) => `${String(d.getMonth() + 1).padStart(2, '0')}/${St
 const AXES = { radius33: [0.40, 0.90, 0.10] };     // [low, high, tick step], g/cm2
 export function drawAgeChart(cv, opts) {
   const { site, sex, points, xMin = 20, xMax = 100 } = opts;
-  const r = REF[site][sex];
+  const r = refOf(site, sex);
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   const L = 46, R = 34, T = 12, B = 30;
@@ -137,12 +137,10 @@ export function reportHTML(entry, history, charts, prec = null) {
   const label = entry.regionLabel;
   // a forearm study is its one region, so the sum row IS the study and the region rows are empty
   const forearm = isForearm(entry.region);
-  const span = spine
-    ? (rows.length ? `${rows[0].label}–${rows[rows.length - 1].label}` : 'Total')
-    : forearm ? 'Radius 33%' : 'Total hip';
+  const span = entry.span, gone = rows.filter((r) => r.out).map((r) => r.label);
   const line = (r) => {
-    const s = scores(r.bmd, spine ? 'spine' : (r.site || 'total'), entry.sex, entry.age);
-    return `<tr><td>${ZONE[r.label] || r.label}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
+    const s = scores(r.bmd, r.site || 'total', entry.sex, entry.age);
+    return `<tr${r.out ? ' class="out"' : ''}><td>${ZONE[r.label] || r.label}${r.out ? ' <small>left out</small>' : ''}</td><td>${r.area.toFixed(2)}</td><td>${r.bmc.toFixed(2)}</td>`
       + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${s.T.toFixed(1)}</td><td>${s.Z.toFixed(1)}</td></tr>`;
   };
   // the trend rows: newest first, each against the one before it, judged on the LSC on file
@@ -150,9 +148,9 @@ export function reportHTML(entry, history, charts, prec = null) {
   const lsc = lscFor(entry.region, prec);
   const trend = hist.map((h, i) => {
     const prev = hist[i + 1];
-    const c = prev ? changeVs(prev.mean, h.mean, lsc) : null;
+    const two = prev && pairOf(h, prev), c = two ? changeVs(two.prev, two.cur, lsc) : null;
     return `<tr><td>${fmtDate(h.when)}</td><td>${h.age.toFixed(1)}</td>`
-      + `<td><b>${h.mean.toFixed(3)}</b></td>`
+      + `<td><b>${h.mean.toFixed(3)}</b>${spine ? ` <small>${h.span}</small>` : ''}</td>`
       + `<td>${c == null ? '—' : (c.d > 0 ? '+' : '') + c.d.toFixed(3)}</td>`
       + `<td>${c == null ? '—' : (c.pc > 0 ? '+' : '') + c.pc.toFixed(1) + ' %' + (c.sig ? ' *' : '')}</td></tr>`;
   }).join('');
@@ -160,16 +158,16 @@ export function reportHTML(entry, history, charts, prec = null) {
      question deserves words: how much it changed since the last study, against what bar, and so
      whether it is a change at all. The entry on show is compared with the study before it. */
   const i0 = hist.indexOf(entry);
-  const vsPrev = i0 >= 0 && hist[i0 + 1] ? changeVs(hist[i0 + 1].mean, entry.mean, lsc) : null;
+  const both = i0 >= 0 && hist[i0 + 1] ? pairOf(entry, hist[i0 + 1]) : null, vsPrev = both ? changeVs(both.prev, both.cur, lsc) : null;
   const lscTxt = lsc.measured ? `${lsc.abs.toFixed(3)} g/cm&sup2; (${lsc.pct.toFixed(1)} %)` : `${lsc.pct.toFixed(1)} %`;
-  const verdict = vsPrev ? `<div class="dxrep-note" style="margin-top:6px"><b>Since ${fmtDate(hist[i0 + 1].when)}:</b> `
+  const verdict = vsPrev ? `<div class="dxrep-note" style="margin-top:6px"><b>Since ${fmtDate(hist[i0 + 1].when)}${both.same ? '' : `, ${both.span} in both`}:</b> `
     + `${vsPrev.d > 0 ? '+' : ''}${vsPrev.d.toFixed(3)} g/cm&sup2; (${vsPrev.pc > 0 ? '+' : ''}${vsPrev.pc.toFixed(1)} %), `
     + (vsPrev.sig ? `which exceeds the least significant change of ${lscTxt}: a significant ${vsPrev.d < 0 ? 'decrease' : 'increase'}.`
       : `within the least significant change of ${lscTxt}: no significant change.`)
     + (lsc.measured ? '' : ' (No precision assessment on file: this LSC is a placeholder, not a measured one.)')
     + (entry.match ? `<br><b>Zones ${entry.match.ok ? 'comparable' : 'not comparable'} with that study</b>${entry.match.ok ? '.' : `: ${entry.match.fix.map((f) => esc(f.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))).join('; ')}.`}` : '')
     + '</div>' : '';
-  const cl = classify(entry.T, entry.Z, entry.age), dx = cl.label;
+  const cl = entry.nodx ? { label: ONE, cls: 'below' } : classify(entry.T, entry.Z, entry.age), dx = cl.label;
   return `
 <div class="dxrep-page">
   <div class="dxrep-hd">
@@ -210,7 +208,8 @@ export function reportHTML(entry, history, charts, prec = null) {
       </table>
     </div>
   </div>
-  <div class="dxrep-dx dxrep-${cl.cls}">${dx} &middot; T ${entry.T.toFixed(1)} &middot; Z ${entry.Z.toFixed(1)}${entry.dxSite ? ` &middot; ${entry.dxSite}` : ''}</div>
+  <div class="dxrep-dx dxrep-${cl.cls}">${entry.nodx ? `${dx}. Use another site.` : `${dx} &middot; T ${entry.T.toFixed(1)} &middot; Z ${entry.Z.toFixed(1)}`}${entry.dxSite ? ` &middot; ${entry.dxSite}` : ''}</div>
+  ${gone.length ? `<div class="dxrep-note">Left out of the result: ${gone.join(', ')}. Compared with a reference for ${span}.</div>` : ''}
   ${hist.length > 1 ? `
   <div class="dxrep-cap" style="margin-top:14px">Densitometry Trend: ${span}</div>
   <img class="dxrep-chart wide" src="${charts.trend}" alt="">

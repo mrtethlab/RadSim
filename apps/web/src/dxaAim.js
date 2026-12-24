@@ -17,9 +17,9 @@ const LASER_IN = 2;                                                    // the cr
 const HALF = LASER_IN * 2.54 / 2, SPREAD = 1.3;                        // cm; and how far the light reaches past it
 const FROM = LOONAR.HEAD_UNDER - 1.6;                                  // where the light leaves the head
 const s8 = Math.SQRT1_2;
-/* Where each is felt from, when it is not from where the x-ray room feels it: the crest from the front of the
-   flank, level with the bone (that room comes at it from above, and its mark is 5 cm up the waist). */
-const FELT = { iliacCrestR: [0.7, 0.714, 0], iliacCrestL: [-0.7, 0.714, 0], trochanterR: [s8, s8, 0], trochanterL: [-s8, s8, 0] };
+/* The trochanter is felt from the front of the thigh's side here, not from straight out to the side as the
+   x-ray room does: the arm looks down, and a mark on the flank could not be seen from above. */
+const FELT = { trochanterR: [s8, s8, 0], trochanterL: [-s8, s8, 0] };
 const NAME = { iliacCrest: 'Iliac crest', asis: 'ASIS', trochanter: 'Greater trochanter', ulnarStyloid: 'Ulnar styloid' };
 export const POINTS = {
   spine: ['iliacCrestR', 'iliacCrestL', 'asisR', 'asisL'], hipL: ['iliacCrestL', 'asisL', 'trochanterL'], hipR: ['iliacCrestR', 'asisR', 'trochanterR'],
@@ -57,6 +57,30 @@ export function buildAim(parent, head) {
     const R = pose.rot, c = pose.center, turn = (p) => [0, 3, 6].map((r) => R[r] * p[0] + R[r + 1] * p[1] + R[r + 2] * p[2]);
     for (const p of points) { if (styloid) { p.skin = styloid.at; p.dir = styloid.dir; } const s = styloid ? p.skin.map((v, i) => v - c[i]) : turn(p.skin), d = styloid ? p.dir : turn(p.dir); p.g.position.set(s[0] + c[0] + d[0] * 0.3, s[1] + c[1] + d[1] * 0.3, s[2] + c[2] + d[2] * 0.3); p.halo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...d)); if (p.k.startsWith('troch')) p.name.position.set(d[0] * 13, -4, 2); else p.name.position.set(d[0] * 5.4, d[1] * 2 + (p.k.startsWith('asis') ? 5.5 : 3), d[2] * 5.4); }
   }
+ /* WHAT THE PATIENT HAS ON THAT IS METAL, where the scan will find it: a belt and its buckle, a piercing.
+     list: [{ k, x, z }] in the patient's own frame. */
+  const worn = new THREE.Group(), OVER = 2; parent.add(worn); let wornKey = '';           // (cm off the skin: over the shorts)
+  function wear(list, vm, pose) {
+    worn.visible = !!list.length; const want = list.map((p) => [p.k, p.x.toFixed(2), p.z.toFixed(2)]).join(';');
+    if (want !== wornKey) {
+      wornKey = want; for (const o of [...worn.children]) { worn.remove(o); o.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); }
+      const metal = () => new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 0.75, roughness: 0.28 }), on = (x, z) => skinPoint(vm, pose.flip, [x, 0, z], [0, 1, 0]);
+      for (const p of list) {
+        const g = new THREE.Group(), c = on(p.x, p.z), nx = on(p.x + 1.5, p.z)[1] - on(p.x - 1.5, p.z)[1], nz = on(p.x, p.z + 1.5)[1] - on(p.x, p.z - 1.5)[1];
+        g.position.set(p.x, c[1], p.z); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-nx / 3, 1, -nz / 3).normalize());
+        if (p.k === 'buckle') {
+          for (const [w, h, x, z] of [[4.4, 0.42, 0, 1.49], [4.4, 0.42, 0, -1.49], [0.42, 3.4, 1.99, 0], [0.42, 3.4, -1.99, 0], [4, 0.3, 0, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, h), metal()); m.position.set(x, OVER + 0.2, z); g.add(m); }
+          // the strap, round the front from one side of the table to the other
+          const at = [], ix = [], N = 64, out = (a, z) => { const d = [Math.cos(a), Math.sin(a), 0], s = skinPoint(vm, pose.flip, [p.x, 0, z], d); return [s[0] + d[0] * OVER, s[1] + d[1] * OVER, z]; };
+          for (let n = 0; n <= N; n++) { const a = -0.45 + n / N * (Math.PI + 0.9); at.push(...out(a, p.z - 1.3), ...out(a, p.z + 1.3)); if (n) ix.push(2 * n - 2, 2 * n - 1, 2 * n, 2 * n - 1, 2 * n + 1, 2 * n); }
+          const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); geo.setIndex(ix); geo.computeVertexNormals(); worn.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.75, side: THREE.DoubleSide })));
+        } else for (const [r, z] of [[0.27, 0.5], [0.42, -0.5]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), metal()); m.position.set(0, r * 0.7, z); g.add(m); }
+        worn.add(g);
+      }
+    }
+    if (list.length) { const R = pose.rot; worn.position.set(...pose.center); worn.quaternion.setFromRotationMatrix(turn4.set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1)); }
+  }
+  const turn4 = new THREE.Matrix4();
   /* on: the mode is up; lit: the laser is on (off during a scan); x, z where it points; y the skin's height there */
   const at = new THREE.Vector3(); let clear = false;
   function laser({ on, lit, x, z, y, points: show }) {
@@ -76,5 +100,5 @@ export function buildAim(parent, head) {
     k += (want - k) * Math.min(1, dt * 9); if (Math.abs(want - k) < 0.01) k = want; for (const { m, full } of mats) { m.opacity = full * k; m.depthWrite = k > 0.98 && full === 1 && !m.isMeshBasicMaterial; }
   };
   const p2 = new THREE.Box3();
-  return { light, marks, place, laser, get points() { return points.map((q) => ({ k: q.k, at: q.g.position.toArray() })); }, get head() { return k; } };
+  return { light, marks, worn, wear, place, laser, get points() { return points.map((q) => ({ k: q.k, at: q.g.position.toArray() })); }, get head() { return k; } };
 }

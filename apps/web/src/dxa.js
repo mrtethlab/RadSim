@@ -22,9 +22,10 @@ import { dockConsole } from './core/paneDock.js';
 import { makePatient, drawAgeChart, reportHTML, fmtDate } from './dxaReport.js';
 import { Sound } from './audio/sound.js';
 import { findLevels } from './core/dxaSpine.js';
-import { autoZones, zoneRois, cloneZones, compareZones, copyZones, cutOff, forearmRuns } from './core/dxaZones.js';
+import { autoZones, zoneRois, cloneZones, compareZones, copyZones, counted, cutOff, forearmRuns, spineSpan } from './core/dxaZones.js';
+import { ARTIFACTS, REACH, overlay, seen } from './core/dxaArtifacts.js';
 import { drawStudy, place, studyImage, NAME } from './dxaView.js';
-export { findLevels, zoneRois, compareZones, copyZones, cutOff };
+export { findLevels, zoneRois, compareZones, copyZones, cutOff, spineSpan, ARTIFACTS };
 
 let ctx = null, D = null;
 const $ = (id) => document.getElementById(id);
@@ -429,22 +430,26 @@ function setupScan(ph, st) {
     forearm: fa ? { up: fa.up, med: fa.med, len: st.forearmLen || fa.len, trueLen: fa.len } : null };
   const pb = basis(), pdet = pb.bLo * pb.sHi - pb.bHi * pb.sLo;
   const prev = sc.preview = new Float32Array(nx * nz);
+  /* What lies over the bone, or has happened to it (core/dxaArtifacts.js), in the patient's own frame. */
+  const art = fa || !st.art?.length ? null : artifactsOf(ph, st, lm, ctr);
+  sc.art = art ? st.art.slice() : null; sc.over = art ? new Uint8Array(nx * nz) : null;     // (over: a byte a pixel, 1 where something lies)
+  const Ri = ph.rotated ? ph.rotT : null, own = (x, z) => (Ri ? [Ri[0] * (x - ctr[0]) + Ri[2] * (z - ctr[2]), Ri[6] * (x - ctr[0]) + Ri[8] * (z - ctr[2])] : [x - ctr[0], z - ctr[2]]);
   const traceRow = (row) => {
     const z = z0 + (row + 0.5) * PX_CM;
     for (let i = 0; i < nx; i++) {
-      const x = x0 + (i + 0.5) * PX_CM;
-      const L = ph.trace([x, yBelow, z], [0, 1, 0], yLen);
+      const x = x0 + (i + 0.5) * PX_CM, q = art && own(x, z), zt = art ? z + art.from(q[1]) - q[1] : z, keepHere = art ? keep * art.gain(q[1]) : keep;
+      const L = ph.trace([x, yBelow, zt], [0, 1, 0], yLen), k = row * nx + i;
       let aLo = 0, aHi = 0, mineral = 0;
       for (let m = 0; m < L.length; m++) {
         const l = L[m];
         if (!l) continue;
         const isBone = m < aOf.length && aOf[m] >= MIN_A;
-        const f = isBone ? keep : 1;
+        const f = isBone ? keepHere : 1;
         aLo += l * mLo[m] * f;
         aHi += l * mHi[m] * f;
-        if (isBone) mineral += l * aOf[m] * keep;
+        if (isBone) mineral += l * aOf[m] * keepHere;
       }
-      const k = row * nx + i;
+      if (art) { const o = art.over(q[0], q[1]); if (o) { sc.over[k] = 1; aLo = Math.min(REACH, aLo + o[0]); aHi = Math.min(REACH, aHi + o[1]); } }
       lo[k] = aLo; hi[k] = aHi; truth[k] = mineral;
       // the preview is the bone map the study will show, solved as each ray comes in (the low
       // energy alone is mostly soft tissue, and drew the building image washed out white)
@@ -452,6 +457,21 @@ function setupScan(ph, st) {
     }
   };
   return { sc, traceRow };
+}
+
+/* WHERE EACH LUMBAR LEVEL LIES IN THE PATIENT, which is what an artifact is put by: read off one clean scan
+   of them, once, in the patient's own frame (cm from the volume's middle). */
+const levelsAt = new WeakMap();
+function levelsOf(ph, lm, ctr) {
+  if (levelsAt.has(ph.data)) return levelsAt.get(ph.data);
+  const sc = scanPhantom(ph, { region: 'spine', loss: 0, headZ: lm.crestCm - lm.dirSup * (7 - INCH), crossX: ctr[0] }), { rois, col } = findLevels(sc, decompose(sc).bmd), out = { mid: 0 }, R = ph.rotated ? ph.rotT : null;
+  const own = (x, z) => (R ? [R[0] * (x - ctr[0]) + R[2] * (z - ctr[2]), R[6] * (x - ctr[0]) + R[8] * (z - ctr[2])] : [x - ctr[0], z - ctr[2]]), x = sc.x0 + ((col[0] + col[1]) / 2 + 0.5) * sc.px;
+  for (const r of rois) { const e = [own(x, sc.z0 + r.a * sc.px)[1], own(x, sc.z0 + r.b * sc.px)[1]]; out[r.label] = lm.dirSup > 0 ? e : e.reverse(); out.mid += own(x, sc.z0 + (r.a + r.b) / 2 * sc.px)[0] / rois.length; }
+  levelsAt.set(ph.data, out); return out;
+}
+function artifactsOf(ph, st, lm, ctr) {
+  const L = levelsOf(ph, lm, ctr), t = lm.troch?.L, o = overlay(st.art, L, lm.dirSup, t ? { x: -t.x - L.mid, z: t.zCm - ctr[2], up: lm.dirSup } : null); if (!o) return null;
+  return { ...o, over: (x, z) => o.over(x - L.mid, z) };
 }
 
 /* A whole scan, traced at once and returned without touching the study on the film. The state
@@ -555,7 +575,7 @@ export function decompose(sc) {
    study the same way and none has to know which bone it is holding. It puts the zones it found on the
    scan (sc.zones), where a hand can move them. */
 export function analyse(sc, bmd) {
-  sc.paint = null; sc.bone = null;
+  sc.paint = null; sc.bone = sc.vert = null;
   let axes = null;
   if (isForearm(sc.region)) {
     const f = findForearm(sc, bmd);
@@ -830,8 +850,20 @@ export const REF = {
      the defensible choice, not only the available one; the report says so. */
   radius33: { f: { yMean: 0.694, ySD: 0.060 }, m: { yMean: 0.694, ySD: 0.060 } },
 };
+/* THE SPINE'S LEVELS EACH HAVE THEIR OWN: L1 is thinner than L4 in everybody. Women's peak means from a
+   Hollowgic report's own columns (BMD over its per cent of peak: 0.925, 1.028, 1.084, 1.116, and 1.047 for
+   the four together); men's are those in the same proportion. With a vertebra left out, the rest are held
+   to the mean of just those levels, as the console's own tables do: against L1-L4 a spine without its L1
+   would read denser than it is. site: 'L2', or 'L1,L2,L4', or any name in REF. */
+const LEVEL_PEAK = { L1: 0.925, L2: 1.028, L3: 1.084, L4: 1.116 }, FOUR = (0.925 + 1.028 + 1.084 + 1.116) / 4;
+export function refOf(site, sex) {
+  if (REF[site]) return REF[site][sex];
+  const S = REF.spine[sex], l = site.split(','), k = S.yMean / REF.spine.f.yMean;
+  return { yMean: l.length > 1 ? S.yMean * l.reduce((s, q) => s + LEVEL_PEAK[q], 0) / l.length / FOUR : LEVEL_PEAK[l[0]] * k, ySD: S.ySD };
+}
+export const spineSite = (labels) => (labels.length === 4 || !labels.length ? 'spine' : labels.slice().sort().join(','));
 export function ageMean(site, sex, age) {
-  const r = REF[site][sex];
+  const r = refOf(site, sex);
   // bone is held to about the young-adult value to 40, then lost — ~0.5 %/yr at the
   // spine, faster through the menopausal decade for women
   const t = Math.max(0, age - 40);
@@ -840,7 +872,7 @@ export function ageMean(site, sex, age) {
   return r.yMean * (1 - rate * t - extra);
 }
 export function scores(bmdVal, site, sex, age) {
-  const r = REF[site][sex];
+  const r = refOf(site, sex);
   return { T: (bmdVal - r.yMean) / r.ySD, Z: (bmdVal - ageMean(site, sex, age)) / r.ySD };
 }
 export function diagnosis(T) {
@@ -861,6 +893,28 @@ export function classify(T, Z, age) {
   }
   const label = diagnosis(T);
   return { label, by: 'T', cls: label.toLowerCase() };
+}
+
+/* A VERTEBRA OUT OF STEP WITH THE NEXT. ISCD: one whose T-score differs by more than 1.0 from its
+   neighbour's may be left out. Which of them: as few as leave the rest within it, and the denser of two
+   before the other (a sound one between two spoilt ones costs more to lose than both of them), since a
+   fracture, a worn joint, cement and metal all read too dense. */
+export const STEP_T = 1.0;
+export function oddLevels(rois, sex, age) {
+  const l = counted(rois).slice().sort(levelOrder).map((r) => ({ label: r.label, T: scores(r.bmd, r.site, sex, age).T }));
+  const steps = (q) => q.slice(1).reduce((m, v, i) => Math.max(m, Math.abs(v.T - q[i].T)), 0), most = steps(l), cost = l.map((q, i) => ([l[i - 1], l[i + 1]].some((o) => o && q.T - o.T > STEP_T) ? 1 : 2.5)); let best = null;
+  for (let k = 0; k < 1 << l.length; k++) {
+    const stay = l.filter((_, i) => !(k >> i & 1)), out = l.filter((_, i) => k >> i & 1); if (!stay.length && l.length || steps(stay) > STEP_T) continue;
+    const dense = out.reduce((s, q) => s + q.T, 0), c = cost.reduce((s, v, i) => s + (k >> i & 1 ? v : 0), 0); if (!best || c < best.c || (c === best.c && dense > best.dense)) best = { out, dense, c };
+  }
+  return { odd: best.out.map((q) => q.label), most };
+}
+/* The same bone in two studies: a spine with a level left out of either is compared without it in both. */
+export function pairOf(cur, prev) {
+  const has = (e) => new Set(counted(e.rois || []).map((r) => r.label)), a = has(cur), b = has(prev), same = a.size === b.size && [...a].every((l) => b.has(l));
+  if (cur.region !== 'spine' || same) return { cur: cur.mean, prev: prev.mean, span: cur.span, same: true };
+  const both = [...a].filter((l) => b.has(l)), of = (e) => { let m = 0, s = 0; for (const r of e.rois) if (both.includes(r.label)) { m += r.bmc; s += r.area; } return s > 0 ? m / s : 0; };
+  return both.length > 1 ? { cur: of(cur), prev: of(prev), span: spineSpan(both), same: false } : null;
 }
 
 function setStatus(t) { const el = $('dxStatus'); if (el) el.textContent = t; }
@@ -906,11 +960,13 @@ export function hipDiagnosis(rois, sex, age) {
 export const levelOrder = (a, b) => a.label.localeCompare(b.label);      // L1 to L4; Neck, then Total
 export function score(sc, who = D) {
   const sex = who?.sex || 'f', age = who?.age || 60, rows = (sc.rois || []).slice().sort(levelOrder);
-  sc.dxSite = undefined; sc.totT = sc.totZ = undefined;
+  sc.dxSite = undefined; sc.totT = sc.totZ = undefined; sc.nodx = false; sc.site = chartSite(sc.region); sc.span = isForearm(sc.region) ? 'Radius 33%' : 'Total hip';
   if (!rows.length) return Object.assign(sc, { mean: 0, T: 0, Z: 0, dx: 'No zones', areaT: 0, bmcT: 0 });
   if (sc.region === 'spine') {
-    let bmcT = 0, areaT = 0; for (const r of rows) { bmcT += r.bmc; areaT += r.area; }
-    const mean = areaT > 0 ? bmcT / areaT : 0, s = scores(mean, 'spine', sex, age);
+    // (ISCD: every vertebra that can be read; two are enough to report, one is not)
+    const use = counted(rows), l = use.map((r) => r.label); sc.span = spineSpan(l); sc.site = l.length > 1 ? spineSite(l) : l[0] || 'spine'; sc.nodx = l.length < 2;
+    let bmcT = 0, areaT = 0; for (const r of use) { bmcT += r.bmc; areaT += r.area; }
+    const mean = areaT > 0 ? bmcT / areaT : 0, s = scores(mean, sc.site, sex, age);
     Object.assign(sc, { mean, T: s.T, Z: s.Z, areaT, bmcT });
   } else if (isForearm(sc.region)) {
     const r = rows[0], s = scores(r.bmd, 'radius33', sex, age);
@@ -919,9 +975,10 @@ export function score(sc, who = D) {
     const h = hipDiagnosis(rows, sex, age);
     Object.assign(sc, { mean: h.mean, T: h.T, Z: h.Z, areaT: h.area, bmcT: h.bmc, totT: h.totT, totZ: h.totZ, dxSite: h.site });
   }
-  sc.dx = classify(sc.T, sc.Z, age).label;
+  sc.dx = sc.nodx ? ONE : classify(sc.T, sc.Z, age).label;
   return sc;
 }
+export const ONE = 'One vertebra: no diagnosis';
 // whose bone it is: the console's patient for the scan just made, the patient of the day for an older one
 const whoOf = (sc) => (sc !== scan && sc.entry ? sc.entry : D);
 export function report(sc) {
@@ -930,16 +987,16 @@ export function report(sc) {
   score(sc, who); dueUI();
   if (isForearm(sc.region)) { reportForearm(sc, tb, sex, age); return; }
   if (!sc.rois.length) { tb.innerHTML = `<div class="dxdx dx-below">No zones</div>`; return; }
-  const spine = sc.region === 'spine', rows = sc.rois.slice().sort(levelOrder), cl = classify(sc.T, sc.Z, age);
+  const spine = sc.region === 'spine', rows = sc.rois.slice().sort(levelOrder), cl = sc.nodx ? { label: ONE, cls: 'below' } : classify(sc.T, sc.Z, age);
   const line = (r) => {
     const q = scores(r.bmd, r.site, sex, age);
-    return `<tr><td>${NAME[r.label] || r.label}</td><td>${r.area.toFixed(1)}</td><td>${r.bmc.toFixed(2)}</td>`
+    return `<tr${r.out ? ' class="out"' : ''}><td>${NAME[r.label] || r.label}</td><td>${r.area.toFixed(1)}</td><td>${r.bmc.toFixed(2)}</td>`
       + `<td><b>${r.bmd.toFixed(3)}</b></td><td>${q.T.toFixed(1)}</td><td class="dxraw">${r.bmdRaw.toFixed(2)}</td></tr>`;
   };
   tb.innerHTML = '<table class="dxtab"><tr><th>Zone</th><th>Area<br><small>cm²</small></th>'
     + '<th>BMC<br><small>g</small></th><th>BMD<br><small>g/cm²</small></th><th>T</th>'
     + '<th class="dxraw">raw</th></tr>' + rows.map(line).join('')
-    + (spine ? `<tr class="dxsum"><td>${rows[0].label}–${rows[rows.length - 1].label}</td><td>${sc.areaT.toFixed(1)}</td><td>${sc.bmcT.toFixed(2)}</td>`
+    + (spine ? `<tr class="dxsum"><td>${sc.span}</td><td>${sc.areaT.toFixed(1)}</td><td>${sc.bmcT.toFixed(2)}</td>`
         + `<td><b>${sc.mean.toFixed(3)}</b></td><td><b>${sc.T.toFixed(1)}</b></td><td class="dxraw">—</td></tr>` : '')
     + '</table>'
     + `<div class="dxdx dx-${cl.cls}">${cl.label} &middot; T ${sc.T.toFixed(1)} &middot; Z ${sc.Z.toFixed(1)}`
@@ -1004,9 +1061,9 @@ function patientOf() {
    it, often the neck, while its mean is the total hip's: written side by side they belong to two bones. */
 export const headline = (e) => ({ bmd: e.mean, T: e.totT ?? e.T, Z: e.totZ ?? e.Z });
 const figures = (sc) => ({
-  rois: sc.rois.map((r) => ({ label: r.label, area: r.area, bmc: r.bmc, bmd: r.bmd, site: r.site })),
-  mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx, dxSite: sc.dxSite, totT: sc.totT, totZ: sc.totZ, area: sc.areaT, bmc: sc.bmcT,
-  hand: Math.max(0, ...sc.rois.map((r) => r.hand || 0)), img: studyImage(sc),
+  rois: sc.rois.map((r) => ({ label: r.label, area: r.area, bmc: r.bmc, bmd: r.bmd, site: r.site, out: !!r.out })),
+  span: sc.span, site: sc.site, nodx: !!sc.nodx, art: sc.art || null, mean: sc.mean, T: sc.T, Z: sc.Z, dx: sc.dx, dxSite: sc.dxSite, totT: sc.totT, totZ: sc.totZ, area: sc.areaT, bmc: sc.bmcT,
+  hand: Math.max(0, ...counted(sc.rois).map((r) => r.hand || 0)), img: studyImage(sc),
 });
 function entryOf(sc, more = {}) {
   const e = { region: sc.region, regionLabel: REGIONS[sc.region]?.label || sc.region, sc, loss: sc.loss || 0, faLen: sc.forearm?.len ?? null,
@@ -1034,7 +1091,15 @@ export function previousOf(e, list) {
   if (!e) return null;
   const l = seriesOf(e, list), i = l.indexOf(e); return l[i + 1] || null;
 }
-function match(e) { const p = previousOf(e); e.match = p ? { when: p.when, ...compareZones(e.sc, p.sc) } : null; }
+function match(e) { const p = previousOf(e); e.match = p ? { when: p.when, ...judge(e.sc, p.sc, e.sex, e.age) } : null; }
+/* Whether two studies can be compared: the zones alike, and no level counted that is out of step with the
+   next in either. (Screws in a zone of the same size are still not the same bone.) */
+export function judge(sc, prev, sex, age) {
+  const c = compareZones(sc, prev); if (sc.region !== 'spine') return c;
+  const odd = [sc, prev].flatMap((s) => oddLevels(s.rois || [], sex, age).odd), bad = c.rows.map((r) => r.label).filter((l) => odd.includes(l));
+  if (bad.length) { c.fix[c.rescan ? 'push' : 'unshift'](`Leave ${bad.sort().join(', ').replace(/, (?=[^,]*$)/, ' and ')} out`); c.ok = false; }
+  return c;
+}
 /* The study in hand: the one picked from the strip, else the scan just made (one that found nothing to
    measure, or a precision repeat, is shown and not on file), else the newest on file. */
 export function shown() {
@@ -1053,9 +1118,10 @@ export function filePrior(region) {
   const j = v.j, fa = isForearm(region), hip = region === 'hipL' || region === 'hipR', al = fa ? forearmAlignment(ctx.visitPhantom({})) : null;
   const ph = ctx.visitPhantom({ legRot: hip ? 20 + Math.round(j[0] * 3) : 0, x: al?.x || 0, y: (al?.y || 0) + Math.round(j[1] * 1.4) });
   const t = ph?.data ? targetsFor(ph, region) : null; if (!t) return null;
-  const sc = scanPhantom(ph, { region, loss: Math.max(0, 1 - (1 - P.loss) * (1 + v.change)), faLoss: fa ? P.faLoss || 0 : 0, headZ: t.z + j[2] * 0.8, crossX: t.x + j[3] * 0.7 });
+  const sc = scanPhantom(ph, { region, loss: Math.max(0, 1 - (1 - P.loss) * (1 + v.change)), faLoss: fa ? P.faLoss || 0 : 0, headZ: t.z + j[2] * 0.8, crossX: t.x + j[3] * 0.7, art: (P.art || []).filter((a) => a.years > v.years).map((a) => a.k) });
   sc.bmdMap = decompose(sc).bmd; analyse(sc, sc.bmdMap); if (!sc.zones) return null;
-  lastHand(sc, j); rezone(sc);
+  // (whoever read it left out what had to be left out)
+  lastHand(sc, j); const gone = new Set((sc.art || []).flatMap((k) => ARTIFACTS[k].levels)); if (region === 'spine' && gone.size) sc.out = [...gone]; rezone(sc);
   const e = entryOf(sc, { prior: true, intake: null, age: +(P.age - v.years).toFixed(1), weight: Math.round(P.weight * (1 + 0.03 * j[4])), when: new Date(Date.now() - v.years * 365.25 * 864e5) });
   put(e); renderArchive();
   return e;
@@ -1116,8 +1182,10 @@ function trendChart(cv, entry, hist) {
   const ages = hist.map((h) => h.age);
   const lo = Math.min(...ages), hi = Math.max(...ages);
   const pad = Math.max(0.6, (hi - lo) * 0.15);
-  drawAgeChart(cv, { site, sex: entry.sex,
-    points: hist.slice().reverse().map((h) => ({ age: h.age, bmd: h.mean })),
+  // (each study by the vertebrae it shares with the one on the page)
+  const of = (h) => (h === entry ? entry.mean : pairOf(entry, h)?.prev);
+  drawAgeChart(cv, { site: entry.site || site, sex: entry.sex,
+    points: hist.slice().reverse().map((h) => ({ age: h.age, bmd: of(h) })),
     xMin: +(lo - pad).toFixed(1), xMax: +(hi + pad).toFixed(1) });
 }
 
@@ -1133,7 +1201,7 @@ export function dxaReportToBay() {
   // the two charts are rendered offscreen and baked into the page as images, so the
   // report is one self-contained block that can be scrolled, printed or saved
   const c1 = document.createElement('canvas'); c1.width = 560; c1.height = 300;
-  drawAgeChart(c1, { site: chartSite(e.region), sex: e.sex,
+  drawAgeChart(c1, { site: e.site || chartSite(e.region), sex: e.sex,
     points: [{ age: e.age, bmd: e.mean }] });
   const c2 = document.createElement('canvas'); c2.width = 700; c2.height = 260;
   if (hist.length > 1) trendChart(c2, e, hist);
@@ -1227,7 +1295,7 @@ export function changeVs(prev, cur, lsc) {
 export function keepScan(sc) {
   if (!sc || !sc.rois) return;
   D.scans.unshift({ region: sc.region, who: patientOf().id, mean: sc.mean, T: headline(sc).T, Z: headline(sc).Z, dx: sc.dx,
-                    loss: sc.loss, when: D.scans.length });
+                    loss: sc.loss, rois: sc.rois.map((r) => ({ ...r, mask: null, zone: null })), span: sc.span, when: D.scans.length });
   if (D.scans.length > 6) D.scans.length = 6;
   renderSerial();
 }
@@ -1246,8 +1314,9 @@ export function renderSerial() {
   const rows = list.map((s, i) => {
     const prev = priorScan(list, i);
     let chg = '—', cls = '';
-    if (prev) {
-      const c = changeVs(prev.mean, s.mean, lscFor(s.region, D.precision));
+    const two = prev && (s.rois && prev.rois ? pairOf(s, prev) : { cur: s.mean, prev: prev.mean });
+    if (two) {
+      const c = changeVs(two.prev, two.cur, lscFor(s.region, D.precision));
       chg = `${c.pc > 0 ? '+' : ''}${c.pc.toFixed(1)} %`;
       cls = c.sig ? (c.pc < 0 ? 'dxdown' : 'dxup') : 'dxflat';
       if (!c.sig) chg += ' *';
@@ -1330,6 +1399,13 @@ function syncHead() {
   const S = ctx.S, on = S.mode === 'dxa', lit = D.scanArmZ == null, ph = on && lit ? ctx.buildPhantom?.() : null, pose = on ? ctx.phantomPose?.() : null;
   aim.laser({ on, lit, x: D.crossX, z: D.headZ, y: skinAt(ph, D.crossX, D.headZ), points: D.points !== false });
   if (on && lit && pose) aim.place(D.region, S.subject, S.voxelModel, pose.flip, pose, isForearm(D.region) ? styloidSkin(ph) : null);
+  aim.wear(on && pose && !isForearm(D.region) && S.subject === 'chestabdopelvis' ? wornOn(ph) : [], S.voxelModel, pose);
+}
+// the metal that can be seen on them (kept while the arm scans over it)
+let wornAt = [];
+function wornOn(ph) {
+  if (!D.art?.length) return (wornAt = []); if (!ph?.data) return wornAt;
+  const lm = findLandmarks(ph), L = levelsOf(ph, lm, [0, 1, 2].map((k) => (ph.min[k] + ph.max[k]) / 2)); return (wornAt = seen(D.art, L).map((p) => ({ ...p, x: p.x + L.mid })));
 }
 // is a place in the room inside the patient, as they are turned
 function inBody(ph, p) {
@@ -1688,6 +1764,7 @@ export function initDXA(context) {
     setStatus(D.loss ? `Skeleton at ${(100 * (1 - D.loss)).toFixed(0)} % mineral — rescan to see it.`
                      : 'Skeleton at full mineral.');
   });
+  $('dxArt')?.addEventListener('change', (e) => { D.art = e.target.value ? [e.target.value] : null; syncHead(); setStatus(D.art ? `${ARTIFACTS[e.target.value].label}: scan to see it.` : 'Nothing over the bone.'); });
   $('dxKeep')?.addEventListener('click', () => { keepScan(scan); setStatus('Scan filed to the series.'); });
   $('dxClear')?.addEventListener('click', () => { D.scans.length = 0; renderSerial(); });
   document.querySelectorAll('#dxSexSeg button').forEach((b) => {
@@ -1747,11 +1824,12 @@ export function initDXA(context) {
     const b = e.target.closest?.('[data-dx]'); if (!b || b.disabled) return;
     if (b.dataset.dx === 'auto') autoDetect(); else if (b.dataset.dx === 'regen') regenerate(); else if (b.dataset.dx === 'rescan') rescan();
   });
+  if ($('dxArt')) $('dxArt').innerHTML = '<option value="">None</option>' + Object.entries(ARTIFACTS).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join('');
   dueUI();
   syncPad();
   if (typeof window !== 'undefined') window.__dxa = () => ({ D, scan, acquire, decompose, basis,
     E_LO, E_HI, REGIONS, findLevels, analyse, shown, previousOf, cutOff, compareZones, filePrior, regenerate, rescan, edited, measure, scores, diagnosis, ageMean, REF, CAL,
-    THREE: ctx.THREE,
+    THREE: ctx.THREE, ARTIFACTS, oddLevels, pairOf,
     room, aim, suite, scanPlan, thighStumps: () => thighStumps(ctx.S.voxelModel),
     landmarkTargets, positionError, parkAtLandmark, nudge,
     scanNow, findForearm, forearm: dxa.forearm, precisionStats, lscFor, useRegion });
