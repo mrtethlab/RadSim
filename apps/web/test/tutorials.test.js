@@ -174,3 +174,12 @@ test('a step inside a pull-out panel brings the room back first', () => {
   }
   assert.equal(T.CONTRAST_STEPS.find((s) => [].concat(s.sel).includes('#ctSliceSlider')).view, 'slices');
 });
+
+// A phone moves each mode's exposure row out of its column into the bar at the bottom (mobile.js): a step that
+// names the row by the column it came from lights nothing there, and the card then lies over the button.
+test('no step names an exposure row by the column a phone takes it out of', () => {
+  const src = readFileSync(new URL('../src/tutorial-content.js', import.meta.url), 'utf8');
+  const sels = [...src.matchAll(/^\s*sel: (.*)$/gm)].map((m) => m[1]);
+  assert.ok(sels.length > 200, `${sels.length} steps read`);
+  for (const s of sels) assert.ok(!/(\.expose\S*|#consoleCol|#conGen|#ctConsole|#mrCon) [^,']*(btns2|ctbtns|#rotor|#fire|PedalRow|ExposeRow|ScanRow)/.test(s), s);
+});

@@ -622,3 +622,34 @@ test('gone in far before the flash shows, lowering the angle completes the flash
   assert.ok(A.done.has('flash'), 'lowered: the step is done');
   assert.equal(IV.currentStep(A), 'thread');
 });
+
+// The room's own code needs a page to run in: what is checked is that it is written so.
+const room = readFileSync(new URL('../src/iv.js', import.meta.url), 'utf8');
+test('a press on a cue ring is on the thing it marks, whatever the ray through it meets', () => {
+  const down = room.slice(room.indexOf('function prepDown('), room.indexOf('const PREP_KINDS'));
+  for (const id of ['cueFlush', 'cueSwab', 'cuePad', 'cueTab']) {
+    assert.ok(room.includes(`id: '${id}'`), `${id} is drawn`);
+    assert.match(down, new RegExp(`onCue\\(e, [^)]*'${id}'`), `${id} is pressed by its ring`);
+  }
+});
+test('no touch button moves while the needle is in hand', () => {
+  assert.match(room, /keep = want\.has\('traction'\) \? \['up', 'down', 'thread'\]/);
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.ivtouch button\.wait\{display:block; visibility:hidden\}/);
+});
+test('held tight, a vein gives its flash every time; let go of between pushes, it rolls away', () => {
+  const push = (lateral, letGo) => {
+    const A = toSkin({ site: { lateral, depth: 3.51 } }); IV.setPitch(A, 23); let far = 0;
+    for (let n = 0; n < 64 && !A.flash.level && !A.ended; n++) {
+      if (letGo) IV.setTraction(A, true);
+      for (let i = 0; i < 5; i++) { IV.advance(A, 0.1); IV.update(A, 0.05); }
+      if (letGo) IV.setTraction(A, false);
+      run(A, 0.25); far = Math.max(far, Math.abs(A.vein.dy));
+    }
+    return { flash: A.flash.level > 0, errors: A.errors.length, far };
+  };
+  for (const lateral of [-0.2, 0, 0.3]) {
+    const a = push(lateral, false), b = push(lateral, true);
+    assert.ok(a.flash && !a.errors && a.far < 0.3, `held: ${JSON.stringify(a)}`);
+    assert.ok(b.errors && b.far > 3, `let go of: ${JSON.stringify(b)}`);
+  }
+});

@@ -130,7 +130,10 @@ const faults = (P) => P.read((phone) => {
   const out = [], c = document.getElementById('tutCard').getBoundingClientRect(), n = document.getElementById('tutNext2')?.getBoundingClientRect();
   if (n) { const h = document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2); if (h?.id !== 'tutNext2') out.push('Next cannot be pressed'); }
   const rings = [...document.querySelectorAll('.tut-ring')].filter((d) => d.style.display !== 'none').map((d) => d.getBoundingClientRect());
-  for (const r of rings) { const w = Math.min(r.right, c.right) - Math.max(r.left, c.left), h = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top); if (!phone && w > 8 && h > 8 && w * h > 0.03 * r.width * r.height) out.push(`the card covers ${Math.round(100 * w * h / (r.width * r.height))}% of what is lit`); if (r.top > innerHeight - 8 || r.bottom < 8 || r.left > innerWidth - 8 || r.right < 8) out.push('what is lit is off the screen'); }
+  for (const r of rings) { const w = Math.min(r.right, c.right) - Math.max(r.left, c.left), h = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top); if (!phone && w > 8 && h > 8 && w * h > 0.03 * r.width * r.height) out.push(`the card covers ${Math.round(100 * w * h / (r.width * r.height))}% of what is lit`); }
+  // (a phone shows the first of several and the rest is scrolled to; a window has to show them all)
+  const off = rings.filter((r) => r.top > innerHeight - 8 || r.bottom < 8 || r.left > innerWidth - 8 || r.right < 8).length;
+  if (off && (!phone || off === rings.length)) out.push('what is lit is off the screen');
   if (!rings.length && !document.querySelector('.tut-pending')) out.push('nothing is lit'); return out;
 }, PHONE);
 

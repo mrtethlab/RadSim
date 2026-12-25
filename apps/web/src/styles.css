@@ -2204,6 +2204,7 @@ body.mobile.mode-iv .ivtouch.any{display:flex !important; position:absolute; rig
   background:rgba(12,18,26,0.82); color:#e8edf2; font:700 12px/1 var(--disp); letter-spacing:.04em; touch-action:none;
   user-select:none; -webkit-user-select:none}
 .ivtouch button.show{display:block}
+.ivtouch button.wait{display:block; visibility:hidden}
 .ivtouch button.down, .ivtouch button.on{background:#163038; border-color:var(--cyan); color:#fff}
 body.mobile.mode-iv .ivstep{top:52px; left:8px; right:8px; transform:none; min-width:0; max-width:none; padding:8px 10px}
 body.mobile.mode-iv .ctrst{display:none !important}                /* (the X-ray room's flyouts) */
@@ -2237,7 +2238,7 @@ body.mobile .ctpop-inner{max-height:calc(100% - 24px); overflow:auto; max-width:
 body.mobile.tut-on .ctpop{bottom:var(--tut-room, 320px)}
 body.mobile.mode-iv.tut-on .ivstep :is(.ivs-do, .ivs-keys){display:none}
 body.mobile.mode-iv.tut-on .ivstep:not(:has(.ivs-prep, .ivs-prog)){display:none}
-body.mobile.mode-iv.tut-on .ivtouch{gap:5px; top:46%}
+body.mobile.mode-iv.tut-on .ivtouch{gap:5px; top:46%; transform:translateY(-46%)}
 body.mobile.mode-iv.tut-on .ivtouch button{width:44px; height:44px}
 body.mode-iv .ivviews{top:14px}
 @keyframes ivpulse{50%{filter:brightness(1.6)}}

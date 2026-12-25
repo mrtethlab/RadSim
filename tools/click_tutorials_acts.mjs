@@ -16,12 +16,14 @@ const dxScan = async (P) => { await P.until(() => !document.getElementById('dxSc
 /* The IV room is all drags on a picture: where a thing is on the screen is asked of the page (the round cues and
    hotspots over it, or a point of the skin), and the mouse, the wheel, the keys or the fingers do the rest. */
 const RIGHT = { button: 'right', buttons: 2 }, LEFT = { button: 'left', buttons: 1 };
-async function drag(P, from, by, { steps = 14, ms = 24, b = LEFT, also = null } = {}) {
+async function drag(P, from, by, { steps = 14, ms = 24, b = LEFT, also = null, held = false } = {}) {       // (held: the other finger is down already, and stays)
+  if (!await P.read((x, y) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight, ...from)) throw new Error(`a drag from outside the window: ${from.map(Math.round)}`);
   const [x, y] = from, at = (k) => [x + by[0] * k, y + by[1] * k], pts = (q) => [...(also ? [{ ...also, id: 1 }] : []), ...(q ? [{ x: q[0], y: q[1], id: 2 }] : [])];
   const send = (type, q) => (P.phone ? P.cdp('Input.dispatchTouchEvent', { type, touchPoints: pts(q) }) : P.cdp('Input.dispatchMouseEvent', { type: { touchStart: 'mousePressed', touchMove: 'mouseMoved', touchEnd: 'mouseReleased' }[type], x: q?.[0] ?? at(1)[0], y: q?.[1] ?? at(1)[1], ...b, ...(type === 'touchEnd' ? { buttons: 0 } : {}), clickCount: 1 }));
-  if (P.phone && also) await P.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(null) }); else if (!P.phone) await P.move(x, y);
+  if (P.phone && also) { if (!held) await P.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(null) }); } else if (!P.phone) await P.move(x, y);
   await send('touchStart', at(0));
   for (let i = 1; i <= steps; i++) { await send('touchMove', at(i / steps)); await pause(ms); }
+  if (P.phone && held) { const q = at(1); await P.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: q[0], y: q[1], id: 2 }] }); return pause(250); }          // (the finger named is the one lifted)
   await send('touchEnd', P.phone ? null : at(1)); if (P.phone && also) await P.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await pause(250);
 }
@@ -42,9 +44,11 @@ const pitch = async (P, to) => {                       // the needle's angle, to
 };
 const advance = async (P, until) => {                  // a little at a time, the skin held tight
   const hand = P.phone ? await P.look('#ivTouch [data-t="traction"]') : null;
+  if (hand) await P.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: hand.x, y: hand.y, id: 1 }] });
   if (!P.phone) await P.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
   await pause(500);
-  for (let i = 0; i < 64 && !await ivs(P, until); i++) await drag(P, await middle(P), [0, -10], { steps: 5, ms: 30, also: hand && { x: hand.x, y: hand.y } });
+  for (let i = 0; i < 64 && !await ivs(P, until); i++) await drag(P, await middle(P), [0, -10], { steps: 5, ms: 30, also: hand && { x: hand.x, y: hand.y }, held: !!hand });
+  if (hand) await P.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   if (!P.phone) await P.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
 };
 const roll = async (P, dy, id, until, max = 60) => { const q = await middle(P); for (let i = 0; i < max && !await ivs(P, until); i++) { if (P.phone) await pad(P, id, 300); else { await P.wheel(q[0], q[1], dy); } } };
@@ -67,7 +71,7 @@ export const ACTS = {
     'Clean the site': async (P) => {
       await tool(P, 'pad'); await drag(P, await hot(P, 'cueSwab'), [320, 0], { steps: 20 }); await drag(P, await hot(P, 'cuePad'), [0, 200], { steps: 16 }); await still(P);
       const m = await P.read(() => { const m = window.radsimIV.attempt().mark; return [m.a, m.l]; });
-      for (let n = 0; n < 3 && await ivs(P, () => window.radsimIV.attempt().clean.dryFrom == null); n++) for (let l = -2.4; l <= 2.4; l += 0.8) { const p = await skin(P, m[0] - 2.4, m[1] + l), q = await skin(P, m[0] + 2.4, m[1] + l); await drag(P, p, [q[0] - p[0], q[1] - p[1]], { steps: 18 }); }
+      for (let n = 0; n < 3 && await ivs(P, () => window.radsimIV.attempt().clean.dryFrom == null); n++) for (let l = -2.4; l <= 2.4; l += 0.8) { const p = await skin(P, m[0] - 2.4, m[1] + l), q = await skin(P, m[0] + 2.4, m[1] + l); if (await ivs(P, () => window.radsimIV.attempt().clean.dryFrom != null)) break; await drag(P, p, [q[0] - p[0], q[1] - p[1]], { steps: 18 }); }
       await done(P, 45000);
     },
     'Open the IV': async (P) => { await tool(P, 'catheter'); await drag(P, await hot(P, 'cueTab'), [300, -60], { steps: 20 }); await drag(P, await hot(P, 'cueKit'), [0, -200], { steps: 16 }); },

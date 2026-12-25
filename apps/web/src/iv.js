@@ -280,6 +280,10 @@ function prepJob() {
   if (!A || A.ended) return null;
   return { prepSharps: 'sharps', prepFlush: 'flush', prepSwab: 'swab', prepIV: 'iv', prepSeal: 'iv' }[stepView()] || null;
 }
+// A press on a cue's ring is on the thing it marks. The ring is drawn over a point of it, often at an edge, and
+// from some angles the ray through that point just misses: the ring then asked for a press that did nothing.
+const CUE_PX = 28;
+const onCue = (e, id) => { const q = document.querySelector(`#ivHot [data-hot="${id}"]`)?.getBoundingClientRect(); return !!q && Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) < CUE_PX; };
 function prepDown(e, canvas, cam) {
   const P0 = R3.prep, job = prepJob();
   ptr.sx = e.clientX; ptr.sy = e.clientY;
@@ -289,21 +293,24 @@ function prepDown(e, canvas, cam) {
   }
   if (job === 'flush') {
     if (PREP.flush === 'closed') {
-      const hit = ray(e, canvas, cam).intersectObject(P0.flush.group, true)[0];
-      if (!hit) return;
-      const q = P0.flush.group.worldToLocal(hit.point.clone());
-      if (q.x > -SLEEVE.L / 2 + 2.5) { toast('Tear it open from its end.'); return; }
+      if (!onCue(e, 'cueFlush')) {
+        const hit = ray(e, canvas, cam).intersectObject(P0.flush.group, true)[0];
+        if (!hit) return;
+        const q = P0.flush.group.worldToLocal(hit.point.clone());
+        if (q.x > -SLEEVE.L / 2 + 2.5) { toast('Tear it open from its end.'); return; }
+      }
       ptr.ax = screenAxis(cam, prepPoint(FLUSH_AT), P0.X); ptr.kind = 'flushTear'; return;
     }
     if (PREP.flush === 'open') { ptr.kind = 'flushLift'; return; }
     ptr.ax = screenAxis(cam, prepWorldOf(P0.flush.wcap), P0.X); ptr.kind = 'flushCap'; return;
   }
   if (job === 'swab') {
+    const cued = onCue(e, PREP.swab === 'closed' ? 'cueSwab' : 'cuePad');
     const hit = ray(e, canvas, cam).intersectObject(P0.swab.group, true)[0];
-    if (!hit) return;
+    if (!hit && !cued) return;
     if (PREP.swab === 'closed') {
-      const q = P0.swab.group.worldToLocal(hit.point.clone());
-      if (q.x > -1.0 || q.z > -0.9) { toast('Tear it from the notch at the top left.'); return; }
+      const q = cued ? null : P0.swab.group.worldToLocal(hit.point.clone());
+      if (q && (q.x > -1.0 || q.z > -0.9)) { toast('Tear it from the notch at the top left.'); return; }
       ptr.ax = screenAxis(cam, prepPoint(SWAB_AT), P0.X); ptr.kind = 'tear'; return;
     }
     ptr.kind = 'swabOut'; return;
@@ -312,10 +319,12 @@ function prepDown(e, canvas, cam) {
   if (A.mode === 'guided' && !A.done.has('clean')) { toast('Clean the site first.'); return; }
   if (A.kit.off) { toast('The catheter came off: take a new kit.'); return; }
   if (PREP.pack === 'closed') {
-    const hit = ray(e, canvas, cam).intersectObjects([P0.pack.lid, P0.pack.lidBack], false)[0];
-    if (!hit) return;
-    const q = P0.pack.group.worldToLocal(hit.point.clone());
-    if (q.x > LID.x0 + 2.2 || q.z < LID.W / 2 - 2.2) { toast('Peel it from the corner by the triangle.'); return; }
+    if (!onCue(e, 'cueTab')) {
+      const hit = ray(e, canvas, cam).intersectObjects([P0.pack.lid, P0.pack.lidBack], false)[0];
+      if (!hit) return;
+      const q = P0.pack.group.worldToLocal(hit.point.clone());
+      if (q.x > LID.x0 + 2.2 || q.z < LID.W / 2 - 2.2) { toast('Peel it from the corner by the triangle.'); return; }
+    }
     ptr.ax = screenAxis(cam, prepPoint(PACK_AT), P0.X); ptr.az = screenAxis(cam, prepPoint(PACK_AT), v3.mul(P0.Z, -1));
     ptr.kind = 'peel'; return;
   }
@@ -1172,7 +1181,10 @@ function refresh() {
   $('ivXs')?.classList.toggle('show', !!xs);
   viewKey = stepView();
   const want = touchPadFor(st);
-  document.querySelectorAll('#ivTouch [data-t]').forEach((b) => b.classList.toggle('show', want.has(b.dataset.t)));
+  // (with the needle in hand all of its buttons have their place from the start: one more coming in as the vein
+  // was entered moved the column, and the thumb that held the skin was then on the angle)
+  const keep = want.has('traction') ? ['up', 'down', 'thread'] : [];
+  document.querySelectorAll('#ivTouch [data-t]').forEach((b) => { const t = b.dataset.t; b.classList.toggle('show', want.has(t)); b.classList.toggle('wait', keep.includes(t) && !want.has(t)); });
   $('ivTouch')?.classList.toggle('any', want.size > 0);
   paint();
 }

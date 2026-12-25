@@ -600,4 +600,7 @@ function check() {
   const n = $('tutNext2');
   if (n) n.classList.add('ready');
   show(s.then || (onPhone() ? viewFor(s) : null));      // (an exposure is over: bring its image up)
+  // `see`: on a phone what the step changed can be on another page than what changed it: that page is brought up
+  const e = onPhone() && s.see && document.querySelector(s.see);
+  if (e) { window.__mobilePageFor?.(e); clearOfCard([e]); }
 }

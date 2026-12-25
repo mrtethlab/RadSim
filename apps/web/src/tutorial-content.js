@@ -21,6 +21,7 @@
 //    view   '3d' | 'image' | 'slices': what the room's pane shows while the step is open
 //    phone  '3d': on a phone, a live mode's step shows the room and not the monitor
 //    then   the same, once the goal is met: an exposure ends with its image in front of the learner
+//    see    what the goal changed, when a phone has it on another page: that page is shown once the goal is met
 //    leaves true when meeting the goal moves on and takes the step's own controls away (MRI)
 // ============================================================================
 
@@ -290,7 +291,8 @@ export const XRAY_STEPS = [
       + 'target</li></ul>Within 1 of zero is good. If it is past 3, find out why.',
   },
   {
-    sel: ['#xrDose', '.expose:has(#rotor) .btns2', '.grp:has(#collX)'],
+    sel: ['.grp:has(#collX)', '.btns2:has(#rotor)', '#xrDose'],
+    see: '#xrDose',
     title: 'Patient dose: ESD and DAP',
     view: '3d',
     text: '<b>ESD</b> is the dose to the skin. <b>DAP</b> is the dose times the size of the beam, so a '
@@ -327,7 +329,7 @@ export const XRAY_STEPS = [
     },
   },
   {
-    sel: ['#pastePanel', '.expose:has(#rotor) .btns2'],
+    sel: ['#pastePanel', '.btns2:has(#rotor)'],
     title: 'Pasting: take the images',
     view: '3d',
     needs: 'Choose a Long length protocol first.',
@@ -1575,7 +1577,8 @@ export const FLUORO_STEPS = [
   {
     sel: '#giTab',
     title: 'Barium',
-    text: 'The BARIUM tab on the left edge runs a barium study here too, on the live image. The barium '
+    phone: '3d',
+    text: 'The BARIUM tab runs a barium study here too, on the live image. The barium '
       + 'tutorial on the X-ray card shows how it works.',
   },
   {
