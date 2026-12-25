@@ -49,7 +49,7 @@ apps/web/                 Vite + Three.js app
   public/models/          voxel patients (<name>.mat.bin + .model.json + display mesh)
   test/                   unit tests
 services/compute/         FastAPI backend and the model builders (build_model.py, build_highres.py)
-tools/                    measuring scripts (e.g. measure_landmarks.py)
+tools/                    measuring scripts (e.g. measure_landmarks.py) and the tutorial robot (click_tutorials.mjs)
 docs/                     design notes per modality, and DEVLOG.md (what shipped, newest first)
 ```
 

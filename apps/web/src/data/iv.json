@@ -9,7 +9,7 @@
     "seal": { "breakMinMM": 1, "breakMaxMM": 4, "offMM": 8 },
     "align": { "tolDeg": 10, "acrossDeg": 45 },
     "angles": { "pierceMin": 15, "pierceMax": 30, "steepOver": 35, "lowerMin": 5, "lowerMax": 15, "threadMax": 10, "lowerWithinS": 5 },
-    "needle": { "bevelToCathMM": 1.5, "cathLenMM": 25, "needleLenMM": 32, "flashDelayS": 0.3, "flashDelayTqS": 0.15, "flashFillS": 1.0 },
+    "needle": { "bevelToCathMM": 1.5, "cathLenMM": 25, "needleLenMM": 55, "flashDelayS": 0.3, "flashDelayTqS": 0.15, "flashFillS": 1.0 },
     "vein": {
       "wallMM": 0.4, "punctureMM": 1.1, "pushPerMM": 0.45, "maxPushMM": 2.6, "rollPerMM": 0.6, "maxRollMM": 4,
       "flatPerMM": 0.45, "doubleWallFlat": 0.65, "reboundS": 0.3, "tqSwell": 0.35, "backWallMM": 0.3, "rollOnReleaseMM": 1.2, "mobility": 1
@@ -39,14 +39,14 @@
     { "id": "insert", "title": "Insert", "do": "Pierce at {pierceMin}-{pierceMax}°. Watch the flash chamber.", "keys": [["Hold Space", "traction"], ["Left-drag ↕", "advance"], ["Right-drag ↕", "angle"], ["Q / E", "turn"]] },
     { "id": "flash", "title": "Flashback", "do": "Lower the angle to {lowerMax}° or under, then advance 1-2 mm more.", "keys": [["Right-drag ↕", "angle"], ["Left-drag ↕", "advance"]] },
     { "id": "thread", "title": "Thread the catheter", "do": "Keep the needle still; push the catheter in.", "keys": [["Wheel ↑", "thread"]] },
-    { "id": "withdraw", "title": "Withdraw the needle", "do": "Pull it back into its shield, then into the sharps container.", "keys": [["Left-drag ↓", "on the needle"]] },
+    { "id": "withdraw", "title": "Withdraw the needle", "do": "Pull the light grey grip straight back until it clicks.", "keys": [["Left-drag ↓", "grip"]] },
     { "id": "clamp1", "title": "Close the clamp", "do": "Before opening the system.", "keys": [["Click", "clamp"]], "critical": true },
     { "id": "tqoff", "title": "Release the tourniquet", "do": "", "keys": [["Click", "tourniquet"]], "critical": true },
     { "id": "dressing", "title": "Apply Teggaderm", "do": "Window over the site, then press each edge.", "keys": [["Tool", "Teggaderm"], ["Click", "site, then edges"]] },
     { "id": "portcap", "title": "Remove the port cap", "do": "Just before the flush goes on.", "keys": [["Click", "port cap"]] },
     { "id": "syringe", "title": "Attach the flush", "do": "", "keys": [["Tool", "syringe"], ["Click", "port"], ["Q / E", "twist"]] },
     { "id": "clamp2", "title": "Open the clamp", "do": "", "keys": [["Click", "clamp"]] },
-    { "id": "flush", "title": "Flush", "do": "Pull back for blood, then push {flushML} mL steadily, {minRate}-{rate} mL/s. Stop if it swells.", "keys": [["Left-drag ↓", "pull back"], ["Left-drag ↑", "push"]] },
+    { "id": "flush", "title": "Flush", "do": "Pull back for blood, then push {flushML} mL steadily, {minRate}-{rate} mL/s. Stop if it swells.", "keys": [["Wheel ↓", "pull back"], ["Wheel ↑", "push"]] },
     { "id": "clamp3", "title": "Close the clamp", "do": "Before the syringe comes off.", "keys": [["Click", "clamp"]], "critical": true },
     { "id": "syringeOff", "title": "Remove the flush", "do": "", "keys": [["Q / E", "twist off"]] },
     { "id": "cap", "title": "Cap the port", "do": "", "keys": [["Tool", "cap"], ["Click", "port"], ["Q / E", "twist"]] }

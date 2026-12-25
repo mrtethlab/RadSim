@@ -1899,6 +1899,7 @@ export function initFluoro(context) {
   $('flRec')?.addEventListener('click', () => {
     recArm = !recArm;
     $('flRec').classList.toggle('on', recArm);
+    if (F.pedal) { if (recArm) recStart(); else if (!dsaOn) recStop(); }   // the beam is on already (LIVE LOCK): from now, or that was the run
   });
   $('flCineClose')?.addEventListener('click', cineStop);
   $('flSwallow')?.addEventListener('click', () => {

@@ -22,7 +22,8 @@ const MM_PER_UNIT = 10;   // 1 world unit = 10 mm = 1 cm (matches app.js / ct.js
 
 // baseUrl: folder holding the model, e.g. "/models/chest". name: e.g. "chest".
 // tell: called with how much of the volume has arrived, 0..1.
-export async function loadVoxelModel(baseUrl, name, tell = null) {
+// skin: true for a model that is only to be looked at: its volume, by far the most of it, is not fetched.
+export async function loadVoxelModel(baseUrl, name, tell = null, { skin = false } = {}) {
   const hdr = await (await fetch(`${baseUrl}/${name}.model.json`)).json();
   const [nx, ny, nz] = hdr.dims;
   const vs = hdr.spacing.map(s => s / MM_PER_UNIT);   // mm → world units (cm)
@@ -31,7 +32,7 @@ export async function loadVoxelModel(baseUrl, name, tell = null) {
   // We still build a geometry-only phantom (extent/placement) for positioning.
   const backendOnly = !!hdr.backendOnly;
   let data = null;
-  if (!backendOnly) {
+  if (!backendOnly && !skin) {
     data = await readBytes(`${baseUrl}/${hdr.volume}`, nx * ny * nz, tell);
     if (data.length !== nx * ny * nz) throw new Error(`voxel volume size mismatch: ${data.length} vs ${nx * ny * nz}`);
   }

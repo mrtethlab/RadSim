@@ -3,6 +3,7 @@
    pop); the flashback; the angle lowered and the last 2 mm that bring the catheter's tip in;
    threading; the needle out into its shield and the sharps container; the clamp, the port, the
    tourniquet off. Every needle here, 3D or 8-bit, is where the app's engine had it. */
+import * as KIT from '../../../ivKit.js';
 import * as THREE from 'three';
 import { Section, dimLine } from './px.js';
 import { at as recAt } from './engine.js';
@@ -21,10 +22,12 @@ export async function insertion(api, S) {
   const first = R.rec[0], last = R.rec[R.rec.length - 1];
   const lineFull = { ...last, line: 1 };
 
+  // the handle's two pieces, seen through so far (not the hands on them, nor the blood in the chamber)
+  const handle = (k) => { for (const g of [R3.housing, R3.shield]) g.children.forEach((o) => { if (o !== R3.flashFill && !R3.hands.includes(o)) setOpacity(o, k); }); };
   // every step starts with the kit solid, the pack sealed, the needle in place
   S.resetHooks.push(() => {
     setOpacity(R3.cathM, 1);
-    R3.housing.children.forEach((o) => { if (o !== R3.flashFill && !R3.hands.includes(o)) setOpacity(o, 1); });
+    handle(1);
     R3.setLid(0);
     sfx.stop('tent');
   });
@@ -92,7 +95,7 @@ export async function insertion(api, S) {
       frame(t) {
         // see-through where the parts nest: the catheter on the needle, the needle in its grip
         setOpacity(R3.cathM, 1 - 0.35 * span(t, 1, 2));
-        R3.housing.children.forEach((o) => { if (o !== R3.flashFill && !R3.hands.includes(o)) setOpacity(o, 1 - 0.6 * span(t, 4, 5) * (1 - span(t, 12, 13))); });
+        handle(1 - 0.6 * span(t, 4, 5) * (1 - span(t, 12, 13)));
         const kitPt = (x, y = 0, z = 0) => { const v = new THREE.Vector3(x, y, z).applyMatrix4(R3.kit.matrixWorld); return [v.x, v.y, v.z]; };
         if (t > 1 && t < 4.5) C.markPts([kitPt(0.05), kitPt(-0.5, 0.12), kitPt(-0.5, -0.12)], 'yellow', t, 3);
         if (t > 4.5 && t < 8.5) { api.mark(R3.hub, 'yellow', t); api.mark(R3.housing.children[0], 'red', t); }
@@ -103,9 +106,9 @@ export async function insertion(api, S) {
       },
       caption: [
         { from: 1, to: 4.5, text: '<b>Catheter over needle</b>: a steel needle, its tip cut to a bevel, inside a soft plastic catheter that ends 1.5 mm behind the point.' },
-        { from: 4.5, to: 8.5, text: 'The hub with its wings, pink for 20 G; behind, the needle’s grip with its clear <b>flash chamber</b>, where blood will show.' },
+        { from: 4.5, to: 8.5, text: 'The hub with its wings, pink for 20 G. In it is the clear <b>flash chamber</b>, where blood will show.' },
         { from: 8.5, to: 13, text: 'A <b>closed system</b>: blood can only reach the extension set, with its own clamp and a capped port. Nothing spills when the needle comes out.' },
-        { from: 13, to: 17, text: 'The needle comes out backward into the grip, and a <b>safety shield</b> closes over its point.' },
+        { from: 13, to: 17, text: 'The light grey grip draws the needle out backward. The <b>dark grey piece</b> locks over its point.' },
       ],
     },
     {
@@ -267,39 +270,26 @@ export async function insertion(api, S) {
       title: 'Needle out', dur: 16, scale: '1 cm',
       enter() {
         S.reset(); S.supplies(1); bandOn(); S.painter.paint(atSite());
-        R3.prep.sharps.trayPivot.rotation.x = 0;
       },
       cam(t) {
         if (t < 8) { const c = C.side(22, 42, -2.5, 34); return { pos: c[0], look: c[1], fov: 34 }; }
-        const S0 = R3.prep, c = S.prepPoint([-10, 11, -7 + 1]);
-        void S0;
+        const c = S.prepPoint([-10, 12.6, -6]);
         return { pos: v3.add(c, v3.add([0, 18, 0], v3.mul(R3.prep.Z, 22))), look: c, fov: 36 };
       },
-      cues: [[5.2, () => sfx.click()], [12.2, () => sfx.click()], [13.6, () => sfx.thud()]],
+      cues: [[5.2, () => sfx.click()], [12.65, () => sfx.thud()]],
       frame(t) {
         const rt = recT(t, 1, ev.withdrawStart - 0.1, 2.4), st = recAt(R, Math.min(rt, ev.out + 0.3));
-        S.placeKit(st, { swing: span(t, 6.4, 7.8) });
-        // the spent needle with its shield closed, in hand over the sharps container, laid on the
-        // tray, the tray flipped, dropped in (iv.js placeSpent)
-        const sp = R3.prep.spent;
-        sp.visible = t > 8 && t < 14.4;
-        if (sp.visible) {
-          const SH = [-10, 0, -7], hinge = [SH[0], 10.55, SH[2] - 2.4];
-          const th = 1.9 * span(t, 11.6, 12.6);
-          R3.prep.sharps.trayPivot.rotation.x = -th;
-          const onTray = (a) => [hinge[0], hinge[1] + 0.45 * Math.cos(a) + 2.7 * Math.sin(a), hinge[2] + 2.7 * Math.cos(a) - 0.45 * Math.sin(a)];
-          const held = [SH[0], 15.5, SH[2] + 1.0], u = span(t, 9.5, 11);
-          let p, up = [0, 1, 0];
-          if (t > 12.3) { const f = span(t, 12.6, 13.6); p = [hinge[0], hinge[1] + 0.6 - 9 * f, hinge[2] + 1.6]; }
-          else { const q = onTray(th); p = [held[0] + (q[0] - held[0]) * u, held[1] + (q[1] - held[1]) * u, held[2] + (q[2] - held[2]) * u]; up = [0, Math.cos(th * u), -Math.sin(th * u)]; }
-          const x = new THREE.Vector3(1, 0, 0), z = new THREE.Vector3().crossVectors(x, new THREE.Vector3(...up)).normalize(), y = new THREE.Vector3().crossVectors(z, x);
-          sp.matrix.makeBasis(x, y, z); sp.matrix.setPosition(...p); sp.matrixAutoUpdate = false; sp.matrixWorldNeedsUpdate = true;
-        } else R3.prep.sharps.trayPivot.rotation.x = 0;
+        S.placeKit(st, { swing: span(t, 6.4, 7.8), away: span(t, 5.4, 6.3) });
+        // the spent needle, its point shut in, brought over the mouth of the sharps container and let go (ivKit.js)
+        const sp = R3.prep.spent, H = KIT.SPENT.held; sp.visible = t > 8;
+        if (t > 12.3) KIT.fallSpent(R3, t - 12.3, 0, 13.2);
+        else if (t > 8) { const u = span(t, 9.4, 11.2), d = span(t, 11.2, 12.2); KIT.holdSpent(R3, H[0] * (1 - u), H[1] + (17.9 - H[1]) * u - (17.9 - 13.2) * d); }
         if (t > 1 && t < 8) api.mark(R3.needle.visible ? R3.housing : R3.hub, 'yellow', t, { live: true });
         if (t > 8.5) api.mark(R3.prep.sharps.group, 'yellow', t);
+        if (t > 8.5 && t < 12.8) { const b = api.boxPx(sp, 2, true); if (b) api.keepOut(b); }
       },
       caption: [
-        { from: 1, to: 8, text: 'The needle drawn back out through the catheter, which stays; at its end the <b>shield</b> closes over the point. Blood fills the extension set.' },
+        { from: 1, to: 8, text: 'The light grey grip is pulled back; the catheter stays. The <b>dark grey piece</b> locks over the needle’s point. Blood fills the extension set.' },
         { from: 8.5, to: 16, text: 'Straight into the <b>sharps container</b>: never recapped, never put down.' },
       ],
     },

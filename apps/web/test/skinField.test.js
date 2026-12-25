@@ -57,3 +57,26 @@ test('with the board under it: what goes below the board comes up onto it, and t
   const d = f.settle([9, 4, 15], 0.1); assert.ok(f.dist(d) > 0.08 && f.dist(d) < 0.12);
   assert.deepEqual(f.push([9, 0, 15], 0.1), [9, 0, 15]);
 });
+
+/* The grid a ray walks through leaves out only triangles it cannot meet: every crossing found by trying them all. */
+test('a ray finds every crossing that testing each triangle finds', () => {
+  const T = L.T, near = (o, d, len) => {
+    const out = [];
+    for (let q = 0; q < T.length; q += 9) {
+      const s = (a, b) => [0, 1, 2].map((k) => T[q + a + k] - T[q + b + k]), x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const e1 = s(3, 0), e2 = s(6, 0), p = x(d, e2), det = dot(e1, p); if (Math.abs(det) < 1e-9) continue;
+      const r = [0, 1, 2].map((k) => o[k] - T[q + k]), u = dot(r, p) / det, w = x(r, e1), v = dot(d, w) / det, t = dot(e2, w) / det;
+      if (u >= 0 && u <= 1 && v >= 0 && u + v <= 1 && t > 1e-4 && t < len) out.push(t);
+    }
+    return out.sort((a, b) => a - b).filter((t, i, a) => !i || t - a[i - 1] > 1e-4);
+  };
+  let sd = 5, found = 0; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < T.length; i++) { lo[i % 3] = Math.min(lo[i % 3], T[i]); hi[i % 3] = Math.max(hi[i % 3], T[i]); }
+  for (let k = 0; k < 400; k++) {
+    // (from inside, from outside, and straight along an axis)
+    const o = lo.map((v, i) => v - 3 + r() * (hi[i] - v + 6)), d = k % 4 ? [r() - 0.5, r() - 0.5, r() - 0.5] : [[0, -1, 0], [1, 0, 0], [0, 0, 1]][(k / 4) % 3], m = Math.hypot(...d), n = d.map((v) => v / m), len = k % 3 ? 30 : 5;
+    const a = near(o, n, len), b = caster.hits(o, n, len); found += a.length;
+    assert.equal(b.length, a.length, `from ${o.map((v) => v.toFixed(2))} along ${n.map((v) => v.toFixed(2))}`); a.forEach((t, i) => assert.ok(Math.abs(t - b[i]) < 1e-5, `${t} against ${b[i]}`));
+  }
+  assert.ok(found > 150, `${found} crossings`);
+});

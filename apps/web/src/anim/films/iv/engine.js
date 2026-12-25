@@ -60,7 +60,7 @@ export function runInsertion({ site = 'antecubital', mark } = {}) {
   run(0.6);
   // the needle back into its shield
   ev.withdrawStart = A.t;
-  run(1.6, () => IV.withdrawNeedle(A, 34 / 1.6 * DT));
+  run(1.6, () => IV.withdrawNeedle(A, 57 / 1.6 * DT));
   ev.out = A.t;
   run(0.5);
   return { rec, ev, P: A.P, mark: A.mark, errors: A.errors.map((e) => e.code), r: A.mark.radius * (1 + A.P.vein.tqSwell * 1) };
