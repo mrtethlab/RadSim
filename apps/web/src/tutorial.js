@@ -6,7 +6,7 @@
 //  learner to actually use it before moving on. The engine here knows nothing
 //  about radiography; the step lists in tutorial-content.js carry all of that.
 //
-//  Three decisions worth stating, because they shape the whole thing:
+//  Four decisions worth stating, because they shape the whole thing:
 //
 //  * The highlighted control stays LIVE. The dim sheet is cut open over it, and
 //    a cut opening passes clicks as well as light, so the control behaves
@@ -15,14 +15,16 @@
 //  * The picture is never dimmed. A setting is learnt by watching what it does
 //    to the room or the image, so the sheet is cut open over those too (VIEWS),
 //    nothing is ever blurred, and the card is put where it covers neither.
+//  * The sheet is there to find the control by. Once the step's goal is met it lifts, so whatever that
+//    brought up (the patient list, a new page) can be seen and used at once.
 //  * Every step can be skipped. A goal is how the step would like to end, not a
 //    gate — NEXT always advances. Some controls (the compute engine, the vendor
 //    theme) have no sensible goal at all and are explanation-only.
 // ============================================================================
 
 import { XRAY_STEPS, CT_STEPS, EDITOR_STEPS, BARIUM_STEPS, CONTRAST_STEPS, FLUORO_STEPS,
-         MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE2_STEPS, CONSOLE_END, CONSOLE2_END, ECG_STEPS, ECG_END } from './tutorial-content.js';
-import { sheetPath, joinNear, bestSpot } from './core/cardPlace.js';
+         IV_STEPS, IV_END, MAMMO_STEPS, US_STEPS, DXA_STEPS, MRI_STEPS, MRI_END, CONSOLE_STEPS, CONSOLE2_STEPS, CONSOLE_END, CONSOLE2_END, ECG_STEPS, ECG_END } from './tutorial-content.js';
+import { sheetPath, sheetRects, joinNear, bestSpot } from './core/cardPlace.js';
 
 let ctx = null;
 let T = null;            // the running tutorial, or null
@@ -88,13 +90,13 @@ export function initTutorial(context) {
 
 const STEPS = { xray: XRAY_STEPS, ct: CT_STEPS, editor: EDITOR_STEPS, barium: BARIUM_STEPS,
                 contrast: CONTRAST_STEPS, console: CONSOLE_STEPS, console2: CONSOLE2_STEPS, ecg: ECG_STEPS,
-                fluoro: FLUORO_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS,
+                fluoro: FLUORO_STEPS, iv: IV_STEPS, mammo: MAMMO_STEPS, us: US_STEPS, dxa: DXA_STEPS,
                 mri: MRI_STEPS };
 // A tutorial does not have to be a mode of its own: the barium walkthrough is a set of
 // steps that happens to run inside x-ray mode, because fluoroscopy IS x-ray with a clock;
 // the contrast walkthrough likewise runs inside CT.
 // what the closing card says, where there is more to say than that every control has been shown
-const END = { mri: MRI_END, console: CONSOLE_END, console2: CONSOLE2_END, ecg: ECG_END };
+const END = { iv: IV_END, mri: MRI_END, console: CONSOLE_END, console2: CONSOLE2_END, ecg: ECG_END };
 const TUT_MODE = { barium: 'xray', contrast: 'ct', console: 'ct', console2: 'ct', ecg: 'ct' };
 // the CT walkthroughs are each written for one interface; whichever was in use comes back afterwards
 const TUT_IFACE = { ct: 'radsim', contrast: 'radsim', console: 'vendor', console2: 'vendor', ecg: 'vendor' };
@@ -141,6 +143,7 @@ export function endTutorial() {
 async function go(i) {
   if (!T) return;
   if (i < 0) return;
+  if (openModal()) { const from = T.i, mine = T; await putAway(); if (T !== mine || T.i !== from) return; }
   if (i >= T.steps.length) { finish(); return; }
   T.i = i; T.met = false; T.done = false; T.opening = true; T.dragged = false;
   const s = T.steps[i];
@@ -169,6 +172,38 @@ async function go(i) {
   // re-rendered. Re-measure a couple of times rather than declaring the step target-less.
   const mine = T.i;
   [260, 700].forEach((d) => setTimeout(() => { if (T && T.i === mine) paint(); }, d));
+  T.settle = { until: performance.now() + 6000, at: whereLit(s) };
+}
+
+/* A patient can still be loading when a step opens, and the rows it brings push the lit control away from
+   where the page was scrolled to: until the learner touches something, it is followed. */
+// (where it is in its column, not on the screen: a scroll is not the page moving)
+const whereLit = (s) => {
+  const e = target(s)?.[0], p = e && scroller(e); if (!p) return '';
+  const q = e.getBoundingClientRect(); return Math.round(q.top - p.getBoundingClientRect().top + p.scrollTop) + ':' + Math.round(q.height);
+};
+function settle() {
+  const K = T.settle, s = T.steps[T.i]; if (!K || T.met || openModal()) return;
+  if (performance.now() > K.until) { T.settle = null; return; }
+  const at = whereLit(s); if (at === K.at) return;
+  scrollTargetIntoView(s); K.at = whereLit(s);
+}
+for (const e of ['pointerdown', 'wheel', 'touchmove', 'keydown']) addEventListener(e, () => { if (T && !T.opening) T.settle = null; }, { capture: true, passive: true });
+
+/* A pop-up still open when the learner moves on is put away, the way its own Cancel does it: it would be
+   lit in place of what the next step points at. (Not the bolus tracking window, which is the scan itself,
+   nor the exams' own forms, which steps are written about.) */
+async function putAway() {
+  for (let n = 0; n < 5; n++) {
+    const el = openModal(); if (!el || el.closest('#ctBtrk, #dxModal, #mrModal')) return;
+    if (el.closest('#ctPop')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    else {
+      const b = el.closest('#protoPop') ? $('protoPopClose') : el.closest('#kpad') ? $('kpadCancel')
+        : [...el.querySelectorAll('.mf button')].filter((q) => /^(cancel|close)$/i.test(q.textContent.trim())).pop();
+      if (!b) return; b.click();
+    }
+    await new Promise((r) => setTimeout(r, 60));       // (the consoles draw again a moment after)
+  }
 }
 
 /* What the room's pane shows: the room while the part is positioned, the image once there is one. */
@@ -178,18 +213,21 @@ function show(view) {
   if (view === 'image' && onPhone() && getComputedStyle($('bignote')).display !== 'none') show('3d');   // (nothing taken yet)
 }
 /* On a phone the live modes' monitor is a page of its own, so the room's pane shows it instead while
-   one of their settings is lit; `phone` names the steps that move the machine and not the image. */
+   one of their settings is lit; `phone` names the steps that move the machine and not the image ('page': no pane, the page needs the screen). */
 const LIVE = ['us', 'fluoro', 'mammo', 'dxa'];
 const viewFor = (s) => s.view || (onPhone() && LIVE.includes(T.mode) ? s.phone || ([].concat(s.sel).includes('.bay') ? '3d' : 'image') : null);
 
 /* ...and the pane itself is pinned over the page the lit control is on (styles.css, html.tut-pic). */
+let pinning = false;
 function pin() {
   const page = onPhone() && T && !T.done ? document.querySelector('.mpage-on:not(.bay)') : null;
-  const on = !!page && !openModal() && (target(T.steps[T.i]) || []).some((e) => page.contains(e) || $('mdock')?.contains(e));
+  const on = !!page && !openModal() && T.steps[T.i].phone !== 'page' && (target(T.steps[T.i]) || []).some((e) => page.contains(e) || $('mdock')?.contains(e));
   const root = document.documentElement.classList;
-  if (root.contains('tut-pic') === on) return;
+  if (pinning || root.contains('tut-pic') === on) return;
   root.toggle('tut-pic', on);
-  dispatchEvent(new Event('resize'));
+  // (a resize paints, and so comes back here: with a dialog of the room's open that went round for ever, since
+  // unpinning the room hid the dialog that had unpinned it)
+  pinning = true; try { dispatchEvent(new Event('resize')); } finally { pinning = false; }
 }
 
 function working() {
@@ -236,10 +274,11 @@ function paint() {
     hideMask(); showPending(s); placeCard([], pictures()); return;
   }
   clearPending();
-  const pics = modal ? [] : pictures();
-  const mask = $('tutMask');
+  const pics = modal ? [] : pictures().concat(litBoxes(target({ sel: s.also }) || []));
+  const mask = $('tutMask'), up = T.met && !modal;
   mask.style.display = 'block';
-  mask.style.pointerEvents = s.block === false ? 'none' : 'auto';
+  mask.classList.toggle('up', up);
+  block(up || s.block === false ? null : lit.concat(pics));
   const cut = `path("${sheetPath(innerWidth, innerHeight, lit.concat(pics))}")`;
   if (mask.style.clipPath !== cut) mask.style.clipPath = cut;
   rings(lit);
@@ -257,8 +296,8 @@ function rings(boxes) {
 }
 
 /* What has to stay in sight: the room and the pictures over it, the film in the console, the graphs
-   that follow the sliders. A vendor console covers the room, so its own pictures count instead. */
-const VIEWS = '.bay, .monitor, .scr2mon, .histcanvas, .pump canvas';
+   that follow the sliders, the IV attempt's timer and list of steps. A vendor console covers the room, so its own pictures count instead. */
+const VIEWS = '.bay, .monitor, .scr2mon, .histcanvas, .pump canvas, #ivRun .ivrow, #ivChecklistWrap';
 const CONSOLES = '#ccRoot.show, #c2Root.show';
 function pictures() {
   const con = document.querySelector(CONSOLES);
@@ -314,7 +353,17 @@ function clearPending() {
   if (n) n.remove();
 }
 
+/* What keeps presses to the lit part: plain rectangles all round it. The dim sheet is only a picture. It took the
+   presses itself once, and a browser counts a sheet with holes cut in it as whole when it looks for what to scroll:
+   the column under a hole could not be scrolled by the wheel or a finger. */
+let blocked = '';
+function block(holes) {
+  const R = holes ? sheetRects(innerWidth, innerHeight, holes) : [], key = R.join(';'); if (key === blocked) return; blocked = key;
+  const host = $('tutBlock'); while (host.children.length < R.length) host.append(document.createElement('i'));
+  [...host.children].forEach((d, i) => { const q = R[i]; d.style.display = q ? 'block' : 'none'; if (q) Object.assign(d.style, { left: q[0] + 'px', top: q[1] + 'px', width: q[2] - q[0] + 'px', height: q[3] - q[1] + 'px' }); });
+}
 function hideMask() {
+  block(null);
   $('tutMask').style.display = 'none';
   rings([]);
 }
@@ -423,6 +472,8 @@ function dockCard(card, box) {
   const floor = phoneFloor(), h = card.offsetHeight;
   card.style.setProperty('--tut-floor', Math.round(innerHeight - floor) + 'px');
   card.classList.toggle('up', !!box && !document.documentElement.classList.contains('tut-pic') && box.t + box.h > floor - h && box.t > h + 16);
+  // (the IV room ends where the card begins: its tray and its touch pad are along the bottom)
+  document.documentElement.style.setProperty('--tut-room', Math.round(innerHeight - floor + h + 8) + 'px');
 }
 /* ...and the page under it is scrolled until the lit controls are clear of the card. */
 function clearOfCard(els) {
@@ -431,9 +482,9 @@ function clearOfCard(els) {
   if (!p) return;
   let r = unionRect(els.filter((e) => p.contains(e)));
   if (!r) return;
-  const pad = parseFloat(getComputedStyle(p).paddingTop) || 0, stuck = [...p.children].find((e) => e !== els[0] && getComputedStyle(e).position === 'sticky');
+  const pad = parseFloat(getComputedStyle(p).paddingTop) || 0, stuck = headOf(p, els[0]);
   // (a side panel is a sheet that starts part-way down the screen)
-  const free = phoneFloor() - $('tutCard').offsetHeight - 12, top = Math.max(0, p.getBoundingClientRect().top) + pad + (stuck?.offsetHeight || 0) + 12;
+  const free = phoneFloor() - $('tutCard').offsetHeight - 12, top = Math.max(0, p.getBoundingClientRect().top) + pad + stuck + 12;
   const all = r.height <= free - top;
   if (!all) r = unionRect([keyOf(els)]);  // more than fits: the control the step is about, at the top
   const down = !all || r.top < top ? r.top - top : Math.min(r.top - top, Math.max(0, r.top + r.height - free));
@@ -450,15 +501,14 @@ function scrollTargetIntoView(s) {
   const hadNoRect = !el.getBoundingClientRect().width;
   window.__mobilePageFor?.(el);
   if (hadNoRect) setTimeout(paint, 60);
-  if (onPhone()) { clearOfCard(els); paint(); return; }
-  reveal(els);
+  if (onPhone()) clearOfCard(els); else reveal(els);
   // a column of a wide table (the scan groups' delay, kV, pitch) can sit off to the side inside its
   // own horizontal scroller, on screen vertically and still out of sight
   const r = el.getBoundingClientRect();
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     if (p.scrollWidth <= p.clientWidth + 1 || !/auto|scroll/.test(getComputedStyle(p).overflowX)) continue;
     const pr = p.getBoundingClientRect();
-    if (r.left < pr.left || r.right > pr.right) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (r.left < pr.left || r.right > pr.right) p.scrollLeft += r.left < pr.left || r.width > pr.width ? r.left - pr.left - 8 : r.right - pr.right + 8;
   }
   paint();
 }
@@ -474,12 +524,13 @@ function keyOf(els) {
   return els[0];
 }
 const scroller = (e) => { let p = e.parentElement; while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement; return p; };
+// how much of a column its header covers (each column holds every mode's header: the one on show counts)
+const headOf = (p, but) => Math.max(0, ...[...p.children].filter((e) => e !== but && getComputedStyle(e).position === 'sticky').map((e) => e.offsetHeight));
 function reveal(els) {
   const cols = new Map();
   for (const e of els) { const p = scroller(e); if (p) cols.set(p, [...(cols.get(p) || []), e]); }
   for (const [p, own] of cols) {
-    const pr = p.getBoundingClientRect(), head = [...p.children].find((e) => getComputedStyle(e).position === 'sticky');
-    const top = Math.max(0, pr.top) + (head ? head.offsetHeight : 0) + 12, bottom = Math.min(innerHeight, pr.bottom) - 12;
+    const pr = p.getBoundingClientRect(), top = Math.max(0, pr.top) + headOf(p) + 12, bottom = Math.min(innerHeight, pr.bottom) - 12;
     let r = unionRect(own); if (!r) continue;
     const fits = r.height <= bottom - top;
     if (!fits) r = unionRect([keyOf(own)]) || r;
@@ -512,7 +563,7 @@ function render() {
     '<div class="tut-hd"><span class="tut-n">' + (T.i + 1) + ' / ' + T.steps.length + '</span>'
     + '<button class="tut-x tut-fold" id="tutFold">Hide text</button><button class="tut-x" id="tutExit2">Exit</button></div>'
     + '<div class="tut-t">' + s.title + '</div>'
-    + '<div class="tut-p">' + s.text + '</div>'
+    + '<div class="tut-p">' + (onPhone() && s.touch || s.text) + '</div>'
     + goal
     + '<div class="tut-nav">'
     + '<button id="tutPrev2"' + (T.i === 0 ? ' disabled' : '') + '>Back</button>'
@@ -532,7 +583,7 @@ function render() {
    that do not all emit events. A 220 ms poll is cheap and never misses. */
 function tick() {
   if (!T || T.opening) return;     // (a step still being set up is not judged by the last one's start values)
-  check(); paint();        // (the goal first: meeting it can take its own control off the screen)
+  settle(); check(); paint();        // (the goal first: meeting it can take its own control off the screen)
 }
 function check() {
   const s = T.steps[T.i]; if (!s || !s.goal || T.met) return;
@@ -549,4 +600,7 @@ function check() {
   const n = $('tutNext2');
   if (n) n.classList.add('ready');
   show(s.then || (onPhone() ? viewFor(s) : null));      // (an exposure is over: bring its image up)
+  // `see`: on a phone what the step changed can be on another page than what changed it: that page is brought up
+  const e = onPhone() && s.see && document.querySelector(s.see);
+  if (e) { window.__mobilePageFor?.(e); clearOfCard([e]); }
 }

@@ -14,9 +14,7 @@ body.mode-mri .app{grid-template-columns:1fr 300px 330px}
 body.mode-mri .app > .col:not(.mr-col):not(.mr-con){display:none}
 body.mode-mri .app > .mr-col, body.mode-mri .app > .mr-con{display:block}
 body.mode-mri .mr-only:not([hidden]){display:block}
-body.mode-mri .modebar{left:12px; transform:none}
-body.mode-mri .baytag .k,
-body.mode-mri .bayctl, body.mode-mri .ctrst, body.mode-mri #palpPanel, body.mode-mri .roomsel, body.mode-mri .baytag .s, body.mode-mri .credit{display:none}
+body.mode-mri .bayctl, body.mode-mri .ctrst, body.mode-mri #palpPanel, body.mode-mri .roomsel, body.mode-mri .credit{display:none}
 
 /* ---- pieces ---- */
 .mrseg{display:flex; border:1px solid var(--edge2); border-radius:3px; overflow:hidden}

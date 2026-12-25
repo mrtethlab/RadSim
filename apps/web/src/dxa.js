@@ -1613,13 +1613,15 @@ function setSlider(id, v) {
    swapping between them re-syncs the scene without a load. With `park` (free scanning) the
    preset lays the forearm straight and flat and drives the arm to the mark, as it parks at the
    spine's; in an exam that is the operator's job. */
+let bringing = 0;                                  // SCAN waits, greyed, until the part it would scan is on the table
 export async function useRegion(region, { park = true } = {}) {
   D.region = region;
   document.querySelectorAll('#dxRegionSeg button').forEach((x) => x.classList.toggle('on', x.dataset.region === region));
   const want = subjectFor(region);
   if (ctx.S.subject !== want) {
     setStatus(`Bringing in the ${want === 'upperextremity' ? 'arm' : 'patient'}…`);
-    await ctx.setSubject?.(want);
+    const b = $('dxScan'); bringing++; if (b) b.disabled = true;
+    try { await ctx.setSubject?.(want); } finally { bringing--; if (b) b.disabled = bringing > 0; }
     if (D.region !== region) return;               // (another region was picked while it loaded)
     for (const id of ['objRotX', 'objRotY', 'objRotZ', 'objOffX', 'objOffZ']) setSlider(id, 0);
     if (want !== 'chestabdopelvis') D.props = null;
@@ -1833,5 +1835,5 @@ export function initDXA(context) {
     THREE: ctx.THREE, ARTIFACTS, oddLevels, pairOf,
     room, aim, suite, scanPlan, thighStumps: () => thighStumps(ctx.S.voxelModel),
     landmarkTargets, positionError, parkAtLandmark, nudge,
-    scanNow, findForearm, forearm: dxa.forearm, precisionStats, lscFor, useRegion });
+    scanNow, findForearm, forearm: dxa.forearm, precisionStats, lscFor, useRegion, isScanning, abortScan });
 }

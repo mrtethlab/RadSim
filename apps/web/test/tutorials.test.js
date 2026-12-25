@@ -13,7 +13,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const RUNTIME = new Set(['tutGoal', 'mrName', 'mrStart', 'mrEnd', 'mrSarV', 'mrListen']);
 const mri = readFileSync(new URL('../src/mri.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/mriDesk.js', import.meta.url), 'utf8');
 const TUTS = { XRAY_STEPS: 'x-ray', CT_STEPS: 'CT', CONTRAST_STEPS: 'contrast', ECG_STEPS: 'ECG', EDITOR_STEPS: 'editor', BARIUM_STEPS: 'barium',
-  FLUORO_STEPS: 'fluoroscopy', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
+  FLUORO_STEPS: 'fluoroscopy', IV_STEPS: 'IV', MAMMO_STEPS: 'mammography', US_STEPS: 'ultrasound', DXA_STEPS: 'DXA', MRI_STEPS: 'MRI' };
 
 test('every tutorial step names controls the page has', () => {
   let n = 0;
@@ -127,7 +127,7 @@ test('one button for the vendor tutorials, which asks for the scanner', async ()
 test('every step is short and in short sentences', () => {
   let n = 0;
   for (const [k, v] of Object.entries(T)) {
-    for (const s of [].concat(v)) {
+    for (const s of [].concat(v).flatMap((q) => (q.touch ? [q, { ...q, text: q.touch }] : [q]))) {
       const lines = s.text.replace(/<\/?(ul|li)>/g, '\n').replace(/<[^>]+>/g, '').split('\n').map((x) => x.trim()).filter(Boolean);
       const words = (x) => x.split(/\s+/).length;
       n++;
@@ -173,4 +173,13 @@ test('a step inside a pull-out panel brings the room back first', () => {
     for (const s of inside) assert.equal(s.view, '3d', `${k} · ${s.title}`);
   }
   assert.equal(T.CONTRAST_STEPS.find((s) => [].concat(s.sel).includes('#ctSliceSlider')).view, 'slices');
+});
+
+// A phone moves each mode's exposure row out of its column into the bar at the bottom (mobile.js): a step that
+// names the row by the column it came from lights nothing there, and the card then lies over the button.
+test('no step names an exposure row by the column a phone takes it out of', () => {
+  const src = readFileSync(new URL('../src/tutorial-content.js', import.meta.url), 'utf8');
+  const sels = [...src.matchAll(/^\s*sel: (.*)$/gm)].map((m) => m[1]);
+  assert.ok(sels.length > 200, `${sels.length} steps read`);
+  for (const s of sels) assert.ok(!/(\.expose\S*|#consoleCol|#conGen|#ctConsole|#mrCon) [^,']*(btns2|ctbtns|#rotor|#fire|PedalRow|ExposeRow|ScanRow)/.test(s), s);
 });

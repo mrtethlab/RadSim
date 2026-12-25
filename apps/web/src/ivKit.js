@@ -11,11 +11,11 @@
    Y up from its top (0), Z toward the patient. The syringe: +x to its tip (0).
    ============================================================================ */
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mesh, cyl, canvasTex, lathe, slab, loft } from './solids.js';
 import { rbox, sheet, smooth, limb, cord } from './anim/kit/form.js';
 import { environment } from './studio.js';
-import { materials, liquid, crumple } from './ivStuff.js';
+import { materials, liquid, crumple, add, shade, print } from './ivStuff.js';
+import { buildCatheter, buildSpent, PORT, NEEDLE, AT_HUB } from './ivCath.js';
 import { loadHand, makeHand, gloveMaterial } from './ivHand.js';
 import { SLEEVE as FILM, LAID, filmAt, unpack } from './core/ivFilm.js';
 import { createBarrel } from './core/ivBlood.js';
@@ -40,8 +40,6 @@ export function loadParts(base = import.meta.env?.BASE_URL || '/') {
 }
 
 const V = (p) => new THREE.Vector3(...p);
-const add = (g, ...m) => { g.add(...m); return g; };
-const shade = (o, cast = true) => { o.traverse((m) => { if (!m.isMesh) return; const see = [].concat(m.material).some((x) => x.transparent); m.castShadow = cast && !see; m.receiveShadow = !see; }); return o; };
 // a flat strap along a path of points, w wide (across: a direction), t thick
 export function strap(points, w, t, across = [0, 0, 1], seg = 120, taper = null) {
   const c = new THREE.CatmullRomCurve3(points.map(V), false, 'centripetal'), a = V(across).normalize(), T = new THREE.Vector3(), N = new THREE.Vector3(), O = new THREE.Vector3(), rows = [];
@@ -49,94 +47,6 @@ export function strap(points, w, t, across = [0, 0, 1], seg = 120, taper = null)
   // (round the section: over the top, round the edge, back beneath)
   const sec = []; for (let k = 0; k < 20; k++) { const u = k / 20 * 2 * Math.PI, p = (v, e) => Math.sign(v) * Math.abs(v) ** e; sec.push([p(Math.cos(u), 0.16) * w / 2, p(Math.sin(u), 0.7) * t / 2]); }
   return sheet(20, seg, (u, v) => { const [p, n] = rows[Math.round(v * seg)], [x, y] = sec[Math.round(u * 20) % 20], k = taper ? taper(v) : 1; return [0, 1, 2].map((q) => p[q] + a.getComponent(q) * x * k + n[q] * y); }, { closeU: true });
-}
-
-/* ---------------------------------------------------------------- the catheter kit */
-/* A tube cut on a slant at its +y end, hollow: the needle. The point is on the +x side, which in the kit is
-   toward the skin: the bevel faces up. */
-function cut(r, h, bev, r0 = r, seg = 24) {
-  const g = new THREE.CylinderGeometry(r0, r0, h, seg, 1, true), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > h / 2 - 1e-4) p.setY(i, h / 2 - bev * (r - p.getX(i)) / (2 * r));
-  p.needsUpdate = true; g.computeVertexNormals(); return g;
-}
-/* The needle's grey grip and safety housing: waisted where the fingers hold it, a ribbed push-off tab on top,
-   a vent plug behind, the flash chamber in front (its first child: the film finds it there). */
-function buildHousing(M) {
-  const g = new THREE.Group();
-  const chamber = mesh(lathe([[0.1, 0], [0.165, -0.03], [0.17, -0.5], [0.1, -0.56]], 'x', 28), M.clear(0xffffff, 0.16, 0.6));
-  const body = slab([[-0.5, 0.16, 0.06], [-0.86, 0.27, 0.16], [-1.5, 0.2, 0.3], [-2.1, 0.24, 0.3], [-2.75, 0.35, 0.3], [-3.6, 0.3, 0.3], [-3.92, 0.13, 0.16], [-3.92, -0.15, 0.16], [-3.4, -0.27, 0.3], [-1.1, -0.27, 0.3], [-0.5, -0.16, 0.06]], 0.8, 0.2);
-  { const p = body.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) * (1 - 0.2 * Math.exp(-(((x + 1.6) / 0.55) ** 2)) - 0.16 * smooth(-0.9, -0.5, x) - 0.1 * smooth(-3.3, -3.9, x))); } }
-  add(g, chamber, mesh(toCreasedNormals(body, 0.8), M.grey));
-  // the seam where its halves meet, and the ribs the finger and thumb sit on
-  add(g, mesh(rbox(2.9, 0.014, 0.815, 0.006, 1), M.std(0x7e858c, 0.7), -2.35, 0.0, 0));
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) add(g, mesh(rbox(0.045, 0.26, 0.05, 0.02, 2), M.greyL, -1.24 - i * 0.13, -0.02, s * (0.325 + 0.0125 * Math.abs(i - 3) ** 1.4)));
-  add(g, mesh(slab([[-0.72, 0.3, 0.05], [-0.8, 0.42, 0.06], [-1.02, 0.33, 0.1], [-2.0, 0.32, 0.1], [-2.0, 0.22, 0.03], [-0.72, 0.22, 0.03]], 0.44, 0.05), M.greyL));
-  for (let i = 0; i < 5; i++) add(g, mesh(rbox(0.05, 0.05, 0.36, 0.02, 2), M.greyL, -1.18 - i * 0.16, 0.345, 0));
-  add(g, mesh(cyl(0.13, 0.13, 0.34, 'x', 20), M.clear(0xffffff, 0.3, 0.5), -4.06), mesh(cyl(0.1, 0.1, 0.16, 'x', 16), M.white, -4.08));
-  return g;
-}
-function buildKit(M, gauge) {
-  const kit = new THREE.Group(), tint = new THREE.Color(P.gauges[gauge].color), G = M.gloss(tint, { roughness: 0.4, side: THREE.DoubleSide }), Gc = M.clear(tint, 0.55, 0.4);
-  const needle = mesh(cut(0.045, 3.2, 0.17), M.needle); needle.rotation.z = -Math.PI / 2; needle.position.x = -1.6;
-  const lumen = mesh(cut(0.045, 3.19, 0.17, 0.033), new THREE.MeshBasicMaterial({ color: 0x1a0c0e, side: THREE.BackSide })); needle.add(lumen);
-  // the catheter, along its own +y: it narrows to its tip
-  const cathM = mesh(lathe([[0.05, -1.25], [0.069, -1.25], [0.067, 0.6], [0.061, 1.1], [0.05, 1.25], [0.046, 1.25]], 'y', 24), M.clear(0xf6f8fa, 0.5, 0.45)); cathM.rotation.z = -Math.PI / 2; cathM.position.x = -1.4;
-
-  // the hub: a clear cone on a coloured core, two collars, the elbow the tubing leaves by, a soft platform beneath
-  const hub = new THREE.Group();
-  add(hub, mesh(lathe([[0.07, 0.42], [0.095, 0.44], [0.135, 0.28], [0.165, 0.06], [0.215, -0.02], [0.235, -0.1], [0.235, -0.36], [0.2, -0.42], [0.14, -0.42]], 'x', 32), M.clear(0xf2f7fb, 0.3, 0.55)));
-  add(hub, mesh(lathe([[0, 0.33], [0.06, 0.32], [0.12, 0.02], [0.13, -0.3], [0, -0.3]], 'x', 24), G));
-  for (const x of [-0.12, -0.32]) add(hub, mesh(lathe([[0.2, x - 0.035], [0.262, x - 0.025], [0.262, x + 0.025], [0.2, x + 0.035]], 'x', 32), M.clear(0xf4f8fb, 0.4, 0.5)));
-  add(hub, mesh(limb([[-0.02, -0.01, -0.12], [-0.12, 0, -0.2], [-0.32, 0, -0.27]], () => 0.125, { nu: 16, nv: 12 }), Gc));
-  // the wings: a rounded blade each side, ribbed on top, soft enough to lie down on the skin
-  const wings = [];
-  for (const sd of [1, -1]) {
-    const nu = 48, nv = 22, geo = sheet(nu, nv, (u, v) => {
-      const s = v, z = 0.1 + 0.98 * (1 - (1 - s) ** 1.35), f = 0.34 - 0.5 * smooth(0.1, 0.75, z) - 0.42 * smooth(0.55, 1.1, z), b = -0.58 - 0.17 * smooth(0.3, 0.95, z) + 0.06 * smooth(0.95, 1.1, z), end = Math.sqrt(Math.max(0, 1 - Math.max(0, (s - 0.8) / 0.2) ** 2));
-      const c = Math.cos(u * 2 * Math.PI), t = Math.sin(u * 2 * Math.PI), pw = (q, e) => Math.sign(q) * Math.abs(q) ** e, hc = (f - b) / 2 * Math.max(0.05, end), x = (f + b) / 2 + hc * pw(c, 0.35);
-      const rib = t > 0.05 ? 0.018 * smooth(0.4, 0.55, z) * smooth(1.04, 0.95, z) * (0.5 + 0.5 * Math.cos((x + 0.1) * 46)) * smooth(0.02, 0.14, Math.min(f - x, x - b)) : 0;
-      return [x, -0.17 + 0.034 * pw(t, 0.55) + rib + 0.03 * smooth(0.35, 0.1, z), sd * z];
-    }, { closeU: true });
-    if (sd < 0) { const ix = geo.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } geo.computeVertexNormals(); }
-    const w = mesh(geo, G); w.frustumCulled = false; const rest = geo.attributes.position.array.slice();
-    w.userData = { rest, over: Float32Array.from({ length: rest.length / 3 }, (_, i) => rest[3 * i + 1] + 0.204) }; hub.add(w); wings.push(w);
-  }
-  add(hub, mesh(slab([[0.3, -0.08, 0.05], [-0.56, -0.08, 0.05], [-0.56, -0.19, 0.04], [0.26, -0.19, 0.04]], 0.34, 0.05), G));
-
-  const housing = buildHousing(M);
-  // (filled from the needle's end back: its shape runs from its own 0 along -y)
-  const flashFill = mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.47, 20).translate(0, -0.235, 0), new THREE.MeshStandardMaterial({ color: 0x9a0a12, roughness: 0.25, envMap: M.env, envMapIntensity: 0.4 }));
-  flashFill.rotation.z = -Math.PI / 2; flashFill.position.x = -0.05; housing.add(flashFill);
-
-  // the sheath over the needle until it is used
-  const sheath = new THREE.Group();
-  add(sheath, mesh(lathe([[0.2, -2.08], [0.225, -2.08], [0.225, -1.92], [0.185, -1.88], [0.16, 0.1], [0.125, 0.62], [0.05, 0.7], [0, 0.7]], 'x', 32), M.clear(0xe2eef8, 0.2, 0.6)));
-  for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * Math.PI; add(sheath, mesh(rbox(0.5, 0.035, 0.03, 0.01, 1), M.clear(0xe2eef8, 0.45, 0.4), -1.62, Math.cos(a) * 0.185, Math.sin(a) * 0.185)); }
-
-  // the extension set: tubing with the blood in it, a pinch clip, the port at its end under a vented cap
-  // (as it hangs from the hub: the clip and the port beyond a dressing's edge; packed, it is bent short)
-  const rest = { curve: [[-0.3, 0, -0.26], [-1.1, 0.05, -1.35], [-2.2, 0.05, -2.35], [-3.4, 0.05, -2.95], [-4.75, 0.05, -3.2], [-5.7, 0.05, -3.25], [-6.65, 0.05, -3.25]], clamp: [-4.75, 0.12, -3.2], port: [-8.5, 0.05, -3.25], clip: 4 };
-  const packed = { curve: [[-0.3, 0, -0.26], [-0.7, 0.2, -1.3], [-1.3, 0.3, -2.0], [-2.1, 0.12, -2.35], [-2.9, 0.05, -2.4], [-3.7, 0.05, -2.4], [-4.45, 0.05, -2.4]], clamp: [-2.9, 0.12, -2.4], port: [-6.3, 0.05, -2.4], clip: 4 };
-  // (and laid on the skin, once the needle is out of its way: straight back, out by a dressing's notch)
-  const laid = { curve: [[-0.3, 0, -0.26], [-0.85, 0.05, -0.5], [-1.7, 0.05, -0.2], [-3.4, 0.05, -0.05], [-5.25, 0.05, -0.1], [-6.15, 0.05, -0.1], [-7.05, 0.05, -0.1]], clamp: [-5.25, 0.12, -0.1], port: [-8.9, 0.05, -0.1], clip: 4 };
-  const tubing = mesh(new THREE.BufferGeometry(), M.clear(0xf6fafc, 0.2, 0.6)), bloodTube = mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x7c0b14, roughness: 0.3, envMap: M.env, envMapIntensity: 0.4 }));
-  tubing.frustumCulled = bloodTube.frustumCulled = false;
-  const clampM = new THREE.Group(), pivot = new THREE.Group(); pivot.position.set(-0.52, -0.12, 0);
-  add(clampM, mesh(slab([[-0.6, -0.21, 0.05], [0.56, -0.21, 0.1], [0.7, -0.08, 0.1], [0.68, 0.3, 0.08], [0.54, 0.42, 0.06], [0.36, 0.38, 0.05], [0.4, 0.3, 0.03], [0.52, 0.26, 0.04], [0.54, -0.02, 0.06], [0.42, -0.115, 0.05], [-0.6, -0.115, 0.04]], 0.52, 0.05), M.navy), pivot);
-  add(pivot, mesh(cyl(0.085, 0.085, 0.5, 'z', 18), M.navy, 0, 0.0), mesh(slab([[-0.05, -0.05, 0.04], [0.03, 0.13, 0.1], [0.24, 0.31, 0.12], [0.62, 0.3, 0.08], [1.0, 0.36, 0.06], [1.06, 0.31, 0.04], [0.98, 0.23, 0.05], [0.72, 0.21, 0.05], [0.6, 0.135, 0.05], [0.46, 0.21, 0.05], [0.26, 0.2, 0.08], [0.12, 0.06, 0.06], [0.08, -0.05, 0.03]], 0.5, 0.05), M.navy));
-  for (let i = 0; i < 4; i++) add(pivot, mesh(rbox(0.04, 0.035, 0.4, 0.015, 1), M.navy, 0.72 + i * 0.075, 0.325 + i * 0.013, 0));
-  const port = new THREE.Group(), R = [[0.115, 1.95], [0.16, 1.86], [0.2, 1.7], [0.265, 1.4], [0.31, 0.95], [0.31, 0.5], [0.28, 0.12], [0.235, -0.08], [0.215, -0.2], [0, -0.2]];
-  const rAt = (x) => { let i = 0; while (i < R.length - 2 && x < R[i + 1][1]) i++; const [r0, a] = R[i], [r1, b] = R[i + 1], t = (a - x) / (a - b); return r0 + (r1 - r0) * t; };
-  // (its waist fluted for the fingers)
-  add(port, mesh(sheet(80, 48, (u, v) => { const x = 1.95 - 2.15 * v, a = -u * 2 * Math.PI, r = Math.max(0.001, rAt(x) * (1 - 0.05 * smooth(0.3, 0.6, x) * smooth(1.45, 1.1, x) * (0.5 + 0.5 * Math.cos(a * 12)))); return [x, r * Math.cos(a), r * Math.sin(a)]; }, { closeU: true }), M.navy));
-  add(port, mesh(lathe([[0.17, 1.72], [0.225, 1.7], [0.235, 1.52], [0.21, 1.42]], 'x', 32), G));
-  const portTip = mesh(lathe([[0.1, -0.6], [0.155, -0.6], [0.165, -0.56], [0.185, -0.2], [0, -0.2]], 'x', 28), M.gloss(0xf2f6f9, { roughness: 0.25 })); add(port, portTip);
-  for (const a of [0, Math.PI]) { const lug = mesh(rbox(0.07, 0.05, 0.16, 0.02, 2), portTip.material, -0.53, Math.cos(a) * 0.185, 0); add(port, lug); }
-  const portCap = new THREE.Group(); portCap.position.x = -0.85; port.add(portCap);
-  add(portCap, mesh(sheet(72, 14, (u, v) => { const a = -u * 2 * Math.PI, x = 0.36 - 0.72 * v, r = (0.228 - 0.012 * v) * (1 + 0.05 * (0.5 + 0.5 * Math.cos(a * 14)) * smooth(0, 0.15, v)); return [x, r * Math.cos(a), r * Math.sin(a)]; }, { closeU: true }), M.clear(0xf3f6f8, 0.34, 0.5)), mesh(lathe([[0, -0.4], [0.17, -0.4], [0.215, -0.36], [0.215, -0.28], [0, -0.28]], 'x', 28), M.white));
-  const ext = add(new THREE.Group(), tubing, bloodTube, clampM, port);
-  shade(add(kit, needle, cathM, hub, housing, ext, sheath)); kit.visible = false;
-  return { kit, needle, needleLumen: lumen, cathM, hub, housing, flashFill, ext, clampM, clampJaw: pivot, wings, sheath, port, portCap, portTip, bloodTube, tubing, extRest: rest, extPack: packed, extLaid: laid, extAt: rest, drapeKey: '' };
 }
 
 /* ---------------------------------------------------------------- the flush */
@@ -223,7 +133,6 @@ function buildLuer(M, axis = 'y') {
 }
 
 /* ---------------------------------------------------------------- the table and what lies on it */
-const print = { font: (c, s, w = 'bold') => { c.font = `${w} ${s}px Arial, sans-serif`; } };
 /* The swab's paper packet: puffed over the pad, crimped round, its edge cut in teeth. The strip across its
    top tears off from the notch, left to right, curling away; the mouth left behind gapes. */
 function buildSwab(M) {
@@ -328,34 +237,42 @@ function drawSharps(c, W, H) {
 }
 /* The sharps container: a moulded yellow tub under a snapped-on lid; in the lid a black tray hinged at the back,
    tipped up to drop what lies on it inside. */
+/* The sharps container: a tub and a lid with an open mouth in it, wide enough to drop a needle through, and its
+   inside to be seen through that. shell: a skin over stations [y, half width, half depth, how square, z]. */
+export const MOUTH = { y: 10.6, hx: 3.75, hz: 2.7, z: 0.3 };
 function buildSharps(M) {
-  const g = new THREE.Group(); g.position.set(...AT.sharps); const yel = M.gloss(0xf0be12, { roughness: 0.4 }), blk = M.gloss(0x1a1c1f, { roughness: 0.5 });
-  add(g, mesh(loft([[0, 0, 7.1, 3.8], [0.25, 0, 7.45, 4.1], [1.2, 0, 7.6, 4.2], [8.3, 0, 7.95, 4.45], [8.9, 0, 7.95, 4.45]], 9), yel));
-  for (const y of [1.6, 7.7]) add(g, mesh(loft([[y - 0.12, 0, 7.72 + y * 0.03, 4.3 + y * 0.02], [y, 0, 7.8 + y * 0.03, 4.38 + y * 0.02], [y + 0.12, 0, 7.72 + y * 0.03, 4.3 + y * 0.02]], 9), yel));
-  add(g, mesh(loft([[8.7, 0, 8.25, 4.75], [8.85, 0, 8.35, 4.85], [10.0, 0, 8.35, 4.85], [10.32, 0, 8.2, 4.7], [10.4, 0, 7.9, 4.4]], 9), yel));
+  const g = new THREE.Group(); g.position.set(...AT.sharps);
+  const yel = M.gloss(0xf0be12, { roughness: 0.4, side: THREE.DoubleSide }), dim = M.std(0x7a5f0c, 0.8, 0, { side: THREE.DoubleSide }), blk = M.gloss(0x1a1c1f, { roughness: 0.5 });
+  const shell = (S) => sheet(128, S.length - 1, (u, v) => {
+    const [y, hx, hz, n = 9, z = 0] = S[Math.round(v * (S.length - 1))], a = u * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), r = (Math.abs(c) ** n + Math.abs(s) ** n) ** (-1 / n);
+    return [hx * c * r, y, z + hz * s * r];
+  }, { closeU: true });
+  add(g, mesh(shell([[0, 0.01, 0.01], [0, 7.0, 3.7], [0.06, 7.3, 3.98], [0.25, 7.45, 4.1], [1.2, 7.6, 4.2], [1.48, 7.65, 4.24], [1.54, 7.85, 4.42], [1.7, 7.85, 4.42], [1.76, 7.68, 4.25], [4.6, 7.8, 4.34], [7.55, 7.92, 4.43], [7.61, 8.03, 4.53], [7.8, 8.03, 4.53], [7.86, 7.94, 4.44], [8.8, 7.95, 4.45]]), yel));
+  const m = MOUTH, at = (y, o, n = 6) => [y, m.hx + o, m.hz + o, n, m.z];
+  add(g, mesh(shell([[8.66, 7.9, 4.42], [8.7, 8.25, 4.75], [8.85, 8.35, 4.85], [9.95, 8.35, 4.85], [10.2, 8.27, 4.77], [10.34, 8.08, 4.58], [10.4, 7.8, 4.3], at(10.4, 0.62), at(10.44, 0.5), at(10.58, 0.42), at(10.64, 0.3), at(10.64, 0.16), at(10.58, 0.05), at(10.4, 0), at(9.3, -0.04)]), yel));
+  // (the inside: the underside of the lid, the walls, the floor)
+  add(g, mesh(shell([at(9.3, -0.04), at(9.28, 0.1), [9.2, 7.6, 4.15], [8.6, 7.62, 4.15], [1.2, 7.3, 3.95], [0.4, 7.1, 3.8], [0.25, 6.6, 3.4], [0.25, 0.01, 0.01]]), dim));
   const lab = mesh(new THREE.PlaneGeometry(11.6, 5.8), M.std(0xffffff, 0.45, 0, { map: canvasTex(1024, 512, drawSharps), transparent: true })); lab.position.set(-0.9, 4.65, 4.47); lab.rotation.x = -0.035; add(g, lab);
   const win = mesh(rbox(0.9, 4.6, 0.2, 0.09), M.clear(0x5a1418, 0.6, 0.3)); win.position.set(6.45, 4.7, 4.34); win.rotation.x = -0.035; add(g, win);
-  // the mouth: a dark well under the tray, a raised lip round it
-  add(g, mesh(rbox(7.7, 0.12, 5.9, 0.05), M.std(0x0d0e10, 0.95), 0, 10.38, 0.3));
-  add(g, mesh(cord([[-3.95, 10.45, -2.6], [3.95, 10.45, -2.6], [4.05, 10.45, -2.5], [4.05, 10.45, 3.2], [3.95, 10.45, 3.3], [-3.95, 10.45, 3.3], [-4.05, 10.45, 3.2], [-4.05, 10.45, -2.5]], 0.16, true, 160), yel));
+  // a latch at each side
   for (const s of [-1, 1]) add(g, mesh(slab([[0, 8.4, 0.1], [0.45, 8.5, 0.1], [0.45, 10.1, 0.15], [0.05, 10.2, 0.1], [0.05, 9.0, 0.1]], 1.8, 0.1).rotateY(s > 0 ? 0 : Math.PI), blk, s * 8.25, 0, 0));
-  add(g, mesh(rbox(2.3, 1.7, 0.35, 0.14), blk, 0, 9.35, 4.85)); for (let i = 0; i < 5; i++) add(g, mesh(rbox(0.1, 1.35, 0.1, 0.04, 1), M.std(0x34383c, 0.6), -0.7 + i * 0.35, 9.35, 5.03));
-  const trayPivot = new THREE.Group(); trayPivot.position.set(0, 10.55, -2.4); g.add(trayPivot);
-  const dish = (x, z) => 0.1 + 0.3 * ((z - 2.7) / 2.7) ** 4 + 0.42 * smooth(3.1, 3.55, Math.abs(x)) + 0.35 * smooth(4.9, 5.35, z);
-  const tray = mesh(sheet(48, 40, (u, v) => { const x = 7.2 * (u - 0.5), z = 5.45 * v; return [x, dish(x, z), z]; }), M.gloss(0x1a1c1f, { roughness: 0.5, side: THREE.DoubleSide })); add(trayPivot, tray, mesh(cyl(0.14, 0.14, 7.4, 'x', 16), blk, 0, 0.05, 0));
-  for (let i = 0; i < 7; i++) add(trayPivot, mesh(rbox(0.09, 0.07, 3.6, 0.03, 1), M.std(0x2c3034, 0.6), -2.55 + i * 0.85, 0.13, 2.65));
-  add(trayPivot, mesh(rbox(2.6, 0.12, 0.7, 0.05), blk, 0, 0.72, 5.6));
-  shade(g); return { group: g, trayPivot };
+  shade(g); return { group: g };
 }
-/* The needle as it comes out: the same housing, the bare needle, the shield clipped shut over its tip. */
-function buildSpent(M) {
-  const g = new THREE.Group(); g.visible = false; const h = buildHousing(M); h.position.x = -1.9; add(g, h);
-  const n = mesh(cut(0.045, 4.4, 0.17), M.needle); n.rotation.z = -Math.PI / 2; n.position.x = 0.15; add(g, n);
-  add(g, mesh(lathe([[0, 3.3], [0.14, 3.28], [0.24, 3.14], [0.27, 2.9], [0.27, 2.5], [0.2, 2.36], [0.05, 2.34]], 'x', 32), M.white));
-  for (const s of [1, -1]) add(g, mesh(slab([[2.45, 0.06, 0.03], [2.4, 0.22, 0.06], [1.75, 0.4, 0.05], [1.7, 0.33, 0.04], [2.3, 0.06, 0.04]], 0.4, 0.04).rotateX(s > 0 ? 0 : Math.PI), M.white));
-  return shade(g);
+/* The spent needle at the container, x, y: its middle, from the middle of the mouth along the table and up. Held
+   beside it, it lies level; it stands up as it comes over the mouth, and only there may it go below the rim. Let
+   go, it falls, and rests aslant on the floor. */
+export const SPENT = { half: 6.4, held: [4.2, 15.2], hole: 2.3, rim: MOUTH.y };
+function putSpent(K, x, y, th) {
+  const c = Math.cos(th), s = Math.sin(th), m = K.prep.spent; m.matrixAutoUpdate = false; m.matrixWorldNeedsUpdate = true;
+  m.matrix.set(c, s, 0, AT.sharps[0] + x, -s, c, 0, y, 0, 0, 1, AT.sharps[2] + MOUTH.z, 0, 0, 0, 1);
 }
-
+export function holdSpent(K, x, y) {
+  const u = smooth(4, 1.4, Math.abs(x)), th = Math.PI / 2 * u, low = SPENT.rim + SPENT.half * Math.sin(th) + 0.9 - 9 * smooth(1.9, 1.1, Math.abs(x));
+  y = Math.max(y, low); putSpent(K, x, y, th); return y;
+}
+export function fallSpent(K, t, x, y) {
+  y = Math.max(3.4, y - 95 * t * t); const u = smooth(11, 3.4, y); putSpent(K, x * (1 - u), y, (90 - 66 * u) * Math.PI / 180); return y <= 3.4;
+}
 function buildTable(M) {
   const g = new THREE.Group(), W = 40, D = 26;
   add(g, mesh(rbox(W + 0.4, 0.5, D + 0.4, 0.2), M.steel, 0, -0.33, 0));
@@ -435,7 +352,7 @@ export { orient };
 export function armBoard(M) { const b = new THREE.Group(); b.userData.size = (w, h, d) => { b.clear(); add(b, mesh(rbox(w, h * 0.72, d, 0.9, 5), M.std(0x34506f, 0.62, 0, { bumpMap: crumple('paper'), bumpScale: 0.5 }), 0, h * 0.14, 0), mesh(rbox(w - 1.6, h * 0.3, d - 1.6, 0.3), M.std(0x23272c, 0.7), 0, -h * 0.35, 0)); shade(b); }; return b; }
 export function buildThings({ renderer = null, gauge = '20' } = {}) {
   const M = materials(environment(renderer)), group = new THREE.Group(); group.name = 'ivThings';
-  const K = { group, M, ...buildKit(M, gauge) };
+  const K = { group, M, ...buildCatheter(M, gauge, P.gauges[gauge]) };
   // the arm board: a padded, wipeable cushion (scaled by whoever lays the arm on it)
   K.board = armBoard(M);
   // the flush once it is on the line, and the cap that follows it
@@ -447,12 +364,12 @@ export function buildThings({ renderer = null, gauge = '20' } = {}) {
   K.swab = add(new THREE.Group(), mesh(gauzePad(2.4, 2.4, 0.16, 5), M.pad)); K.swab.visible = false;
   K.gauze = add(new THREE.Group(), mesh(gauzePad(4.2, 4.2, 0.3, 2), M.gauze), mesh(gauzePad(4.2, 4.2, 0.22, 7).rotateY(0.09), M.gauze, 0, 0.2, 0)); K.gauze.visible = false;
   K.band = new THREE.Group(); K.band.visible = false;
-  // two gloved hands in scrub sleeves; and the pair that breaks the seal, a pinch on the hub and one on the housing
-  const glove = gloveMaterial(M.env), cloth = M.std(0x2f5f79, 0.92, 0, { bumpMap: crumple('paper'), bumpScale: 0.5 }), knit = M.std(0x274f66, 0.95);
+  // two gloved hands; and the pair that breaks the seal, a pinch on each piece of the handle, no more of them drawn than their fingertips
+  const glove = gloveMaterial(M.env);
   K.glove = glove; K.right = makeHand(glove, null, 1, null, { pads: [0, 2], near: 7.4, far: 11.5 }); K.left = makeHand(glove, null, -1, null, { pads: [4], near: 5, far: 9.5 }); K.finger = K.right.group; K.thumb = K.left.group; K.finger.visible = K.thumb.visible = false;
-  const onHub = makeHand(glove, cloth, 1, knit), onHousing = makeHand(glove, cloth, -1, knit); K.sealHands = [onHub, onHousing]; K.hands = [onHub.group, onHousing.group];
-  onHub.pose('pinchWide'); onHousing.pose('pinchWide'); K.hub.add(onHub.group); K.housing.add(onHousing.group);
-  onHub.grip([0.05, 0.02, 0.5], [0, -1, 0], [-0.8, -0.1, -0.6]); onHousing.grip([-2.6, 0.0, 0.1], [0, -1, 0], [0.8, -0.1, -0.6]);
+  const tips = { pads: [0, 4], near: 1.15, far: 2.1, haze: 0 }, onHub = makeHand(glove, null, 1, null, tips), onHousing = makeHand(glove, null, -1, null, tips); K.sealHands = [onHub, onHousing]; K.hands = [onHub.group, onHousing.group];
+  onHub.pose('pinchWide'); onHousing.pose('pinchWide'); K.shield.add(onHub.group); K.housing.add(onHousing.group);
+  onHub.grip([-1.95, 0.0, 0], [0, 0, -1], [-0.8, -0.6, 0]); onHousing.grip([-4.7, 0.0, 0], [0, 0, -1], [0.8, -0.6, 0]);
   for (const h of K.hands) h.visible = false;
   add(group, K.board, K.kit, K.syringe, K.luer, K.leak, K.swab, K.gauze, K.band, K.finger, K.thumb);
   shade(K.luer); shade(K.syringe); shade(K.swab); shade(K.gauze);
@@ -488,15 +405,27 @@ export function drape(K, skin, hubX, tilt = 0, mix = 1, swing = 1) {
   const normal = (p) => { const w = new THREE.Vector3(p[0] + hubX, p[1], p[2]).applyMatrix4(Mx).toArray(), g = [0, 1, 0]; skin.dist(w, g); return up.set(...g).transformDirection(inv).toArray(); };
   skin.lead?.(new THREE.Vector3(X.port[0] + hubX, X.port[1], X.port[2]).applyMatrix4(Mx).toArray());
   // the port lies along the skin: both its ends dropped onto it; turned up by `tilt` about the end the tubing joins
-  const a = drop([X.port[0] + 1.95, X.port[1], X.port[2]], 0.3), b = drop([X.port[0] - 0.6, X.port[1], X.port[2]], 0.3), n = normal(a), d = V(a).sub(V(b)).normalize(); K.lies = { a, d: d.toArray(), n };
+  const a = drop([X.port[0] + PORT.join, X.port[1], X.port[2]], 0.33), b = drop([X.port[0] + PORT.mouth, X.port[1], X.port[2]], 0.33), n = normal(a), d = V(a).sub(V(b)).normalize(); K.lies = { a, d: d.toArray(), n };
   if (tilt) { const ax = new THREE.Vector3().crossVectors(V(n), d).normalize(); d.applyAxisAngle(ax, tilt); }
   const y = V(n).addScaledVector(d, -V(n).dot(d)).normalize(), z = new THREE.Vector3().crossVectors(d, y);
-  K.port.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, y, z)); K.port.position.copy(V(a)).addScaledVector(d, -1.95);
-  const c = drop(X.clamp, 0.23), pts = X.curve.map((p, i) => (i ? drop(p, 0.125) : p)); pts.pop(); pts.push(V(a).addScaledVector(d, 0.55).toArray(), V(a).addScaledVector(d, -0.1).toArray());
+  K.port.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, y, z)); K.port.position.copy(V(a)).addScaledVector(d, -PORT.join);
+  let c = drop(X.clamp, 0.23); const pts = X.curve.map((p, i) => (i ? drop(p, 0.125) : p)); pts.pop(); pts.push(V(a).addScaledVector(d, 0.55).toArray(), V(a).addScaledVector(d, -0.1).toArray());
   // (the tubing passes through the clip, a little up off the skin)
   pts[X.clip] = c.map((v, i) => v + (i === 1 ? -0.02 : 0));
+  const ends = [...X.curve.slice(0, -1), [X.port[0] + PORT.join - 0.55, X.port[1], X.port[2]], [X.port[0] + PORT.join + 0.1, X.port[1], X.port[2]]];
+  // over fingers one point comes down on top and the next beside: how far each has moved is evened out along the
+  // line, which spans the gaps as springy tubing does, and only what that puts too near the skin goes back up on it
+  if (mix >= 1) {
+    const last = pts.length - 2, by = pts.map((p, i) => p.map((v, k) => v - ends[i][k])), low = (p, h) => skin.dist(q.set(p[0] + hubX, p[1], p[2]).applyMatrix4(Mx).toArray()) < h;
+    const rough = Math.max(...by.slice(1, last).map((v, i) => Math.hypot(...v.map((x, k) => x - (by[i][k] + by[i + 2][k]) / 2))));
+    if (rough > 0.12) for (let n = 0; n < 24; n++) for (let i = 1; i < last; i++) {
+      const h = i === X.clip ? 0.21 : 0.125, p = by[i].map((v, k) => ends[i][k] + 0.5 * v + 0.25 * (by[i - 1][k] + by[i + 1][k])), s = low(p, h) ? drop(p, h) : p;
+      by[i] = s.map((v, k) => v - ends[i][k]); pts[i] = s;
+    }
+    c = pts[X.clip].map((v, i) => v + (i === 1 ? 0.02 : 0));
+  }
   // part of the way down: between how it is held and how it lies
-  const ends = [...X.curve.slice(0, -1), [X.port[0] + 1.95 - 0.55, X.port[1], X.port[2]], [X.port[0] + 1.95 + 0.1, X.port[1], X.port[2]]], part = (p, q) => p.map((v, i) => v + (q[i] - v) * mix);
+  const part = (p, q) => p.map((v, i) => v + (q[i] - v) * mix);
   layTube(K, mix < 1 ? pts.map((p, i) => part(ends[Math.min(i, ends.length - 1)], p)) : pts);
   const t = K.tubing.userData.curve.getTangent(X.clip / (pts.length - 1)).negate(), cn = V(normal(c)), cy = cn.addScaledVector(t, -cn.dot(t)).normalize();
   K.clampM.position.set(...c); K.clampM.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, cy, new THREE.Vector3().crossVectors(t, cy)));
@@ -558,10 +487,15 @@ const FEELING = { f: [[20, 24, 12], [22, 27, 13], [28, 96, 60], [30, 98, 62]], t
 const skinDir = (G, a, l, tan) => v3.norm(v3.sub(G.worldAt(a + tan[0] * 0.3, l + tan[1] * 0.3), G.worldAt(a, l)));
 const reach = (G, a, l, n) => { const f = skinDir(G, a, l, [1, 0]); return v3.norm(v3.add(v3.mul(f, 0.88), v3.mul(v3.cross(f, n), -0.47))); };
 /* Each puts its hand to the skin at (a, l) and says what it does to it: { p, R, d }, for ivArm.js pressed().
-   feel: two fingertips sunk in `down`; scrub: the swab under them; pressPad: the gauze, held 0..1; holdTaut: the
+   feel: two fingertips, their ends there, sunk in `down`; scrub: the swab under them; pressPad: the gauze, held 0..1; holdTaut: the
    other hand's thumb, 3 cm below the mark, drawing the skin back, u 0..1. */
 export function feel(K, G, { a, l }, down) {
-  const n = G.normalAt(a, l), p = v3.sub(G.worldAt(a, l), v3.mul(n, down)); K.right.pose(FEELING); K.right.place([0, 1], p, reach(G, a, l, n), n); K.finger.visible = true; return { p, R: 0.62, d: Math.max(0, down) };
+  K.right.pose(FEELING); K.finger.visible = true;
+  // the ends of the fingers at (a, l), so the pads themselves lie that much further back along the hand
+  const lay = (x, y) => { const n = G.normalAt(x, y), f = reach(G, x, y, n), p = v3.sub(G.worldAt(x, y), v3.mul(n, down)); K.right.place([0, 1], p, f, n); return { n, f, p }; };
+  let q = lay(a, l); K.past ??= [0, 1].reduce((s, i) => s + v3.dot(v3.sub(K.right.end(i).getWorldPosition(new THREE.Vector3()).toArray(), q.p), q.f) / 2, 0) - 0.12;
+  const w = v3.sub(G.worldAt(a, l + 0.3), G.worldAt(a, l)), s = Math.sign(v3.dot(w, v3.cross(q.f, q.n))) || 1; q = lay(a - 0.88 * K.past, l + s * 0.47 * K.past);
+  return { p: q.p, R: 0.62, d: Math.max(0, down) };
 }
 export function scrub(K, G, skin, { a, l }) {
   const n = G.normalAt(a, l), f = reach(G, a, l, n), p = G.worldAt(a, l); layPad(K.swab, skin, p, n, f, -0.05); K.right.pose(FEELING); K.right.place([0, 1], v3.add(p, v3.mul(n, 0.1)), f, n); K.finger.visible = true; return { p, R: 1.1, d: 0.09 };
@@ -576,15 +510,18 @@ export function holdTaut(K, G, mark, u) {
 }
 
 /* The kit's moving parts, cm along it: thr the catheter's advance, off the seal's slide, back the needle's
-   withdrawal; settled: the hub lying flat, the catheter dipping in at its nose. */
-export function layKit(K, { thr = 0, off = 0, back = 0, settled = false, dip = 1, needle = true, cath = true, inLumen = false, line = 0, flash = 0, artery = false, clampOpen = true, portCap = true, sheath = false, hands = false } = {}) {
+   withdrawal, away how far it has been carried off since, its point shut in the front piece; settled: the hub
+   lying flat, the catheter dipping in at its nose. */
+export function layKit(K, { thr = 0, off = 0, back = 0, settled = false, dip = 1, needle = true, away = 0, cath = true, inLumen = false, line = 0, flash = 0, artery = false, clampOpen = true, portCap = true, sheath = false, hands = false } = {}) {
   const hubX = -0.15 - 2.5 - 0.45 + thr + off;
-  K.needle.position.set(-1.6 - back, 0, 0); K.needle.visible = needle; K.housing.position.set(-0.15 - 2.5 - 0.9 - back, 0, 0); K.housing.visible = needle;
+  // (the front piece goes with the hub it is hooked on, whichever way the needle slides through it)
+  K.needle.position.set(-NEEDLE / 2 - back - away, 0, 0); K.housing.position.set(-0.15 - 2.5 - 0.45 + AT_HUB - back - away, 0, 0); K.shield.position.set(hubX - away, 0, 0);
+  K.needle.visible = K.housing.visible = K.shield.visible = needle; K.chamber.visible = thr + off + back < 0.35;
   K.cathM.visible = cath; K.cathM.position.set(-0.15 - 1.25 + thr + off, 0, 0); K.cathM.rotation.z = -Math.PI / 2;
   if (settled || dip > 0 && dip < 1) { const a = dip * 30 * Math.PI / 180, nose = hubX + 0.4; K.cathM.rotation.z = -Math.PI / 2 - a; K.cathM.position.set(nose + Math.cos(a) * 1.25, -Math.sin(a) * 1.25, 0); }
   K.hub.position.set(hubX, 0, 0); K.ext.position.set(hubX, 0, 0);
   K.cathM.material.color.setHex(inLumen ? 0xc9404c : 0xf6f8fa); lineBlood(K, line); K.portTip.material.color.setHex(line >= 1 ? 0x9a1822 : 0xf2f6f9);
-  K.flashFill.scale.set(1, Math.max(0.01, flash), 1); K.flashFill.material.color.setHex(artery ? 0xe01822 : 0x8a0a12); K.flashFill.visible = needle && flash > 0.01;
+  K.flashFill.scale.set(1, Math.max(0.01, flash), 1); K.flashFill.material.color.setHex(artery ? 0xe01822 : 0x8a0a12); K.flashFill.visible = K.chamber.visible && flash > 0.01;
   K.clampJaw.rotation.z = -0.03 + 0.45 * +clampOpen; K.portCap.visible = portCap; K.sheath.visible = sheath; K.sheath.position.x = 0; for (const h of K.hands) h.visible = hands;
   return hubX;
 }
@@ -604,4 +541,4 @@ export function laySyringe(K, { on = false, twist = 0, roll = ROLL, cap = false,
   return { down: [d.y / m, d.z / m], tilt: Math.max(-1, Math.min(1, -d.x)) };
 }
 // what the port and the syringe on it take up, from the end the tubing joins: [how far along, radius]
-export const TOOL = [[0.4, 0.2], [1.0, 0.31], [1.6, 0.31], [2.3, 0.27], [2.75, 0.46], [3.3, 0.77], [4.6, 0.77], [6.2, 0.77], [7.8, 0.77], [9.3, 0.79], [9.65, 0.79], [11, 0.6], [12.6, 0.79]];
+export const TOOL = [[0.4, 0.2], [1.0, 0.33], [1.8, 0.31], [2.65, 0.36], [3.1, 0.27], [3.55, 0.46], [4.1, 0.77], [5.4, 0.77], [7.0, 0.77], [8.6, 0.77], [10.1, 0.79], [10.45, 0.79], [11.8, 0.6], [13.4, 0.79]];

@@ -15,6 +15,7 @@
 <!-- ============ TUTORIAL — dim mask, ring and blurb ============ -->
 <div class="tut" id="tutLayer">
   <div class="tut-mask" id="tutMask"></div>
+  <div class="tut-block" id="tutBlock"></div>
   <div id="tutRings"></div>
   <div class="tut-card" id="tutCard"></div>
   <button id="tutNext" hidden></button><button id="tutPrev" hidden></button><button id="tutExit" hidden></button>
@@ -155,6 +156,7 @@
           <div class="hc-acts">
             <button class="hc-open" data-mode="iv">Open</button>
             <button class="hc-anim" data-anim="iv" title="Watch the whole process, start to finish, animated">Animation</button>
+            <button class="hc-tut" data-tut="iv" title="Walk through placing an IV, from the checks to the cap">&#9654; Tutorial</button>
           </div>
         </div>
       </div>
@@ -755,7 +757,6 @@
       </div>
       <div class="reconplan-live" id="ctReconPlanLive"></div>
     </div>
-    <div class="ctpop" id="ctPop"><div class="ctpop-inner" id="ctPopInner"></div></div>
     <div class="bignote" id="bignote">NO IMAGE ACQUIRED — EXPOSE FIRST</div>
     <!-- Densitometry: the written report, and the strip of stored studies shared by
          the Image and Report views -->
@@ -822,9 +823,6 @@
           </div>
         </div>
       </div>
-    </div>
-    <div class="baytag">
-      <div class="k">RadSim</div>
     </div>
     <div class="credit">Designed and maintained by Matt LeBlanc (Github: mrtethlab)<br>Developed with AI-assisted programming tools</div>
   </div>
@@ -2132,6 +2130,8 @@
 </div>
 
 <!-- APR protocol picker (body part -> region -> projection) -->
+<!-- (out of the bay: on a phone the bay is hidden on every page but its own) -->
+<div class="ctpop" id="ctPop"><div class="ctpop-inner" id="ctPopInner"></div></div>
 <div class="protopop" id="protoPop">
   <div class="protopop-card">
     <div class="protopop-hd"><span>Select x-ray protocol</span><button class="protopop-x" id="protoPopClose" type="button">✕</button></div>

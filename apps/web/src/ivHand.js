@@ -103,7 +103,7 @@ function sleeve(mat, cuffMat) {
 export function makeHand(mat, sleeveMat, side = 1, cuffMat = sleeveMat, ghost = null) {
   const P = proto; if (!P) throw new Error('the hand is not loaded');
   const g = new THREE.Group(), inner = new THREE.Group(); inner.scale.x = side; g.add(inner);
-  // (ghost: { pads: [i, j], near, far }: solid near those pads, the rest of the hand a haze)
+  // (ghost: { pads: [i, j], near, far, haze }: solid near those pads, the rest of the hand a haze, or with haze 0 nothing)
   const seen = ghost && { near: ghost.near, far: ghost.far, at: [0, 1].map((k) => P.pads[['index', 'middle', 'ring', 'little', 'thumb'][ghost.pads[k] ?? ghost.pads[0]]].p) };
   if (ghost) mat = gloveMaterial(mat.envMap, { ghost: seen });
   const B = P.bones.map(() => new THREE.Bone());
@@ -128,8 +128,8 @@ export function makeHand(mat, sleeveMat, side = 1, cuffMat = sleeveMat, ghost = 
       v.customProgramCacheKey = () => 'ivgloveveil';
       return v;
     };
-    m.renderOrder = 21;
-    layer(veil((ghost.near + ghost.far) / 2), 20); layer(veil(1e3), 22); layer(gloveMaterial(mat.envMap, { ghost: { ...seen, haze: 0.34 } }), 23);
+    m.renderOrder = 21; if (ghost.haze === 0) m.castShadow = false;                     // (no shadow of a hand that is not drawn)
+    layer(veil((ghost.near + ghost.far) / 2), 20); if (ghost.haze !== 0) { layer(veil(1e3), 22); layer(gloveMaterial(mat.envMap, { ghost: { ...seen, haze: ghost.haze ?? 0.34 } }), 23); }
   }
   if (sleeveMat) inner.add(sleeve(sleeveMat, cuffMat));
   const pads = ['index', 'middle', 'ring', 'little', 'thumb'].map((k) => {
@@ -138,6 +138,12 @@ export function makeHand(mat, sleeveMat, side = 1, cuffMat = sleeveMat, ghost = 
     const y = p.n.clone().negate(), z = b.along.clone().addScaledVector(y, -b.along.dot(y)).normalize();
     o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
     B[p.bone].add(o); return o;
+  });
+  // the very end of each finger: the furthest its skin goes past the pad
+  const ends = ['index', 'middle', 'ring', 'little', 'thumb'].map((k) => {
+    const p = P.pads[k], b = P.bones[p.bone], at = P.geo.attributes.position, u = new THREE.Vector3(), best = p.p.clone(); let far = 0;
+    for (let i = 0; i < at.count; i++) { u.fromBufferAttribute(at, i).sub(p.p); const t = u.dot(b.along); if (t > far && u.lengthSq() < 6) { far = t; best.fromBufferAttribute(at, i); } }
+    const o = new THREE.Object3D(); o.position.copy(best).sub(b.c); B[p.bone].add(o); return o;
   });
   const q = new THREE.Quaternion(), v = new THREE.Vector3();
   let now = {};
@@ -191,5 +197,5 @@ export function makeHand(mat, sleeveMat, side = 1, cuffMat = sleeveMat, ghost = 
     const R = basis(new THREE.Vector3(...axis), new THREE.Vector3(...fwd)).multiply(basis(f.clone().sub(t), z).transpose());
     g.quaternion.setFromRotationMatrix(R); g.position.set(...at).sub(t.add(f).multiplyScalar(0.5).applyMatrix4(R)); g.updateMatrixWorld(true);
   }
-  return { group: g, inner, mesh: m, bones: B, pose, mix, place, settle, grip, tip, angles: () => ({ ...now }) };
+  return { group: g, inner, mesh: m, bones: B, pose, mix, place, settle, grip, tip, end: (i) => ends[i], angles: () => ({ ...now }) };
 }

@@ -468,8 +468,37 @@ async function readFiles(sub, tell, job){
   }
   return vm;
 }
+/* THE SKIN ALONE. The IV room images nothing: it shows a limb and lays things on it. So it borrows the skin
+   mesh of a patient without the volume (the arm's is 37 MB, its skin 1.6), and hands the stage back as it
+   found it when the room is left (endSkin, on every change of mode): no other room ever meets a patient with
+   no volume. One already loaded whole is simply used. */
+const skins={}, skinLoads={}; let lent=null;
+async function loadSkin(sub){
+  const vm=await loadVoxelModel(import.meta.env.BASE_URL+'models/'+sub, sub, null, { skin:true });
+  const g=await loadModelUrl(vm.skinUrl), wrap=new THREE.Group(), b=new THREE.Box3(); prepSkinMesh(g);
+  g.updateMatrixWorld(true); b.setFromObject(g); vm.skinY=[b.min.y/10, b.max.y/10];      // (mm, before the room's scale)
+  wrap.add(g); wrap.visible=false; three.handGroup.add(wrap);
+  return skins[sub]={ vm, wrap };
+}
+// true once it is on show; a failure says so on the page and offers to try again
+async function showSkin(sub, retry){
+  if(S.subject===sub && S.voxelModel && three.chestGroup) return true;
+  if(S.voxelCache?.[sub] && three.voxelMeshes?.[sub]){ await setSubject(sub); return S.subject===sub; }
+  const req=++subjectReq; S.subjectLoading=false; const le=$('loadErr'); if(le) le.hidden=true;
+  try{ if(!skins[sub]) await (skinLoads[sub]||=loadSkin(sub).finally(()=>{ delete skinLoads[sub]; })); }
+  catch(e){ console.error(sub+' skin load failed',e); if(req===subjectReq) loadFailed(VOXEL_MODELS[sub]?.title||sub, e, retry); return false; }
+  if(req!==subjectReq || S.mode!=='iv') return false;
+  lent||={ vm:S.voxelModel, sub:S.subject, group:three.chestGroup };
+  if(three.chestGroup) three.chestGroup.visible=false;
+  S.voxelModel=skins[sub].vm; S.subject=sub; three.chestGroup=skins[sub].wrap; three.chestGroup.visible=true; syncScene();
+  return true;
+}
+function endSkin(){
+  if(!lent) return; const { vm, sub, group }=lent; lent=null;
+  three.chestGroup.visible=false; S.voxelModel=vm; S.subject=sub; three.chestGroup=group; if(group) group.visible=true;
+}
 async function setSubject(sub){
-  const req=++subjectReq;
+  const req=++subjectReq; endSkin();
   const le=$('loadErr'); if(le) le.hidden=true;
   const sel=$('subjectSel'); const hint=$('subjectHint');
   S.voxelCache=S.voxelCache||{}; three.voxelMeshes=three.voxelMeshes||{};
@@ -989,6 +1018,7 @@ function restHeight(){ return restHeightOnReceptor() + receptorGap(); }
 function restHeightOnReceptor(){
   const vm=S.voxelModel;
   if(!vm) return 5;
+  if(vm.skinY) return voxelFlips()[1] ? vm.skinY[1] : -vm.skinY[0];   // the skin alone: it lies on its lowest point
   if(!vm.data) return (vm.extentMM[1]/2)/10;             // backend-only: no volume in the browser
   if(restFor!==vm){ restPts=skinSample(vm); restFor=vm; restKey=''; }
   const ch=jointsActive();
@@ -2600,7 +2630,7 @@ function setContent(c){
   const slices=(c==='slices');   // CT cross-sectional viewer (reconstructed transverse slices)
   document.body.classList.toggle('bay-flat', c!=='3d');   // (the room's 3D-only overlays step aside)
   const recons=(c==='recons');   // CT reconstruction planning / multiplanar viewer
-  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
+  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='fluoro'?430:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
   // switching the bay to 3D in CT defaults to Orbit (whole-scene view), not a fixed PoV
   if(!img && !slices && !recons && S.mode==='ct') setCTPov('orbit');
   // In CT with scouts acquired, the Image (Scout) view IS the scout window (AP+LAT
@@ -4439,7 +4469,7 @@ window.addEventListener('load',()=>{
            fluoroMode: (on) => fluoroApplyMode(on),
            mammoMode: (on) => mammoApplyMode(on),
            usMode: (on) => usApplyMode(on),
-           ivMode: (on) => ivApplyMode(on),
+           ivMode: (on) => ivApplyMode(on), endSkin,
            mriMode: (on) => mriApplyMode(on),
            dxaMode: (on) => { dxaApplyMode(on); dxaExamMode(on); } });
   // The tutorials drive the real UI, so they need the mode switch and the live state.
@@ -4519,7 +4549,7 @@ window.addEventListener('load',()=>{
       const tz=$('tubeZ'); if(tz) tz.value=S.tubeZ;
       updateGeomReadouts(); syncScene(); buckyFollow(); } });
   initMRI({ S, three });
-  initIV({ THREE, S, three, $, setSubject: (s) => setSubject(s), syncScene,
+  initIV({ THREE, S, three, $, showSkin, syncScene,
            phantomPose: () => ({ center: [S.objOff.x, restHeight() + S.objOff.y, S.objOff.z],
                                  flip: voxelFlips(), rot: objMat() }) });
   initUS({ THREE, S, three, setSubject: (s) => setSubject(s),

@@ -46,7 +46,7 @@ test('a textbook attempt runs all 21 steps, with nothing logged against it', () 
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
   assert.ok(A.cath.hubbed, 'threaded to the hub');
   IV.setTraction(A, false);
-  IV.withdrawNeedle(A, 40);
+  IV.withdrawNeedle(A, 60);
   IV.disposeNeedle(A);                          // into the sharps container
   IV.toggleClamp(A);                            // close
   IV.releaseTourniquet(A);
@@ -64,6 +64,18 @@ test('a textbook attempt runs all 21 steps, with nothing logged against it', () 
   assert.deepEqual(A.errors.map((e) => e.code), []);
   const s = IV.score(A);
   assert.ok(s.pass && s.total >= 95, JSON.stringify(s));
+});
+
+test('pushed in small strokes with rests between, the needle pierces as it does in one push', () => {
+  const steady = toSkin(); IV.setPitch(steady, 22); advanceUntil(steady, 25, (a) => a.pierce.front);
+  const slow = toSkin(); IV.setPitch(slow, 22);
+  for (let i = 0; i < 60 && !slow.pierce.front; i++) { IV.advance(slow, 0.4); run(slow, 0.5); }
+  assert.ok(slow.pierce.front, `through the vein without piercing it: tip ${slow.needle.tip[2].toFixed(1)} mm deep`);
+  assert.ok(Math.abs(slow.needle.s - steady.needle.s) < 0.8, `${slow.needle.s} against ${steady.needle.s}`);
+  // drawn back off it before it gives, the vein springs back whole
+  const off = toSkin(); IV.setPitch(off, 22); advanceUntil(off, 25, (a) => a.vein.dz > 0.4); assert.ok(!off.pierce.front);
+  run(off, 1); assert.ok(off.vein.dz > 0.35, 'dented for as long as the needle is held on it');
+  IV.advance(off, -4); run(off, 2); assert.ok(off.vein.dz < 0.02 && off.pierce.indent < 0.02, `${off.vein.dz}`);
 });
 
 test('the angle decides: 15-30° pierces clean, shallow shoves and goes through both walls, steep is logged', () => {
@@ -129,7 +141,7 @@ test('the closed system: opening the port with the clamp open bleeds and is a cr
   IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
-  IV.withdrawNeedle(A, 40);
+  IV.withdrawNeedle(A, 60);
   IV.removePortCap(A);                          // the clamp is still open
   run(A, 1);
   const codes = A.errors.map((e) => e.code);
@@ -210,7 +222,7 @@ test('the flush cannot push more than the syringe holds', () => {
   IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
-  IV.setTraction(A, false); IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
+  IV.setTraction(A, false); IV.withdrawNeedle(A, 60); IV.disposeNeedle(A);
   IV.toggleClamp(A); IV.releaseTourniquet(A);
   IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
   IV.removePortCap(A); IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
@@ -288,7 +300,7 @@ test('the withdrawal ends in the sharps container', () => {
   IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
-  IV.setTraction(A, false); IV.withdrawNeedle(A, 40);
+  IV.setTraction(A, false); IV.withdrawNeedle(A, 60);
   assert.ok(A.needle.shielded && !A.done.has('withdraw'), 'shielded, not yet put away');
   assert.equal(IV.disposeNeedle(A).ok, true);
   assert.ok(A.done.has('withdraw'));
@@ -301,7 +313,7 @@ test('blood backs up the line with the clamp open: slow past the needle, fast wi
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
   const b0 = A.line.blood; run(A, 1); const slow = A.line.blood - b0;
-  IV.withdrawNeedle(A, 40);
+  IV.withdrawNeedle(A, 60);
   const b1 = A.line.blood; run(A, 0.3); const fast = A.line.blood - b1;
   assert.ok(fast > slow * 3, `needle out fills faster: ${slow.toFixed(3)} vs ${fast.toFixed(3)} per`);
   run(A, 3);
@@ -318,7 +330,7 @@ test('the flush speed is judged against the gauge: over its rating, or under 1 m
     IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
     IV.setPitch(A, 8);
     for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
-    IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
+    IV.withdrawNeedle(A, 60); IV.disposeNeedle(A);
     IV.toggleClamp(A); IV.removePortCap(A); IV.releaseTourniquet(A);
     IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
     IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A); IV.aspirate(A, 1);
@@ -379,7 +391,7 @@ test('the port cap comes off right before the syringe goes on; out of order cost
   IV.setPitch(A, 12); advanceUntil(A, 4, (a) => a.cathTip === 'lumen');
   IV.setPitch(A, 8);
   for (let i = 0; i < 15 && !A.cath.hubbed; i++) IV.thread(A, 1);
-  IV.withdrawNeedle(A, 40); IV.disposeNeedle(A); IV.toggleClamp(A);
+  IV.withdrawNeedle(A, 60); IV.disposeNeedle(A); IV.toggleClamp(A);
   assert.equal(IV.STEP_IDS.indexOf('syringe') - IV.STEP_IDS.indexOf('portcap'), 1, 'the step before the syringe');
   assert.deepEqual(cfg.steps.map((x) => x.id), IV.STEP_IDS, 'the steps\' words are in the engine\'s order');
   assert.equal(IV.removePortCap(A).ok, false, 'Guided: not while the tourniquet is on');
@@ -428,7 +440,7 @@ function placed(A, enter, lower, thr) {
 }
 // on through the clamp, tourniquet, dressing, port and syringe to the pull-back
 function toFlush(A) {
-  IV.setTraction(A, false); IV.withdrawNeedle(A, 40); IV.disposeNeedle(A);
+  IV.setTraction(A, false); IV.withdrawNeedle(A, 60); IV.disposeNeedle(A);
   IV.toggleClamp(A); IV.releaseTourniquet(A);
   IV.placeDressing(A, 2); [0, 1, 2, 3].forEach((i) => IV.pressEdge(A, i));
   IV.removePortCap(A); IV.attachSyringe(A); IV.twistSyringe(A, 90); IV.toggleClamp(A);
@@ -609,4 +621,35 @@ test('gone in far before the flash shows, lowering the angle completes the flash
   IV.setPitch(A, 12);
   assert.ok(A.done.has('flash'), 'lowered: the step is done');
   assert.equal(IV.currentStep(A), 'thread');
+});
+
+// The room's own code needs a page to run in: what is checked is that it is written so.
+const room = readFileSync(new URL('../src/iv.js', import.meta.url), 'utf8');
+test('a press on a cue ring is on the thing it marks, whatever the ray through it meets', () => {
+  const down = room.slice(room.indexOf('function prepDown('), room.indexOf('const PREP_KINDS'));
+  for (const id of ['cueFlush', 'cueSwab', 'cuePad', 'cueTab']) {
+    assert.ok(room.includes(`id: '${id}'`), `${id} is drawn`);
+    assert.match(down, new RegExp(`onCue\\(e, [^)]*'${id}'`), `${id} is pressed by its ring`);
+  }
+});
+test('no touch button moves while the needle is in hand', () => {
+  assert.match(room, /keep = want\.has\('traction'\) \? \['up', 'down', 'thread'\]/);
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.ivtouch button\.wait\{display:block; visibility:hidden\}/);
+});
+test('held tight, a vein gives its flash every time; let go of between pushes, it rolls away', () => {
+  const push = (lateral, letGo) => {
+    const A = toSkin({ site: { lateral, depth: 3.51 } }); IV.setPitch(A, 23); let far = 0;
+    for (let n = 0; n < 64 && !A.flash.level && !A.ended; n++) {
+      if (letGo) IV.setTraction(A, true);
+      for (let i = 0; i < 5; i++) { IV.advance(A, 0.1); IV.update(A, 0.05); }
+      if (letGo) IV.setTraction(A, false);
+      run(A, 0.25); far = Math.max(far, Math.abs(A.vein.dy));
+    }
+    return { flash: A.flash.level > 0, errors: A.errors.length, far };
+  };
+  for (const lateral of [-0.2, 0, 0.3]) {
+    const a = push(lateral, false), b = push(lateral, true);
+    assert.ok(a.flash && !a.errors && a.far < 0.3, `held: ${JSON.stringify(a)}`);
+    assert.ok(b.errors && b.far > 3, `let go of: ${JSON.stringify(b)}`);
+  }
 });

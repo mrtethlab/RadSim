@@ -102,7 +102,7 @@ export async function buildRoom(api) {
     R3.kit.visible = true;
     KIT.setKit(R3, { at: v3.sub(toW(st.tip), v3.mul(dW, o.lift || 0)), dir: dW, up, hubX, flat, lying: R3.lying });
     KIT.drape(R3, flat > 0 ? R3.lying : null, hubX, tilt, flat || 1, swing);
-    KIT.layKit(R3, { thr, off, back: (st.withdrawn || 0) / 10, settled: flat >= 1, dip: flat, needle: !st.shielded && o.needle !== false, inLumen: st.flash > 0 && (st.cathAt === 'lumen' || st.thread > 0),
+    KIT.layKit(R3, { thr, off, back: (st.withdrawn || 0) / 10, settled: flat >= 1, dip: flat, needle: o.needle !== false && (!st.shielded || (o.away ?? 1) < 1), away: st.shielded ? 16 * (o.away ?? 1) ** 2 : 0, inLumen: st.flash > 0 && (st.cathAt === 'lumen' || st.thread > 0),
       line: st.line || 0, flash: st.flash, artery: o.artery, clampOpen: +(o.clampOpen ?? 1), portCap: true });
     KIT.uncap(R3, +(o.capOff || 0));
     KIT.conform(R3, limb.skin, flat >= 1);

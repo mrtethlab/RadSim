@@ -174,8 +174,8 @@ async function gunzip(url) {
   // (some servers undo the gzip themselves)
   return u[0] === 31 && u[1] === 139 ? new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : ab;
 }
-export async function loadPatient(M) {
-  const base = import.meta.env.BASE_URL + 'models/mrpatient/mrpatient';
+export async function loadPatient(M, name = 'mrpatient') {
+  const base = `${import.meta.env.BASE_URL}models/${name}/${name}`;
   const [j, ab] = await Promise.all([fetch(base + '.json').then((r) => r.json()), gunzip(base + '.bin.gz')]);
   const g = new THREE.Group(), tinted = (m) => { const q = m.clone(); q.color.setHex(0xffffff); q.vertexColors = true; return q; };
   const mat = { head: tinted(M.skin), hair: M.hair, body: tinted(M.skin), gown: tinted(M.gown), socks: M.sock }; let o = 0;

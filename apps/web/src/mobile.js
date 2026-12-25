@@ -147,6 +147,17 @@ export function initMobile(context) {
   // the mode classes are owned by ct.js applyMode; watching them here keeps that file's
   // involvement to nothing at all
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // a dialog of the room's (DXA's and MRI's forms, bolus tracking) opened from another page: the room comes to
+  // the front for it, and the page it was opened from after it (unseen there, it could not be answered)
+  let back = null;
+  const dialogs = ['ctBtrk', 'dxModal', 'mrModal'].map($).filter(Boolean);
+  const front = new MutationObserver(() => {
+    if (!isMobile() || !$('mtabs')?.classList.contains('show')) { back = null; return; }
+    const open = dialogs.some((d) => d.classList.contains('show'));
+    if (open && active !== 'bay') { back = active; setPage('bay'); }
+    else if (!open && back) { const to = back; back = null; if (active === 'bay') setPage(to); }
+  });
+  dialogs.forEach((d) => front.observe(d, { attributes: true, attributeFilter: ['class'] }));
   // what sits above the dock (the panel chips and their sheets) needs its height: each mode's differs
   const dock = $('mdock');
   if (dock) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', dock.offsetHeight + 'px')).observe(dock);
