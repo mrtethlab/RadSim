@@ -32,10 +32,20 @@ export function makeViews(A) {
   const text = (g, L, x, y, right, col = '#f2f3fa') => { g.textAlign = right ? 'right' : 'left'; L.forEach((t, i) => { const [s, c] = Array.isArray(t) ? t : [t, col]; g.fillStyle = '#000'; g.fillText(s, x + 1, y + i * 17.5 + 1); g.fillStyle = c; g.fillText(s, x, y + i * 17.5); }); g.textAlign = 'left'; };
   // what stands at the top: the study on the left, the name and the technique on the right, a line down if the two would meet
   const top = (g, l, r, W) => { const w = (t) => g.measureText(Array.isArray(t) ? t[0] : t || '').width; text(g, l, 6, 18); text(g, r, W - 8, w(l[0]) + w(r[0]) > W - 26 ? 35.5 : 18, true); };
-  const head = (x) => `${x?.pt.id || ''} ${(x?.study.desc || '').toUpperCase()}`.trim().slice(0, 34);
-  // the scanogram's place on its canvas: along the couch, and across it
+  const head = (x, acc) => `${x?.pt.id || ''} ${A.caseOf(x, acc).toUpperCase()}`.trim().slice(0, 34);
+  // as far as the couch can carry the patient either way: a scan can be planned anywhere in it, scouted or not
+  V.limits = () => { const [a, z] = b.reach(); return { lo: C.mm(z), hi: C.mm(a) }; };
+  /* What the two planning views reach from and to: the scanogram with some room round it, and as far as
+     any scan is planned past it. It stays as it is while a scan is being dragged. */
+  let held = null;
+  function span() {
+    const s = V.scano || { hi: 0, lo: -100 }; if (st.view === 'gantry') return s; if (drag?.plan && held) return held;
+    const m = Math.max(25, (s.hi - s.lo) * 0.06), P = A.els().filter((e) => !C.isScano(e) && !e.done && (C.isMain(e) || e.mode === 'S&V')).flatMap((e) => [e.s, e.e]);
+    return (held = { hi: Math.max(s.hi + m, ...P.map((p) => p + 20)), lo: Math.min(s.lo - m, ...P.map((p) => p - 20)) });
+  }
+  // the scanogram's place on its canvas: along the couch, and across it. In planning the largest Calib-FOV always fits in
   function placeOf(c, W, H) {
-    const s = V.scano || { hi: 0, lo: -100 }, sf = b.scoutFov(), v = view(c), L = s.hi - s.lo, lat = c === 'lat', k0 = Math.min(W / (lat ? L : sf), H / (lat ? sf : L)) * v.zoom, ox = W / 2 + v.px, oy = H / 2 + v.py, mid = (s.hi + s.lo) / 2;
+    const s = V.scano || { hi: 0, lo: -100 }, q = span(), room = q === s ? 0 : 10, sf = b.scoutFov(), v = view(c), L = s.hi - s.lo, lat = c === 'lat', L1 = q.hi - q.lo, S1 = q === s ? sf : Math.max(sf, C.DFOV.max) + 2 * room, k0 = Math.min(W / (lat ? L1 : S1), H / (lat ? S1 : L1)) * v.zoom, ox = W / 2 + v.px, oy = H / 2 + v.py, mid = (q.hi + q.lo) / 2;
     return { k: k0, lat, sf, L, s, x: lat ? (p) => ox + (mid - p) * k0 : (q) => ox + q * k0, y: lat ? (q) => oy - q * k0 : (p) => oy + (mid - p) * k0, pos: (px, py) => mid - (lat ? px - ox : py - oy) / k0, across: (px, py) => (lat ? (oy - py) / k0 : (px - ox) / k0) };
   }
   // a point (along, across) in either view
@@ -44,7 +54,7 @@ export function makeViews(A) {
     const { g, W, H } = frame(cv), T = placeOf(c, W, H), src = document.getElementById(c === 'lat' ? 'scoutLAT' : 'scoutAP'), e = A.els().find((q) => C.isScano(q) && (q.plane % 180 ? 'lat' : 'ap') === c), x = st.exam || st.last;
     const taken = e && (e.done || st.run?.idx.some((i) => st.exam.els[i] === e)); if (V.scano && src?.width && taken) { const [x0, y0] = pt(T, T.s.hi, T.lat ? T.sf / 2 : -T.sf / 2); g.drawImage(src, x0, y0, (T.lat ? T.L : T.sf) * T.k, (T.lat ? T.sf : T.L) * T.k); }
     if (!taken) return; if (plan) plan(g, T, W, H); const v = view(c);
-    top(g, [head(x)], [x?.name, ...(plan === drawPlan ? [] : [`${e.kv}kV/ ${e.ma}mA`, `${C.scanTime(e).toFixed(1)}s/2.0mm/1.0x2`])], W);
+    top(g, [head(x, x && A.accOf(e, x)), ...(x && plan !== drawPlan ? [A.accOf(e, x)] : [])], [x?.name, ...(plan === drawPlan ? [] : [`${e.kv}kV/ ${e.ma}mA`, `${C.scanTime(e).toFixed(1)}s/2.0mm/1.0x2`])], W);
     text(g, [`WL= ${Math.round(v.wl)}`, `WW= ${Math.round(v.ww)}`], 6, H - 26); text(g, [T.lat ? 'H' : 'R'], 6, H / 2 + 5); g.textAlign = 'center'; g.fillStyle = '#f2f3fa'; g.fillText(T.lat ? 'P' : 'F', W / 2, H - 8); g.textAlign = 'left'; marks(g, c, (m) => pt(T, m[0], m[1]), 1);
   }
   const boxOf = (e) => { const f = (e.dfov ?? C.cfovMM(e.cfov)) / 2; return { s: e.s, e: e.e, a: e.cx - f, b: e.cx + f, la: e.cy - f, lb: e.cy + f, lean: Math.tan((e.tilt || 0) * Math.PI / 180) }; };
@@ -53,7 +63,8 @@ export function makeViews(A) {
   const poly = (g, L, close = true) => { g.beginPath(); L.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); if (close) g.closePath(); g.stroke(); };
   const gem = (g, [x, y], r, fill) => { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); if (fill) g.fill(); else { g.save(); g.fillStyle = '#000'; g.fill(); g.restore(); g.stroke(); } };
   function drawPlan(g, T, W, H) {
-    const cur = A.cur(), F = C.cfovMM(cur?.cfov || 'L') / 2; g.setLineDash([2, 6]); g.lineWidth = 1; g.strokeStyle = '#4f9d6b'; for (const q of [-F, F]) { const [p0, p1] = T.lat ? [[0, T.y(q)], [W, T.y(q)]] : [[T.x(q), 0], [T.x(q), H]]; poly(g, [p0, p1], false); } g.setLineDash([]);
+    // the green lines: the Calib-FOV, which is as wide as a D-FOV can be before the next one up is needed
+    const cur = A.cur(), F = C.cfovMM((cur && C.isMain(cur) ? cur : A.els().find((e) => C.isMain(e) && !e.done))?.cfov || 'L') / 2; g.setLineDash([3, 5]); g.lineWidth = 1.5; g.strokeStyle = '#5cc486'; for (const q of [-F, F]) { const [p0, p1] = T.lat ? [[0, T.y(q)], [W, T.y(q)]] : [[T.x(q), 0], [T.x(q), H]]; poly(g, [p0, p1], false); } g.setLineDash([]);
     if (st.grid) { g.strokeStyle = '#ffffff2e'; for (let p = Math.ceil(T.s.lo / 50) * 50; p <= T.s.hi; p += 50) poly(g, [pt(T, p, -T.sf / 2), pt(T, p, T.sf / 2)], false); for (let q = -250; q <= 250; q += 50) poly(g, [pt(T, T.s.lo, q), pt(T, T.s.hi, q)], false); }
     const no = new Map(A.rows().map(({ e }, n) => [e, n + 1]));
     if (st.scannedPos) for (const e of st.exam?.els || []) if (e.done && !C.isScano(e)) { g.fillStyle = '#2fd3f033'; if (C.isMain(e)) { g.beginPath(); corners(e, T).forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.fill(); } else { g.strokeStyle = '#2fd3f0'; g.setLineDash([5, 4]); poly(g, [pt(T, e.s, -F), pt(T, e.s, F)], false); g.setLineDash([]); } }
@@ -63,6 +74,7 @@ export function makeViews(A) {
     const L = corners(cur, T), mx = (L[0][0] + L[2][0]) / 2, my = (L[0][1] + L[2][1]) / 2; poly(g, L); for (const [x, y] of L) { gem(g, [x + 9 * Math.sign(x - mx), y], 5, true); gem(g, [x, y + 9 * Math.sign(y - my)], 5, true); }
     const [s0, , , e0] = L; label(g, one(cur.s), T.lat ? s0 : [Math.min(L[0][0], L[1][0]), L[0][1]], T.lat ? 20 : cur.s > cur.e ? 18 : -8, T.lat ? -14 : 7); label(g, one(cur.e), T.lat ? e0 : [Math.min(L[3][0], L[2][0]), L[3][1]], T.lat ? 20 : cur.s > cur.e ? -8 : 18, T.lat ? -14 : 7);
     if (T.lat) { const h = handle(cur, T); gem(g, h, 9, false); g.textAlign = 'center'; g.font = 'bold 13px Arial'; g.fillStyle = '#fff'; g.fillText(`${one(cur.tilt)}deg.`, h[0], h[1] < 76 ? h[1] + 24 : h[1] - 16); g.textAlign = 'left'; g.font = '14px Arial'; }
+    if (st.wave && T.lat && cur.exp.on) wave(g, T, W, H, cur);
   }
   const lineHalf = (e) => (A.els().find((q) => C.isMain(q) && !q.done)?.dfov ?? 240) / 2;
   const handle = (e, T) => { const L = corners(e, T); return [(L[1][0] + L[2][0]) / 2, (L[1][1] + L[2][1]) / 2]; };
@@ -83,14 +95,14 @@ export function makeViews(A) {
   const eText = (e, ma, r) => [`${C.isDE(e) ? '135/80' : e.kv}kV/ ${Math.round(ma)}mA`, `${e.rot}s/${(+r.thk).toFixed(1)}mm/${e.rowMM}x${e.rows}`, ...(C.isHel(e) ? [`HP${C.hpOf(e).toFixed(1)}`] : [])];
   function slice(cv, c) {
     const { g, W, H } = frame(cv), v = view('slice');
-    if (scanning()) { const f = document.getElementById('film'), e = st.run.el; if (f?.width) { const s = Math.min(W / f.width, H / f.height); g.drawImage(f, (W - f.width * s) / 2, (H - f.height * s) / 2, f.width * s, f.height * s); } const p = -(b.ct.tablePos || 0); top(g, [head(st.exam)], [st.exam.name, ['Not for Diagnosis', YEL], ...eText(e, st.run.plan?.ma || 0, e.recons.a1)], W); text(g, [`S:(${one(p)})`, ...(e.flags.ce ? ['CE'] : [])], 6, H - 26); place.slice = null; return; }
+    if (scanning()) { const f = document.getElementById('film'), e = st.run.el; if (f?.width) { const s = Math.min(W / f.width, H / f.height); g.drawImage(f, (W - f.width * s) / 2, (H - f.height * s) / 2, f.width * s, f.height * s); } const p = -(b.ct.tablePos || 0); top(g, [head(st.exam, A.accOf(e)), A.accOf(e)], [st.exam.name, ['Not for Diagnosis', YEL], ...eText(e, st.run.plan?.ma || 0, e.recons.a1)], W); text(g, [`S:(${one(p)})`, ...(e.flags.ce ? ['CE'] : [])], 6, H - 26); place.slice = null; return; }
     if (!pick || !have(pick)) { place.slice = null; return; } k = clamp(k, 0, have(pick) - 1); paintSlice(g, W, H, pick, k, v, 'slice'); marks(g, 'slice', toPx('slice'), 1);
   }
   // seen from the head instead of the feet, an axial image is turned left for right
   function turned(im, on) { if (!on) return im; if (im.vfh) return im.vfh; const d = new Float32Array(im.data.length); for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) d[y * im.w + x] = im.data[y * im.w + im.w - 1 - x]; return (im.vfh = { ...im, data: d }); }
   function paintSlice(g, W, H, i, n, v, c) {
     const im = turned(b.reconImage(i.e, i.r, n), i.r.viewing === 'VFH'), e = i.e.e, pl = i.r.plane === 'coronal' || i.r.plane === 'sagittal' ? i.r.plane : null; drawImg(g, im, i.e.muWater, v, W, H, fovOf(i) / im.w, c, `${i.key}/${n}/`);
-    top(g, [head(i.x), `Img ${n + 1}/${b.reconSpan(i.e, i.r).count}`], [i.x.name, ...(jobOf(i) && c === 'slice' ? [['Not for Diagnosis', YEL]] : []), ...eText(e, i.e.sentMA, i.r), ...(e.flags.ecg ? [`${Math.round((e.phase[0] + e.phase[1]) / 2)}% R-R`] : [])], W);
+    top(g, [head(i.x, i.e.acc), ...(i.e.acc ? [i.e.acc] : []), `Img ${n + 1}/${b.reconSpan(i.e, i.r).count}`], [i.x.name, ...(jobOf(i) && c === 'slice' ? [['Not for Diagnosis', YEL]] : []), ...eText(e, i.e.sentMA, i.r), ...(e.flags.ecg ? [`${Math.round((e.phase[0] + e.phase[1]) / 2)}% R-R`] : [])], W);
     text(g, [`${i.r.kernel || ''} ${i.r.aidr && i.r.aidr !== 'OFF' ? 'AIDR 3D ' + i.r.aidr : ''}`.trim(), pl ? pl[0].toUpperCase() + pl.slice(1) : `S:(${one(-im.pos)})`, `WL= ${Math.round(v.wl)}`, `WW= ${Math.round(v.ww)}`, ...(e.flags.ce ? ['CE'] : [])], 6, H - 78); text(g, [pl === 'sagittal' ? 'A' : i.r.viewing === 'VFH' ? 'L' : 'R'], 6, H / 2 + 5);
   }
   // an image on its own canvas, for a film or a saved screen
@@ -110,7 +122,7 @@ export function makeViews(A) {
   function sv(cv) {
     const { g, W, H } = frame(cv); if (!st.sv) return; const v = view('sv'), im = svIm(), e = st.sv.el; drawImg(g, im, st.sv.mono.muW, v, W, H, st.sv.fov / im.w, 'sv', `sv${st.sv.pos}/${(st.sv.n = flatOf === st.sv.last ? st.sv.n : (st.sv.n || 0) + 1)}/`); st.sv.last = flatOf; const T = place.sv;
     if (st.roi && (st.view === 'sure' || st.view === 'mon')) for (const { r, name, col } of list()) { const R = Math.max(3, st.sure.size / 2 * T.k), x = T.x + r.x * T.k, y = T.y - r.y * T.k; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); if (st.sure.shape === 'Circle') g.arc(x, y, R, 0, 7); else g.rect(x - R, y - R, 2 * R, 2 * R); g.stroke(); if (list().length > 1) { g.fillStyle = col; g.fillText(name, x + R + 4, y - R + 4); } }
-    top(g, [head(st.exam)], [st.exam?.name, `${e.kv}kV/ ${e.ma}mA`, `${e.rot}s/2.0mm/0.5x4`], W); text(g, ['R'], 6, H / 2 + 5); text(g, [`S:(${one(st.sv.pos)})`, `WL= ${Math.round(v.wl)}`, `WW= ${Math.round(v.ww)}`, ...(st.sv.ce ? ['CE'] : [])], 6, H - (st.sv.ce ? 61 : 43)); marks(g, 'sv', toPx('sv'), 1);
+    top(g, [head(st.exam, A.accOf(e)), A.accOf(e)], [st.exam?.name, `${e.kv}kV/ ${e.ma}mA`, `${e.rot}s/2.0mm/0.5x4`], W); text(g, ['R'], 6, H / 2 + 5); text(g, [`S:(${one(st.sv.pos)})`, `WL= ${Math.round(v.wl)}`, `WW= ${Math.round(v.ww)}`, ...(st.sv.ce ? ['CE'] : [])], 6, H - (st.sv.ce ? 61 : 43)); marks(g, 'sv', toPx('sv'), 1);
   }
   // the CT value against time
   function graph(cv) {
@@ -122,11 +134,14 @@ export function makeViews(A) {
   // the ECG monitor's signal, while a gated scan is in the plan
   function ecg(cv) { const { g, W, H } = frame(cv), q = b.ecg.signal(); g.fillStyle = '#0a0a10'; g.fillRect(0, 0, W, H); b.ecg.trace(g, 0, 0, W, H, { sec: 4, color: '#7dff9a' }); g.font = 'bold 13px Arial'; g.fillStyle = q ? '#7dff9a' : RED; g.fillText(q ? `ECG  II   ${Math.round(q.hr)} bpm` : 'ECG  No signal', 8, 17); }
   setInterval(() => { if (st.open) for (const cv of A.scr.querySelectorAll('canvas[data-c="ecg"]')) ecg(cv); }, 45);
-  // the tube current along the scan, as the scanner will modulate it
-  function curve(cv) {
-    const { g, W, H } = frame(cv), e = A.cur(), i = A.slotOf(e); g.fillStyle = '#0a0a10'; g.fillRect(0, 0, W, H); if (!e) return; const P = (i >= 0 && b.profile(i)) || [C.estMA(e), C.estMA(e)], top = Math.max(e.exp.max, ...P) * 1.15, x0 = 54, x1 = W - 16, y0 = 14, y1 = H - 40, X = (f) => x0 + f * (x1 - x0), Y = (v) => y1 - v / top * (y1 - y0);
-    g.strokeStyle = '#c9cbe0'; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([5, 4]); g.strokeStyle = '#a3a5bb'; g.fillStyle = '#c9cbe0'; g.font = '12px Arial'; for (const [t, v] of [['Max', e.exp.max], ['Min', e.exp.min]]) { poly(g, [[x0, Y(v)], [x1, Y(v)]], false); g.fillText(`${t} ${v}`, 4, Y(v) + 4); } g.setLineDash([]);
-    g.strokeStyle = YEL; g.lineWidth = 2; const up = e.e < e.s, Q = up ? P : [...P].reverse(), S = 60; g.beginPath(); for (let j = 0; j <= S; j++) { const f = j / S * (Q.length - 1), a = Math.floor(f), z = Math.min(Q.length - 1, a + 1), u = f - a, w = u * u * (3 - 2 * u), v = Q[a] + (Q[z] - Q[a]) * w; g[j ? 'lineTo' : 'moveTo'](X(j / S), Y(v)); } g.stroke(); g.fillStyle = '#f2f3fa'; g.fillText(one(e.s), x0, y1 + 18); g.textAlign = 'right'; g.fillText(one(e.e), x1, y1 + 18); g.textAlign = 'center'; g.fillText('mm', (x0 + x1) / 2, y1 + 18); g.textAlign = 'left';
+  // the tube current along the scan as the scanner will modulate it, over the lateral scanogram
+  function wave(g, T, W, H, e) {
+    const i = A.slotOf(e), P = (i >= 0 && b.profile(i)) || [C.estMA(e), C.estMA(e)], top = Math.ceil(Math.max(e.exp.max, ...P) / 100) * 100, y0 = 62, y1 = H - 62, Y = (m) => y1 - m / top * (y1 - y0), x0 = 58;
+    g.font = 'bold 13px Arial'; g.lineWidth = 1; g.strokeStyle = '#ffffffb0'; g.setLineDash([4, 5]); for (let m = 0; m <= top; m += 100) poly(g, [[x0, Y(m)], [W - 8, Y(m)]], false); g.setLineDash([]);
+    g.textAlign = 'right'; for (let m = 0; m <= top; m += 100) label(g, m, [x0 - 6, Y(m)], 5, 0); label(g, 'mA', [x0 - 6, y0], -12, 0); g.textAlign = 'left';
+    // from the first slice to the last, smooth between the levels it was measured at
+    const Q = e.e < e.s ? P : [...P].reverse(), S = 80, L = Array.from({ length: S + 1 }, (_, j) => { const f = j / S * (Q.length - 1), a = Math.floor(f), z = Math.min(Q.length - 1, a + 1), u = f - a; return [T.x(e.s + (e.e - e.s) * j / S), Y(Q[a] + (Q[z] - Q[a]) * u * u * (3 - 2 * u))]; });
+    g.lineJoin = 'round'; g.strokeStyle = '#000a'; g.lineWidth = 5; poly(g, L, false); g.strokeStyle = YEL; g.lineWidth = 2.5; poly(g, L, false); g.lineJoin = 'miter';
   }
 
   /* ---- measuring: points in mm on the image they were made on */
@@ -143,7 +158,7 @@ export function makeViews(A) {
   function value(c, m) { const T = place[c]; if (!T?.im) return null; const { im, muW, mmPx } = T, q = m.pts.map(([x, y]) => [im.w / 2 + x / mmPx, im.h / 2 - y / mmPx]), [a, z] = [q[0], q.at(-1)]; if (m.kind === 'point') return stats(im, muW, mmPx, () => true, [a[0], a[1], a[0] + 0.01, a[1] + 0.01]); const cx = (a[0] + z[0]) / 2, cy = (a[1] + z[1]) / 2, R = Math.hypot(a[0] - z[0], a[1] - z[1]) / 2; return m.kind === 'circ' ? stats(im, muW, mmPx, (x, y) => (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= R * R, [cx - R, cy - R, cx + R, cy + R]) : stats(im, muW, mmPx, () => true, [Math.min(a[0], z[0]), Math.min(a[1], z[1]), Math.max(a[0], z[0]), Math.max(a[1], z[1])]); }
   V.measure = (kind) => { V.tool = kind ? { kind, pts: [], c: null } : null; }; V.clear = () => { V.marks = []; V.tool = null; };
 
-  V.paint = () => { for (const cv of A.scr.querySelectorAll('canvas[data-c]')) { const c = cv.dataset.c, box = cv.closest('[data-v]'); if (box) box.classList.toggle('sel', kind(c) === V.sel || c === V.sel); ({ lat: () => scano(cv, 'lat', st.view === 'plan' ? drawPlan : st.view === 'gantry' ? null : drawCouch), ap: () => scano(cv, 'ap', st.view === 'plan' ? drawPlan : null), last: () => { const w = lastScano(); if (w) scano(cv, w); else frame(cv); }, slice: () => slice(cv), sv: () => sv(cv), graph: () => graph(cv), ecg: () => ecg(cv), curve: () => curve(cv) })[c]?.(); } };
+  V.paint = () => { for (const cv of A.scr.querySelectorAll('canvas[data-c]')) { const c = cv.dataset.c, box = cv.closest('[data-v]'); if (box) box.classList.toggle('sel', kind(c) === V.sel || c === V.sel); ({ lat: () => scano(cv, 'lat', st.view === 'plan' ? drawPlan : st.view === 'gantry' ? null : drawCouch), ap: () => scano(cv, 'ap', st.view === 'plan' ? drawPlan : null), last: () => { const w = lastScano(); if (w) scano(cv, w); else frame(cv); }, slice: () => slice(cv), sv: () => sv(cv), graph: () => graph(cv), ecg: () => ecg(cv) })[c]?.(); } };
 
   /* ---------------------------------------------------------------- windows, zoom */
   const applyWin = (c) => { const v = view(c); if (c === 'lat' || c === 'ap') b.windowScouts(v.ww, v.wl, c === 'lat' ? 'scoutLAT' : 'scoutAP'); };
@@ -169,20 +184,20 @@ export function makeViews(A) {
   V.targets = (e) => (st.all && C.isMain(e) ? A.els().filter((q) => C.isMain(q) && !q.done) : [e]);
   // a change of plan by (along, across) mm from where the drag began
   function apply(d, dp, dc) {
-    if (st.move === 'along') dc = 0; if (st.move === 'across') dp = 0; const r1 = (v) => Math.round(v), s = V.scano;
+    if (st.move === 'along') dc = 0; if (st.move === 'across') dp = 0; const r1 = (v) => Math.round(v), s = d.limits;
     for (const [e, o] of d.from) {
       if (d.how === 'move') { const w = clamp(r1(dp), s.lo - Math.min(o.s, o.e), s.hi - Math.max(o.s, o.e)); e.s = o.s + w; e.e = o.e + w; if (C.isMain(e)) e[d.T.lat ? 'cy' : 'cx'] = clamp(r1(o[d.T.lat ? 'cy' : 'cx'] + dc), -200, 200); }
-      else if (!d.edge) { const F = C.cfovMM(e.cfov); if (dc) e.dfov = clamp(r1((o.dfov ?? F) + 2 * d.side * dc), 50, F); }
+      else if (!d.edge) { const F = C.cfovMM(e.cfov); if (dc) e.dfov = clamp(r1((o.dfov ?? F) + 2 * d.side * dc), C.DFOV.min, C.DFOV.max); }
       else { const F = C.cfovMM(e.cfov), p = clamp(r1(o[d.edge] + dp), s.lo, s.hi), other = o[d.edge === 's' ? 'e' : 's'], up = o.e >= o.s, a = d.edge === 's' ? (up ? Math.min(p, other - 1) : Math.max(p, other + 1)) : up ? Math.max(p, other + 1) : Math.min(p, other - 1); e.s = o.s; e.e = o.e;
-        if (C.isVol(e) || C.isDyn(e)) { if (d.edge === 's') { e.s = o.e; e.e = a; C.settle(e); [e.s, e.e] = [e.e, e.s]; } else e.e = a; } else e[d.edge] = a; if (dc && d.side) e.dfov = clamp(r1((o.dfov ?? F) + 2 * d.side * dc), 50, F); }
+        if (C.isVol(e) || C.isDyn(e)) { if (d.edge === 's') { e.s = o.e; e.e = a; C.settle(e); [e.s, e.e] = [e.e, e.s]; } else e.e = a; } else e[d.edge] = a; if (dc && d.side) e.dfov = clamp(r1((o.dfov ?? F) + 2 * d.side * dc), C.DFOV.min, C.DFOV.max); }
     }
   }
   A.root.addEventListener('pointerdown', (e) => {
-    const cv = e.target.closest?.('canvas[data-c]'), knob = e.target.closest?.('[data-knob]'); if (knob) { e.preventDefault(); drag = { knob: knob.dataset.knob, x: e.clientX, y: e.clientY }; return; } if (!cv || ['graph', 'curve', 'ecg'].includes(cv.dataset.c)) return;
+    const cv = e.target.closest?.('canvas[data-c]'), knob = e.target.closest?.('[data-knob]'); if (knob) { e.preventDefault(); drag = { knob: knob.dataset.knob, x: e.clientX, y: e.clientY }; return; } if (!cv || ['graph', 'ecg'].includes(cv.dataset.c)) return;
     const c = kind(cv.dataset.c), p = local(cv, e); e.preventDefault(); document.activeElement?.blur?.(); V.sel = c; drag = { c, cv: cv.dataset.c, p, x: e.clientX, y: e.clientY, ww: view(c).ww, wl: view(c).wl, k, px: view(c).px, py: view(c).py };
     if (e.button === 2) { drag.how = 'win'; } else if (V.tool) { const t = V.tool; t.c ||= c; if (t.c === c) { const q = mmAt(c, cv, p); if (q) { t.at = tag(c); if (t.kind === 'angle') { t.pts.push(q); if (t.pts.length === 3) finish(t); drag.how = 'none'; } else if (t.kind === 'point') { t.pts = [q]; finish(t); drag.how = 'none'; } else { t.pts = [q, q]; drag.how = 'mark'; } } } }
     else if (c === 'sv' && st.roi && ['sure', 'mon'].includes(st.view)) { const T = place.sv, m = T && list().find(({ r }) => near(p, [T.x + r.x * T.k, T.y - r.y * T.k], Math.max(16, st.sure.size / 2 * T.k + 8))); if (m && !(st.sure.lock && st.view === 'sure')) { drag.how = 'roi'; drag.r = m.r; drag.o = { ...m.r }; V.held = m.r; } }
-    else if (st.view === 'plan' && (c === 'lat' || c === 'ap')) { if (st.run) return; const h = grab(c, cv, p); if (h) { Object.assign(drag, h, { plan: true, from: V.targets(h.e).map((q) => [q, { s: q.s, e: q.e, cx: q.cx, cy: q.cy, dfov: q.dfov, tilt: q.tilt }]) }); } else drag.how = 'pan'; }
+    else if (st.view === 'plan' && (c === 'lat' || c === 'ap')) { if (st.run) return; const h = grab(c, cv, p); if (h) { Object.assign(drag, h, { plan: true, limits: V.limits(), from: V.targets(h.e).map((q) => [q, { s: q.s, e: q.e, cx: q.cx, cy: q.cy, dfov: q.dfov, tilt: q.tilt }]) }); } else drag.how = 'pan'; }
     else drag.how = c === 'slice' ? 'page' : 'pan'; A.live();
   });
   const finish = (t) => { if (t.kind === 'vari') { V.tool = null; A.dlg.vari(t.pts); } else { V.marks.push({ ...t }); V.tool = { kind: t.kind, pts: [], c: null }; } };

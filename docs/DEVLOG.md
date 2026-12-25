@@ -8,6 +8,18 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
+### CT, the Cannon console: orders, a box that leaves the scout, the mA on the picture, and its own sound
+- **Accession numbers.** The appointment list has a second order for the first patient, and several orders of one patient can be ticked. Scan Details has an Accession No. list for each scan, and its images, raw data and queues are filed under that order. When the exam ends, only the orders that were scanned are marked completed.
+- **SureStart put in by hand works.** A helical added after a SureStart started with P, so the monitor said nothing followed it. The scan after a monitor is now always an A (`triggered`, `chain` in `core/ctConsole2.js`). Two more faults in the same flow: the injector never started, because only scans marked CE started it, and New Scan put the helical above the shoulders instead of over the protocol's own range.
+- **Planning.** The front scout is on the left and the side one on the right. The box can go past the scout, as far as the couch can travel. The green lines are the Calib-FOV of the scan being planned; past them, dragged or typed, the next size up is used when the button is let go. 500 mm is the end, and the view always has room for it.
+- **The mA curve** is drawn on the side scout, over dashed mA lines, instead of in a window.
+- **Protocol comments** say what each scan is and where it goes, for every scan of every protocol. The waveform on that tab is gone.
+- **The Cannon's scan sound** (`warble` in `audio/ctSounds.js`) is made in the browser, from measurements of a recording: a tone near 2.24 kHz in pulses 102 ms apart, softer and without the hiss. Each CT system has its own default sound, and keeps the one picked for it.
+- **The room.** Both systems use the same four couch keys. The Cannon has two more, for table left and right as seen from the feet. CT system and Interface are right under the scan buttons.
+- **The tutorial's patient step** says what to press, in order. OK in the list looks off until a line is picked.
+- **Found on the way:** the exam's start date was tomorrow's in the evening (it was in UTC).
+- **Checked:** the whole home-made SureStart exam in the running app, triggered at 180 HU, with the helical 71 mm past the scout and filed under the second order; green lines read from the picture before, during and after a drag at each size; the Cannon tutorial start to finish on the production build; a phone. `npm test`: 654 passing, nine new, proved on ten faults put back.
+
 ### IV placement: a room, new models, hands that touch, and blood that flows; a loading screen everywhere
 - **A loading screen** (`loading.js`) blurs the app while a room, a patient, a console or an animation loads. The page opens on the menu: it used to show X-ray mode for a moment, because start-up lays that mode out first and only went to the menu at the end.
 - **The room** (`ivRoom.js`): the patient on a stretcher in a procedure room, the arm on a board and a pillow, the supplies on a prep table beside it.

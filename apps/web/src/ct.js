@@ -96,6 +96,16 @@ function inOut(out) {
     '<g transform="translate(' + x + ' 0)" fill="#fff"><path d="M0 20 H8 V31 L5.5 35.5 H0 Z M0 51.5 H5.5 L8 56 V67 H0 Z"/><path d="M-3 40.5 C-2 38.6 2 38.6 3.2 40.4 C9 39 15 39.4 21 40.6 L27.5 38.6 V47.5 H-3 Z"/>' +
     (out ? '<path d="M12 25.6 H18.5 V21 L27 28 L18.5 35 V30.4 H12 Z"/>' : '<path d="M27 25.6 H20.5 V21 L12 28 L20.5 35 V30.4 H27 Z"/>') + '</g></svg>';
 }
+// one of the Cannon's two oval keys that slide the couch sideways, as they are seen from the patient's feet:
+// the patient end-on, moved off the couch top towards where the arrow points
+function slideKey(right) {
+  const id = right ? 'ctkR' : 'ctkL', m = right ? 1 : -1, x = 23 + 2.6 * m, c = 23 - 2.6 * m;
+  return '<svg viewBox="0 0 46 56" aria-hidden="true"><defs><linearGradient id="' + id + '" x1="0.1" y1="0" x2="0.75" y2="1"><stop offset="0" stop-color="#5fd0ff"/><stop offset=".45" stop-color="#1fb0f8"/><stop offset="1" stop-color="#0a93ee"/></linearGradient></defs>' +
+    '<ellipse cx="23" cy="28" rx="21.5" ry="26.5" fill="#0b56d6" stroke="#0a0d18" stroke-width="1.6"/><ellipse cx="23.8" cy="28" rx="18.6" ry="24" fill="url(#' + id + ')"/><path d="M10 17 C13 9.5 18 6 24 5.6" fill="none" stroke="#e6f8ff" stroke-opacity=".75" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<g fill="none" stroke="#0c3aa8" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M' + (x - 6.5 * m) + ' 18.6 H' + (x + 6.5 * m) + ' M' + (x + 2.8 * m) + ' 15.2 L' + (x + 6.8 * m) + ' 18.6 L' + (x + 2.8 * m) + ' 22"/>' +
+    '<path d="M' + (x - 9) + ' 32 C' + (x - 9) + ' 28.6 ' + (x - 5) + ' 26.2 ' + x + ' 26.2 C' + (x + 5) + ' 26.2 ' + (x + 9) + ' 28.6 ' + (x + 9) + ' 32 C' + (x + 9) + ' 34.4 ' + (x + 7) + ' 35 ' + (x + 5) + ' 35 H' + (x - 5) + ' C' + (x - 7) + ' 35 ' + (x - 9) + ' 34.4 ' + (x - 9) + ' 32 Z M' + (x - 3.6) + ' 34.800 V30.4 C' + (x - 3.6) + ' 28.4 ' + (x + 3.6) + ' 28.4 ' + (x + 3.6) + ' 30.4 V34.8" stroke-width="1.9"/>' +
+    '<path d="M' + (c - 9.5) + ' 43.4 V39.4 H' + (c + 9.5) + ' V43.4"/></g></svg>';
+}
 // Button glyphs, drawn exactly to spec.
 const SYM = {
   // START: an equilateral diamond with a centre vertical line touching top & bottom vertices
@@ -121,7 +131,7 @@ const SYM = {
        '<path d="M42 28 V36 M42.6 38 V51 M35.4 23 H32.6 M48.6 23 H51.4 M37.4 18.4 L35.6 16.6 M46.6 18.4 L48.4 16.6 M37.4 27.6 L35.6 29.4 M46.6 27.6 L48.4 29.4"/>' +
        '<path d="M40 14.4 H44" stroke-width="2.6" stroke-linecap="butt"/></g><circle cx="46.6" cy="42" r=".9" fill="#04123c"/></svg>',
   // TABLE IN / OUT: the pair of curved keys either side of the height keys, the couch going through the bore
-  tableIn: inOut(false), tableOut: inOut(true),
+  tableIn: inOut(false), tableOut: inOut(true), tableLeft: slideKey(false), tableRight: slideKey(true),
   // TABLE UP / DOWN: an up/down arrow over a reclining patient on the couch.
   tableUp: '<svg viewBox="0 0 24 24" aria-hidden="true">' +
            '<path class="stroke" d="M7 8 L12 3.5 L17 8"/><path class="stroke" d="M12 3.7 L12 10"/>' +
@@ -479,6 +489,8 @@ function injectSymbols() {
   set('ctIsocentre', SYM.iso);
   set('ctTableIn', SYM.tableIn);
   set('ctTableOut', SYM.tableOut);
+  set('ctTableLeft', SYM.tableLeft);
+  set('ctTableRight', SYM.tableRight);
   set('ctTableUp', SYM.tableUp);
   set('ctTableDown', SYM.tableDown);
   const msi = ctx.$('ctMoveScanIcon'); if (msi) msi.innerHTML = SYM.moveScan;
@@ -833,7 +845,7 @@ function wireCTSettings() {
         : 'Table moving…');
     });
   });
-  // direction pad (Cannon), or the in and out keys (General Electrons) — nudge the couch (10 mm/press); hold to auto-repeat
+  // the in and out keys, and on the Cannon the two that slide it sideways — nudge the couch (10 mm/press); hold to auto-repeat
   const STEP = 1;                       // world unit per press (= 10 mm)
   wireHoldRepeat($('ctPosRow'), 'button[data-dir]', (b) => {
     // lateral limit = the tighter of bore clearance and the vendor spec (General Electrons: no lateral
@@ -849,6 +861,7 @@ function wireCTSettings() {
       case 'down': { const nz = clampPatientZ(p.z + STEP);
                      if (nz === p.z) setHint('Table at its physical travel limit (' + tableSpec().travelMM + ' mm).');
                      p.z = nz; S.ct.tablePos = (S.ct.isoZ - nz) * MM_PER_UNIT; break; }   // out (-S)
+      // left and right as they are seen from the patient's feet (−x: the patient's own right, lying face up)
       case 'left':  p.x = Math.max(-xLim, p.x - STEP); break;   // clamp so the couch clears the bore
       case 'right': p.x = Math.min(xLim, p.x + STEP); break;
     }
@@ -942,7 +955,7 @@ function wireCTConsole() {
     // would acquire with half-swapped geometry (wrong FOV/isocentre)
     if (S.subjectLoading) { setHint('Subject model still loading — try again in a moment.'); return; }
     if (S.ct.phase === 'idle') {
-      // scout workflow: dpad → Zero Table → (Cannon: Move to Scan) → START
+      // scout workflow: couch keys → Zero Table → (Cannon: Move to Scan) → START
       if (!S.ct.isocentred) { flashIso(); setHint('Zero the table first — press the Zero Table button.'); return; }
       if (!atMoveTarget() && !scoutsMoveThemselves()) { setHint('Move the table to the scout start first — press the flashing MOVE TO SCAN button.'); return; }
       startScouts();
@@ -2684,7 +2697,7 @@ export function ctApplyVendor() {
   // Console layout. Cannon: TABLE (couch reposition) on the top button row, Move-to-Scan on the
   // row below. General Electrons: no couch reposition, so Move-to-Scan (pill-shaped) takes the TABLE slot on the
   // top row and the second row is dropped.
-  ctx.$('ctPosRow')?.classList.toggle('electrons', elec);       // its couch only goes in and out, up and down
+  ctx.$('ctPosRow')?.classList.toggle('electrons', elec);       // its couch does not slide sideways
   const con = ctx.$('ctConsole');
   if (con) {
     con.classList.toggle('electrons', elec);
@@ -5323,6 +5336,8 @@ const bridge = {
   windowScouts(ww, wl, only) { for (const [id, d] of [['scoutAP', lastAP], ['scoutLAT', lastLAT]]) { if (only && id !== only) continue; const cv = ctx.$(id); cv.scoutW = ww; cv.scoutL = wl; if (d || lastAP || lastLAT) drawScout(cv, d || lastAP || lastLAT); } },
   layoutScouts: () => layoutScouts(), showScouts: (on) => showScouts(on),
   // the couch: where a group starts, whether it stands at a position, and a glide to one
+  // (and the first and last position it can reach)
+  reach: () => [clampTablePosMM(-1e5), clampTablePosMM(1e5)],
   startOf: (i) => groupStartPos(grp(i)), near: (mm) => Math.abs(ctx.S.ct.tablePos - clampTablePosMM(mm)) <= 1, moving: () => movingToScan, glide: (mm) => (movingToScan ? Promise.resolve() : glideCouch(clampTablePosMM(mm), {})), moveSpeed: () => tableSpec().moveSpeedMMPS,
   scoutFov: () => scoutFov(), couchHeight: () => (ctPatientY() - backDropU() - FLOOR_Y) * MM_PER_UNIT, get scoutReady() { return ctx.S.ct.scoutsReady; },
   // the group's own mA along its range, as the scan will modulate it

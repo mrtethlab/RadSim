@@ -788,8 +788,9 @@ export const CONSOLE2_STEPS = [
   {
     sel: '.c2 [data-a="appoint"]',
     title: 'Who is on the couch?',
-    text: 'Start with the patient. Press <b>Appoint.</b> to open the list, which fills in the details for '
-      + 'you. <b>Emergency</b> is for a patient who cannot wait.',
+    text: '<ol><li>Press <b>Appoint.</b> to open the list.</li><li>Click the line <b>QUILL, MARLOW</b>, CT '
+      + 'Chest.</li><li>Press <b>OK</b>.</li></ol>The page fills in by itself. <b>Emergency</b> is for a '
+      + 'patient who cannot wait.',
     before: cxOpen(),
     goal: { label: 'Load QUILL, MARLOW from the list', done: () => CC()?.state.pt.id === '7002' || !!ccx() },
   },

@@ -51,13 +51,13 @@ export const Sound=(()=>{
   let scanSrc=null;
   // (the CT room's own sounds are made, not loaded: audio/ctSounds.js)
   const ct=makeCtSounds(()=>{ init(); return ctx; });
-  function startScan(name,rot){ if(name==='ctScan'){ stopScan(); ct.scan(rot); return; }
+  function startScan(name,rot){ if(name==='ctScan'||name==='ctCannon'){ stopScan(); if(name==='ctCannon') ct.cannon(); else ct.scan(rot); return; }
     const key=(name&&buf[name])?name:'buzz'; if(!ctx||!buf[key])return;
     stopScan(); const s=ctx.createBufferSource(); s.buffer=buf[key]; s.loop=true; s.connect(ctx.destination);
     try{s.start();}catch(e){} scanSrc=s; }
   function stopScan(){ ct.scanStop(); if(scanSrc){ try{scanSrc.stop();}catch(e){} scanSrc=null; } }
   // one-shot preview of a scan sound (for the sound picker)
-  function preview(name){ if(name==='ctScan'){ stopScan(); ct.scan(0.5); setTimeout(()=>ct.scanStop(),1500); return; } const key=(name&&buf[name])?name:'buzz'; if(!ctx||!buf[key])return;
+  function preview(name){ if(name==='ctScan'||name==='ctCannon'){ startScan(name,0.5); setTimeout(()=>ct.scanStop(),1500); return; } const key=(name&&buf[name])?name:'buzz'; if(!ctx||!buf[key])return;
     const s=ctx.createBufferSource(); s.buffer=buf[key]; s.connect(ctx.destination); try{s.start(); s.stop(ctx.currentTime+Math.min(1.2, buf[key].duration*6));}catch(e){} }
   // Table-motor loop. Looped (no time-stretch) to fill any movement duration, with
   // short fades so start/stop never clicks. rate pitch-shifts it (a clean resample)
