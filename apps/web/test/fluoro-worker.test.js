@@ -95,3 +95,20 @@ test('the fracture fragment, sent once, moves with the pulses and goes home when
   const d = pulse({ fragMove: { ...fragmentMove(frag, { lat: 0, ant: 0, prox: 0, rot: 0 }), v: 2 } });
   for (let k = 0; k < a.length; k++) assert.equal(d[k], a[k], 'reduced to anatomic: the scanned ankle, exactly');
 });
+
+test('iodine shows wherever it is, the first place of a vessel or an organ included', () => {
+  // a 12.8 cm cube of water with a kidney in the middle of it, its outer half at place 0 (the cortex:
+  // core/contrastFlow.js) and its inner half at place 255; the same iodine in both
+  const N = 64, data = new Uint8Array(N * N * N).fill(3), sVol = new Uint8Array(N * N * N), KID = 13, NS = 256;
+  for (let k = 16; k < 48; k++) for (let j = 26; j < 38; j++) for (let i = 16; i < 48; i++) { const q = (k * N + j) * N + i; data[q] = KID; if (i >= 32) sVol[q] = 255; }
+  send({ type: 'init', dims: [N, N, N], vs: [0.2, 0.2, 0.2], vsMM: [2, 2, 2], data, center: [0, 0, 0], flip: [false, false, false] });
+  send({ type: 'svol', sVol, ns: NS });
+  const a = pulse({}), iod = new Float32Array(53 * NS); iod.fill(8, KID * NS, KID * NS + NS);      // 8 mg/ml, about 250 HU
+  const b = pulse({ iod, svNS: NS });
+  // the kidney is +/-3.2 cm at the isocentre, magnified 1.65; a pixel is 0.24 cm
+  const at = (u, v) => { const k = Math.round((v / 23 + 0.5) * 96 - 0.5) * 96 + Math.round((u / 23 + 0.5) * 96 - 0.5); return Math.log(b[k] / a[k]); };
+  const left = at(-2.6, 0), right = at(2.6, 0);
+  assert.ok(right < -0.1, `iodine at place 255 darkens the picture (${right.toFixed(3)})`);
+  assert.ok(Math.abs(left - right) < 0.1 * Math.abs(right), `and at place 0 by as much (${left.toFixed(3)} against ${right.toFixed(3)})`);
+  assert.equal(at(-8, 0), 0, 'and nothing changes beside the kidney');
+});

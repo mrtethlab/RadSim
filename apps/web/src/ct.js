@@ -638,9 +638,9 @@ function wireModeToggle() {
       // opens nothing
       if ((card.dataset.mode === 'editor' || card.dataset.real)
         && document.body.classList.contains('mobile')) return;
-      ctOpenMode(card.dataset.mode, () => {
+      ctOpenMode(card.dataset.mode, (changed) => {
         if (card.dataset.real) ctx.setRealistic?.(card.dataset.real);
-        else if (card.dataset.mode === 'xray') ctx.onXrayOpen?.();        // the x-ray room opens on a PA hand
+        else if (card.dataset.mode === 'xray') ctx.onXrayOpen?.(changed);        // the x-ray room opens on a PA hand
       });
     });
   });
@@ -653,7 +653,7 @@ const ROOMS = { xray: 'the x-ray room', ct: 'the CT room', fluoro: 'the operatin
   dxa: 'the bone density room', iv: 'the IV room', mri: 'the MRI room', editor: 'the model editor' };
 const seen = new Set();
 export function ctOpenMode(mode, then) {
-  const go = () => { applyMode(mode); then?.(); };
+  const go = () => { const changed = applyMode(mode); then?.(changed); };
   if (seen.has(mode)) { go(); return Promise.resolve(); }
   seen.add(mode); return opening('Loading ' + (ROOMS[mode] || 'the room'), go);
 }
@@ -687,7 +687,9 @@ function resetCTSession(keepView = false, keepCouch = false) {
 }
 
 let booted = false;
+// Returns whether the room had to change the patient (app.js ensureSubject).
 function applyMode(mode) {
+  let changed = false;
   if (mode !== 'ct') console_?.leave();
   ctx.onModeChange?.(mode);       // e.g. the Trainer ends its session when the room changes
   // Walking out of the room ends the study. The bolus, the barium and the solved timelines
@@ -731,7 +733,7 @@ function applyMode(mode) {
      for every visitor who never leaves the menu, which is the cost this exists to avoid. */
   if (booted) {
     Sound.need(mode);
-    if (mode === 'xray' || mode === 'ct' || mode === 'fluoro' || mode === 'editor') ctx.ensureSubject?.();
+    if (mode === 'xray' || mode === 'ct' || mode === 'fluoro' || mode === 'editor') changed = !!ctx.ensureSubject?.(mode);
   }
   document.body.classList.toggle('mode-ct', mode === 'ct');
   document.body.classList.toggle('mode-xray', mode === 'xray');
@@ -782,6 +784,7 @@ function applyMode(mode) {
   ctx.editorMode?.(mode === 'editor');  // enter/leave the Model Editor overlay + 3D preview
   ctx.syncScene();
   updateCTReadouts();
+  return changed;
 }
 
 function wireCTSettings() {

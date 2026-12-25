@@ -21,6 +21,11 @@ export const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mes
 
 /* Opacity for a whole object: its materials are made its own and transparent the first time,
    so fading one object never fades another that shared a material. */
+/* The app's own equipment under a film's lamps, which are brighter than a room's: its paint taken down. */
+export function subdue(k, ...groups) {
+  const done = new Set();
+  for (const g of groups) g.traverse((o) => { const m = o.material; if (m?.isMeshStandardMaterial && !done.has(m)) { done.add(m); m.color.multiplyScalar(k); } });
+}
 export function setOpacity(obj, a) {
   obj.traverse((o) => {
     if (!o.material) return;

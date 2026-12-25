@@ -122,7 +122,6 @@ export const ACTS = {
     'Window presets': (P) => P.click('#ctWLPresets button', { nth: 2 }),
   },
   contrast: {
-    'Contrast needs vessels': subject('Chest'),
     'Scouts first': scouts(),
     'The contrast injector': (P) => P.click('#ctrstTab'),
     Power: (P) => P.click('#ctrstOn'),
@@ -131,7 +130,7 @@ export const ACTS = {
     'The patient': (P) => P.slide('#ctrstHr'),
     'Timing the scan': async (P) => { await P.click('#ctScanGroups tr.sg-row:first-child td:last-child span'); await P.click('#ctPop button', { has: 'olus track' }); },
     'Try an injection': (P) => P.click('#ctrstGo'),
-    'Run the study': async (P) => { await scouts(500)(P); await P.until(() => document.querySelector('#ctBtrk.show'), 30000); await pause(1500); await P.shot('contrast-track'); await P.click('#ctBtrk canvas'); await P.click('#ctBtrk button', { has: 'start tracking' }); await done(P, 120000); },
+    'Run the study': async (P) => { await scouts(500)(P); await P.until(() => document.querySelector('#ctBtrk.show'), 30000); await pause(1500); await P.shot('contrast-track'); await P.click('#ctBtrk button', { has: 'start tracking' }); await done(P, 120000); },
   },
   console: {
     'Ask what a button does': ask('.cc', 'nav:schedule'),
@@ -183,7 +182,6 @@ export const ACTS = {
     Saving: (P) => P.click('#edSaveSession'),
   },
   fluoro: {
-    'A subject that moves': subject('Chest / abdo'),
     'The pedal': pedal,
     'Pulse rate': (P) => P.click('#flPpsSeg button:not(.on)'),
     'Intensifier or flat panel': (P) => P.click('#flFpd'),

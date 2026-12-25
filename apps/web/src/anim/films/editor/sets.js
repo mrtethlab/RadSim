@@ -9,8 +9,9 @@
              100 cm above the receptor, the image on the receptor
      fluoro  the C-arm (carm.js, the app's OEK) round the same model on a stretcher */
 import * as THREE from 'three';
-import { std, mesh, beamCone, rayLines, setOpacity } from '../../kit/stage.js';
-import { buildRoom, buildTubeHead } from '../../../room.js';
+import { std, mesh, beamCone, rayLines, setOpacity, subdue } from '../../kit/stage.js';
+import { buildRoom, buildTubeHead, drawTubeScreen } from '../../../room.js';
+import { dress } from '../../../studio.js';
 import { buildCarm, flex, CARM } from '../../../carm.js';
 import { RGB, SLICE, ZE, hex } from './data.js';
 import { capMeshFrame, wearShorts } from '../capFrame.js';
@@ -217,7 +218,7 @@ export function buildSets(api, S, D) {
   const head = buildTubeHead(tube);
   tube.lookAt(0, 0, 0); tube.rotateX(Math.PI / 2); tube.rotateY(-Math.PI / 2);
   room.updateMatrixWorld(true);
-  r.placeColumn(head.mount.getWorldPosition(new THREE.Vector3()), -80);
+  r.placeColumn(head); drawTubeScreen(head); dress(api.renderer, room); subdue(0.66, room);
   // the image on the receptor (drawn just over the tray, under the tabletop)
   const img = canvasTex(D.proj.w, D.proj.h);
   const imgPlane = new THREE.Mesh(new THREE.PlaneGeometry(D.proj.w * D.proj.px, D.proj.h * D.proj.px), new THREE.MeshBasicMaterial({ map: img.tex, toneMapped: false }));

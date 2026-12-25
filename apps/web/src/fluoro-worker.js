@@ -222,12 +222,9 @@ function traceMu(ox, oy, oz, dx, dy, dz) {
             if (c > 0) { m0 += c * muBa0; m1 += c * muBa1; m2 += c * muBa2; }
           }
         }
-        if (iV) {
-          const b = iV[di];
-          if (b) {
-            const c = iodLut[id * svNS + b];
-            if (c > 0) { m0 += c * muIo0; m1 += c * muIo1; m2 += c * muIo2; }
-          }
+        if (iV) {   // (place 0 is a place like any other: the kidney's cortex, the first of a vessel)
+          const c = iodLut[id * svNS + iV[di]];
+          if (c > 0) { m0 += c * muIo0; m1 += c * muIo1; m2 += c * muIo2; }
         }
         A3[0] += m0 * seg; A3[1] += m1 * seg; A3[2] += m2 * seg;
       }

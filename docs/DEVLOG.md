@@ -6,6 +6,21 @@ handoff document and is not committed.)
 
 ---
 
+## 2026-12-25
+
+### X-ray: a room, new equipment, and the trunk first in CT and fluoroscopy
+- **One room for every set-up** (`core/xrayRoom.js`, `room.js`, `xrayBay.js`): table, wall stand, ceiling tube and stool all stand in it, with a control window, two doors, a bench, a lead-apron rack and a tiled ceiling. The receptor stays where the physics has it and the room is laid round it, so no image changes. Walls hide when the camera is behind them. The X-RAY ON lamps light with the beam. The walls are fetched when the room is first opened.
+- **New models after reference pictures**: aluminium rails with a bridge and a white carriage, a five-part column with ribbed hoses, a tube head with a touchscreen in a frame of handles, a thin floating tabletop on a three-tier pedestal, and a brushed wall stand with a lit crown and curved tilt handles behind the bucky. The app's own badge is on the table.
+- **The tube's touchscreen** reads the projection, kV, mAs, field, SID and angles, and stays upright when the tube is level. The head stays level on its column at every angle.
+- **The free detector lies on the foot end of the table.** Turned, it stands on a foam wedge. For a level beam the patient lies on a pad. The table goes down when the tube needs the height. How the mode works is unchanged.
+- **Views.** Each set-up opens on its own view, nearer for a head, a chest or an arm.
+- **CT and fluoroscopy open on Chest / abdo / pelvis**, x-ray on the hand. Each room remembers the patient last chosen in it, and x-ray lays its protocol out again when you come back.
+- **Contrast in fluoroscopy.** It works; one fault was found. The beam's worker skipped the first place of every vessel and organ, so the kidney's cortex never filled. On the live picture the iodine is faint in the abdomen, where the automatic control goes to about 110 kV; DSA shows it clearly.
+- **Tutorials**: the contrast and fluoroscopy ones no longer ask for a patient that is already on the table. The robot that clicks through them (`tools/click_tutorials.mjs`) used to pass when it had checked nothing; it now fails.
+- **Found on the way:** a portable chest or a hand chosen right after a pasting study stayed in the study's set-up, because pasting let go of the room too late.
+- **The animations** of x-ray, ultrasound and the model editor use the new equipment.
+- **Checked:** all 113 projections looked at as they open, and every set-up from several sides, with the tube at 90° to either side, the plate tilted and the SID at its limits; the tube's own view; a phone. The table set-up draws in fewer calls than the CT room (257 against 490). `npm test`: 667 passing, seven new, proved on eight faults put back. All 14 tutorials clicked through on the production build, and the six this touches at phone size.
+
 ## 2026-12-24
 
 ### CT, the Cannon console: orders, a box that leaves the scout, the mA on the picture, and its own sound — [#118](https://github.com/mrtethlab/RadSim/pull/118)
