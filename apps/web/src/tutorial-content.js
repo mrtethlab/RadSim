@@ -46,7 +46,7 @@ const drawer = (panel, tab, subject) => {
     if (document.body.classList.contains('tut-on') && $(panel).classList.contains('open') !== open) $(tab).click();
   };
 };
-const injectorOpen = drawer('ctrstPanel', 'ctrstTab', 'chest');
+const injectorOpen = drawer('ctrstPanel', 'ctrstTab', 'chestabdopelvis');
 // the injector's own screen, on the page a step is about
 const pumpOn = (page) => async () => { await injectorOpen(true)(); if ($('pumpAsk')?.getAttribute('aria-pressed') === 'true') $('pumpAsk').click(); $(page)?.click(); };
 const bariumOpen = drawer('giPanel', 'giTab', 'chestabdopelvis');
@@ -54,6 +54,13 @@ const customCount = () => [...($('subjectSel')?.options || [])]
   .filter((o) => /^Custom:/.test(o.textContent)).length;
 
 // ---------------------------------------------------------------- X-RAY
+// The trunk on the table (chest / abdo / pelvis: a heart, vessels, breathing, a gut), for a room whose
+// last patient was another one. A model in `keep` is left where it is.
+async function trunk(mode, keep = ['chestabdopelvis']) {
+  const sel = $('subjectSel'); if (!sel || S().mode !== mode || keep.includes(S().subject)) return;
+  sel.value = keep[0]; sel.dispatchEvent(new Event('change', { bubbles: true }));
+  for (let i = 0; i < 200 && S().subject !== keep[0]; i++) await new Promise((r) => setTimeout(r, 100));
+}
 export const XRAY_STEPS = [
   {
     sel: '.bay',
@@ -68,8 +75,8 @@ export const XRAY_STEPS = [
     view: '3d',
     text: 'Choose where the patient is imaged.<ul><li><b>Wall stand</b>: standing up.</li><li><b>Table</b>: '
       + 'lying down, with the receptor under the tabletop.</li><li><b>Seated</b>: on a stool, with the arm '
-      + 'on the receptor.</li><li><b>Free detector</b>: the part rests right on the plate.</li></ul>At the '
-      + 'wall stand and the table, the receptor follows the tube.',
+      + 'on the receptor.</li><li><b>Free detector</b>: right on the plate, at the foot of the '
+      + 'table.</li></ul>At the wall stand and the table, the receptor follows the tube.',
     goal: {
       label: 'Click another set-up',
       arm: () => S().room,
@@ -1034,12 +1041,9 @@ export const CONTRAST_STEPS = [
   {
     sel: '#subjectGrp',
     title: 'Contrast needs vessels',
-    text: 'Contrast goes into a vein and travels round the body. It needs a model with blood vessels. The '
-      + 'chest, the chest / abdo / pelvis and the head and neck have them.',
-    goal: {
-      label: 'Load the chest',
-      done: () => S().subject === 'chest' || S().subject === 'chestabdopelvis',
-    },
+    before: () => trunk('ct', ['chestabdopelvis', 'chest']),
+    text: 'Contrast goes into a vein and travels round the body, so the model needs blood vessels. Chest / '
+      + 'abdo / pelvis is on the table and has them. So do the chest and the head and neck.',
   },
   {
     sel: ['#ctIsocentre', '#ctMoveScan', '#ctStart'],
@@ -1061,7 +1065,7 @@ export const CONTRAST_STEPS = [
     goal: {
       label: 'Open the injector',
       when: () => !$('ctrstPanel')?.classList.contains('blocked'),
-      unless: 'Go back to the first step and load the chest.',
+      unless: 'Go back to the first step. It puts a model with vessels on the table.',
       done: () => $('ctrstPanel')?.classList.contains('open'),
     },
   },
@@ -1181,8 +1185,8 @@ export const CONTRAST_STEPS = [
     view: 'image',
     title: 'Run the study',
     before: injectorOpen(false),
-    text: 'Press <b>MOVE TO SCAN</b>, then <b>START</b>. In the tracking window, put the circle on the vessel '
-      + 'and start tracking. That gives the injection too. The scan starts by itself when the contrast arrives. '
+    text: 'Press <b>MOVE TO SCAN</b>, then <b>START</b>. In the tracking window, check the circle is on the '
+      + 'aorta and start tracking. That gives the injection too. The scan starts by itself when the contrast arrives. '
       + '<b>SCANNING PHASE</b> starts it early.',
     goal: {
       label: 'Run the scan',
@@ -1380,12 +1384,7 @@ export const BARIUM_STEPS = [
 
 // ---------------------------------------------------------------- FLUOROSCOPY
 // where every part of the C-arm and the workstation stands, as one value to compare
-// a patient with a heart, vessels and breathing, for whoever skipped choosing one
-const flTrunk = async () => {
-  const sel = $('subjectSel'); if (!sel || S().mode !== 'fluoro' || S().subject === 'chestabdopelvis') return;
-  sel.value = 'chestabdopelvis'; sel.dispatchEvent(new Event('change', { bubbles: true }));
-  for (let i = 0; i < 200 && S().subject !== 'chestabdopelvis'; i++) await new Promise((r) => setTimeout(r, 100));
-};
+const flTrunk = () => trunk('fluoro');
 const armed = (f) => JSON.stringify([f.orbital, f.tilt, f.wig, f.lift, f.ext, f.long, f.tower]);
 export const FLUORO_STEPS = [
   {
@@ -1398,12 +1397,9 @@ export const FLUORO_STEPS = [
     sel: '#subjectGrp',
     title: 'A subject that moves',
     phone: '3d',
-    text: 'Fluoroscopy shows movement, so pick a model that moves. Chest / abdo / pelvis has breathing, a '
-      + 'beating heart and a working gut.',
-    goal: {
-      label: 'Load Chest / abdo / pelvis',
-      done: () => S().subject === 'chestabdopelvis',
-    },
+    before: flTrunk,
+    text: 'Fluoroscopy shows movement. Chest / abdo / pelvis is on the table: it breathes, its heart beats '
+      + 'and its gut works. You can choose another model here.',
   },
   {
     sel: '#flPedalRow',

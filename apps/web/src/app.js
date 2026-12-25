@@ -53,7 +53,9 @@ import { initMammo, mammoApplyMode, mammoSyncScene, mammoImageToBay } from './ma
 import { initUS, usApplyMode, usSyncScene, usImageToBay, usPointer } from './ultrasound.js';
 import { initIV, ivApplyMode, ivSyncScene, ivPointer, ivWheel } from './iv.js';
 import { initMRI, mriApplyMode, mriSyncScene } from './mri.js';
-import { buildRoom, buildTubeHead, ROOM_GAP, TABLE_FLOOR, WALL_FLOOR, SEATED_FLOOR } from './room.js';
+import { buildRoom, buildTubeHead, drawTubeScreen } from './room.js';
+import { ROOM_GAP, WALL_FLOOR, PLATE, headTurn } from './core/xrayRoom.js';
+import { dress } from './studio.js';
 import { initDXA, dxaApplyMode, dxaSyncScene, dxaImageToBay, dxaReportToBay, dxaMirror } from './dxa.js';
 import { initDxaExam, dxaExamMode } from './dxaExam.js';
 import { initDxaEdit } from './dxaEdit.js';
@@ -180,6 +182,7 @@ function initScene(){
   const collLCD=buildTubeHead(tube);
   rig.add(tube);
   const room=buildRoom(scene,{aecCells:AEC_CELLS});
+  dress(renderer, tube, room.group);
 
   // central ray
   const crGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
@@ -532,7 +535,11 @@ async function setSubject(sub){
   }
   if(req!==subjectReq) return;          // a newer request has been made: this one is only cached
   if(patho && patho.vm!==vm) clearPathology();   // the last patient's lesion goes with them
+  const rad=roomRad(S.room);
   S.voxelModel=vm; S.subject=sub;
+  // (the x-ray room steps back for a long patient, unless the view has been moved in or out by hand)
+  if(S.mode==='xray' && three.getOrbit && Math.abs(three.getOrbit().rad-rad)<0.5) three.setOrbitRad(roomRad(S.room));
+  if(ROOM_PATIENT[S.mode]) S.roomSubject[S.mode]=sub;
   syncBoneViewUI();                     // (bones only carries over to the next model that has bone)
   if(S.boneView) ensureBoneMesh(sub).then(()=>{ if(S.subject===sub){ applyPhotoSkin(); syncScene(); } });
   // Phones: one material volume resident at a time. A desktop keeps every subject it has
@@ -593,10 +600,23 @@ function resetStudyState(){
   if($('giPanel')) giApply();
 }
 
-/* Load the current subject if nothing is loaded yet. Called on entry to the rooms that image
-   whatever subject is selected (x-ray, CT, fluoro, the editor); the others choose their own. */
-function ensureSubject(){
-  if(!S.voxelModel && !S.subjectLoading) setSubject(S.subject||'hand');
+/* The patient a room opens on: the one last chosen in it this session, or its own first one (the trunk
+   in CT and fluoroscopy, a hand in x-ray). Called on entry to the rooms that image whatever subject is
+   selected (x-ray, CT, fluoro, the editor); the others choose their own. Returns whether the patient on
+   the table had to be changed for it. */
+const ROOM_PATIENT={ xray:'hand', ct:'chestabdopelvis', fluoro:'chestabdopelvis' };
+function ensureSubject(mode){
+  if(mode==='xray') needBay();
+  const want=S.roomSubject[mode] || ROOM_PATIENT[mode] || S.subject || 'hand', change=want!==S.subject;
+  if(change || (!S.voxelModel && !S.subjectLoading)) setSubject(want);
+  return change;
+}
+/* The x-ray room from the home screen: a PA hand (the seated bucky) the first time. A protocol already
+   chosen this session is kept, and laid out again if its patient has been off the table since. */
+function openXray(changed){
+  if(!S.protocol) return applyProtocol(findProtocol('Upper extremity','PA hand'), 'Upper extremity');
+  const p=findProtocol(S.protocol.part, S.protocol.proj);
+  if(changed && p?.subject===S.roomSubject.xray) applyProtocol(p, S.protocol.part);
 }
 
 /* Photo-textured display skin. Purely cosmetic: the attenuation always comes from the
@@ -683,6 +703,7 @@ function registerCustomSubject(key, title, vm, meshGroup){
   opt.textContent='Custom: '+title;
 }
 function unregisterCustomSubject(key){
+  for(const m in S.roomSubject) if(S.roomSubject[m]===key) delete S.roomSubject[m];
   if(S.subject===key) setSubject('hand');
   delete VOXEL_MODELS[key];
   if(S.voxelCache) delete S.voxelCache[key];
@@ -1207,6 +1228,7 @@ const S = {
   // oid is DERIVED, not set: it is the air gap under the object, i.e. the height offset.
   // It used to be a stepper that changed only this number — the geometry never moved, so
   // magnification never changed, which is what "OID is broken" meant.
+  roomSubject:{},              // the patient last chosen in each room (ensureSubject)
   room:'detector',             // the x-ray set-up: 'table' | 'wall' | 'detector' (room.js, setRoom)
   spread:0.45, sid:100, oid:0, tubeZ:0, tubeX:0, angLM:0, angCC:0,
   objRot:{x:0,y:0,z:0},        // generic object rotate/tilt (deg) — applies to any subject
@@ -2137,15 +2159,18 @@ function syncScene(){
   // slider's own value, which is the room's, tilted the tube while the bucky moved under it
   const aim=tubeFrame().iso;
   three.tube.position.set(src[0],src[1],src[2]);
-  three.tube.lookAt(three.rig.localToWorld(new THREE.Vector3(...aim))); three.tube.rotateX(Math.PI/2);
-  three.tube.rotateY(-Math.PI/2);  // square the housing with the light field it projects (field W along x, L along z)
-  // seated, the ceiling rails run across to the wall stand's column (room.js), and the housing turns
-  // with them; the collimator box's 0 there has its screen and handle at 9 o'clock (the column at
-  // 12), still square with its field
-  const seated=S.mode==='xray' && S.room==='seated';
-  three.tube.rotateY(seated ? Math.PI/2 : 0);
-  three.collLCD.coll.rotation.y=COLL_BOX_SIGN*(S.collRot||0)*Math.PI/180 + (seated ? SEATED_BOX_YAW : 0);   // the box turns with its field
-  updateCollimatorLCD();           // live LCD strip: filter / field size / status / SID
+  // the head square with the light field it projects (the drum along the patient, the screen on the
+  // operator's side; seated, the screen and the collimator's face at 9 o'clock, the stand at 12), tipped
+  // over with the beam
+  const D=_tD.set(aim[0]-src[0],aim[1]-src[1],aim[2]-src[2]).normalize(), seated=S.mode==='xray' && S.room==='seated';
+  three.tube.quaternion.setFromUnitVectors(_tY, D).multiply(seated ? HEAD_SEATED : HEAD_Q);
+  // and level on its column: turned about the beam for an angle across the table, as the column would be
+  // turned, while the box stays square with its field
+  three.tube.updateMatrixWorld(true);
+  const te=three.tube.matrixWorld.elements, turn=S.mode==='xray' ? headTurn([-te[8],-te[9],-te[10]], [te[4],te[5],te[6]]) : 0;
+  three.tube.rotateY(-turn);
+  three.collLCD.coll.rotation.y=COLL_BOX_SIGN*(S.collRot||0)*Math.PI/180 - turn;   // the box turns with its field
+  three.tube.updateMatrixWorld(true); updateCollimatorLCD();
   three.cr.geometry.setFromPoints([new THREE.Vector3(...src), new THREE.Vector3(...aim)]);
   three.cr.geometry.attributes.position.needsUpdate=true;
 
@@ -2159,6 +2184,7 @@ function syncScene(){
   // dim the room when the light is on so the projected field reads clearly
   three.amb.intensity = on ? 0.5 : 0.9;
   three.key.intensity = on ? 0.5 : 0.9;
+  three.rim.intensity = 0.35;               // (a room with lamps of its own puts these three down again, below)
   three.cr.visible = !on;                       // crosshair now comes from the lamp
   three.lf.visible=false; three.lfFill.visible=false; three.lfCross.visible=false; three.beam.visible=false;
   updateDetector();                             // receptor size (25x30 / 43x43)
@@ -2253,29 +2279,19 @@ function updateCookie(){
   t.cookieTex.needsUpdate=true;
 }
 
-/* Redraw the collimator's touchscreen when its values change: the light-field size (the
-   collimation sliders), filtration, mode/status and the actual SID. */
+/* Redraw the tube's touchscreen and the collimator's strip when what they read has changed: the
+   projection, the technique, the light field, the distance and the angles. */
 function updateCollimatorLCD(){
   const L=three.collLCD; if(!L) return;
-  const fx=(S.collX||0).toFixed(1), fz=(S.collZ||0).toFixed(1), sid=Math.round(S.sid||100);
-  const r=S.collRot||0, rot=r===0 ? '0°' : Math.abs(r)+'° '+(r>0?'CW':'CCW');   // as the panel's readout
-  const k=fx+'x'+fz+'@'+sid+'/'+r; if(k===L.last) return; L.last=k;
-  const g=L.cv.getContext('2d'), W=L.cv.width, H=L.cv.height;
-  const grad=g.createLinearGradient(0,0,0,H); grad.addColorStop(0,'#0e2236'); grad.addColorStop(1,'#08131f');
-  g.fillStyle=grad; g.fillRect(0,0,W,H);
-  g.fillStyle='#16324c'; g.fillRect(0,0,W,52);
-  g.textAlign='left'; g.fillStyle='#cfe7f7'; g.font='bold 26px Arial'; g.fillText('Manual',20,35);
-  g.textAlign='right'; g.fillStyle='#5fe08a'; g.fillText('Ready',W-20,35);
-  g.textAlign='center'; g.fillStyle='#ffffff'; g.font='bold 58px Arial';
-  g.fillText(fx+' × '+fz,W/2,138);
-  g.fillStyle='#8fb3cc'; g.font='24px Arial'; g.fillText('cm field  ·  rotation '+rot,W/2,172);
-  g.fillStyle='#1d3b57'; g.fillRect(16,200,W/2-24,84); g.fillRect(W/2+8,200,W/2-24,84);
-  g.fillStyle='#8fb3cc'; g.font='22px Arial'; g.fillText('SID',W/4+4,232); g.fillText('Filter',W*3/4-4,232);
-  g.fillStyle='#ffffff'; g.font='bold 32px Arial'; g.fillText(sid+' cm',W/4+4,270); g.fillText('0 mm Cu',W*3/4-4,270);
-  L.tex.needsUpdate=true;
+  const up=S.mode==='xray' ? L.shell.matrixWorld.elements[1] : 0;       // (the head's long axis, up or down: a level beam)
+  const r=S.collRot||0, ang=[[S.angCC,'CC'],[S.angLM,'LM']].filter(([v])=>v).map(([v,k])=>fmtAng(v,k)).join('  ') || '0\u00b0';
+  const o={ proj:S.protocol?.proj || 'Manual', part:S.protocol?.part || 'Radiography', place:S.room==='table' ? 'Table' : S.room==='detector' ? 'Detector' : 'Wall',
+    kv:S.kv, mas:aecActive() ? 'AEC' : S.mas.toFixed(S.mas<10 ? 1 : 0), fx:(S.collX||0).toFixed(1), fz:(S.collZ||0).toFixed(1), sid:Math.round(S.sid||100),
+    rot:r===0 ? '0\u00b0' : Math.abs(r)+'\u00b0 '+(r>0 ? 'CW' : 'CCW'), angle:ang, side:Math.abs(up)>0.7 ? Math.sign(up) : 0 };
+  const k=JSON.stringify(o); if(k===L.last) return; L.last=k; drawTubeScreen(L,o);
 }
 
-/* ---- THE ROOM SET-UP (room.js): table, wall stand or free detector ----
+/* ---- THE ROOM SET-UP (room.js, core/xrayRoom.js): table, wall stand or free detector ----
    The wall stand stands the physics frame upright: physics +y (toward the tube) becomes the
    room's +z, physics +z (the head) becomes up, so the patient stands facing the tube with the
    receptor behind them. Only in the x-ray room; every other mode shares the patient group and
@@ -2293,8 +2309,11 @@ const B0={x:0,z:0};
 function BK(){ return S.mode==='xray' && (S.room==='table'||S.room==='wall') ? S.bucky : B0; }   // (the seated bucky is tilted flat, and stays put)
 const BUCKY_SPEED=30;                       // cm/s, the motor's
 const COLL_ROT_DETENT=5;                    // deg: the collimator clicks into square within this of 0
+// the tube head over a flat receptor, the beam straight down (its own +y): the screen (its -z) toward +x, or, seated, -z
+const HEAD_Q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,-1,0), new THREE.Vector3(-1,0,0)));
+const HEAD_SEATED=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1,0,0), new THREE.Vector3(0,-1,0), new THREE.Vector3(0,0,1)));
+const _tY=new THREE.Vector3(0,-1,0), _tD=new THREE.Vector3();
 const COLL_BOX_SIGN=-1;                     // the box's yaw in the tube head turns opposite to the slider
-const SEATED_BOX_YAW=Math.PI;               // seated: the box's 0, in the turned tube head (syncScene)
 let buckyRaf=0, buckyLast=0;
 function buckyTarget(){ return { x:0, z:S.tubeZ }; }  // the rails run one way: along z (up the column at the wall)
 function buckyFollow(){
@@ -2338,11 +2357,10 @@ function roomFrame(){
 function roomSync(){
   const r=three.room; if(!r) return;
   const room=S.mode==='xray' ? S.room : null;
-  r.table.visible=room==='table';
-  r.wall.visible=room==='wall';
-  r.seated.visible=room==='seated';
-  r.floor.visible=room==='table' || room==='wall' || room==='seated';
-  r.floor.position.y=roomFloor(room);
+  // all of the room in every set-up, laid round the receptor in use
+  r.group.visible=!!room;
+  if(room){ for(const o of [r.table, r.stand, r.stool, r.column]) o.visible=true; r.floor.visible=!bay; r.lay(room, room==='detector' ? plateOnTable() : undefined); }
+  lightBay(!!room);
   // the receptor sits inside the bucky (under the tabletop, behind the cover): its outline,
   // the AEC chambers and the hang arrow are shown on the surface the patient touches
   if(room==='table' || room==='wall' || room==='seated') three.det.visible=false;
@@ -2361,20 +2379,61 @@ function roomSync(){
   // the tray under the tabletop / the stand's bucky where the receptor is; the tabletop where the
   // patient is (it floats: moving the patient moves the top over the tube and bucky)
   const B=BK();
-  if(r.tray) r.tray.position.set(0,0,B.z);
+  r.tray.position.z=room==='table' ? B.z : 0;
   syncDetTilt();                        // (the bucky's place and its turn)
-  if(r.deck) r.deck.position.set(room==='table' ? S.objOff.x : 0, 0, room==='table' ? S.objOff.z : 0);
+  layFoam(room);
+  r.deck.position.set(room==='table' ? S.objOff.x : 0, 0, room==='table' ? S.objOff.z : 0);
   const top=receptorGap();
   three.detMarks.position.y=top; three.aecGroup.position.y=top; three.detArrow.position.y=top;
   if(room==='wall') r.setWallSid(S.sid);
   // the tube hangs from a telescoping ceiling column wherever the x-ray tube is shown
-  r.column.visible=S.mode==='xray' && three.tube.visible;
-  if(r.column.visible){
-    three.tube.updateMatrixWorld(true);
-    r.placeColumn(three.collLCD.mount.getWorldPosition(new THREE.Vector3()), roomFloor(room), room==='seated');
-  }
+  if(room && three.tube.visible){ three.tube.updateMatrixWorld(true); r.placeColumn(three.collLCD); }
 }
-const roomFloor=(room)=>room==='wall' ? WALL_FLOOR : room==='seated' ? SEATED_FLOOR : TABLE_FLOOR;
+/* THE FREE DETECTOR ON THE TABLE. The plate lies on the tabletop's foot end; turned, it stands on its
+   lower edge with foam under it, and the table is lower by as much. For a level beam it stands on edge at
+   the patient's shoulder, and the patient lies along the table on a pad. What core/xrayRoom.js layRoom
+   needs to put the table there. */
+const _pl=new THREE.Vector3(), PLATE_CORNERS=[[-1,-1],[-1,1],[1,1],[1,-1]];
+function plateUnderside(){                     // its four lower corners, in the world, anticlockwise from above
+  const F=detFrame(), at=(x,y,z)=>_pl.set(F.U[0]*x+F.N[0]*y+F.V[0]*z, F.U[1]*x+F.N[1]*y+F.V[1]*z-F.drop, F.U[2]*x+F.N[2]*y+F.V[2]*z).applyMatrix4(three.rig.matrixWorld).toArray();
+  if(!horizontalBeam()) return PLATE_CORNERS.map(([a,b])=>at(a*S.detW/2, -PLATE, b*S.detH/2));
+  return [[-1,0],[-1,1],[1,1],[1,0]].map(([a,b])=>at(a*S.detW/2, b ? 0 : -PLATE, -S.detH/2)).reverse();
+}
+let lieKey='', lieBox=null;
+function patientLies(){                        // the patient's box in the room, a level beam's set-up: { y, x0, x1, z0, z1 }
+  const vm=S.voxelModel; if(!vm?.data) return null; restHeight(); if(restFor!==vm || !restPts) return null;
+  const key=restKey+JSON.stringify([S.objOff,S.detH]); if(key===lieKey) return lieBox; lieKey=key;
+  const R=objMat(), c=[S.objOff.x, restHeight()+S.objOff.y, S.objOff.z], ch=jointsActive(), cc=ch ? compileChain(ch, S.joints) : null, b={ y:Infinity, x0:Infinity, x1:-Infinity, z0:Infinity, z1:-Infinity };
+  for(let i=0;i<restPts.length;i+=3){
+    const p=cc ? forwardCompiled([restPts[i],restPts[i+1],restPts[i+2]], cc) : [restPts[i],restPts[i+1],restPts[i+2]];
+    _pl.set(R[0]*p[0]+R[1]*p[1]+R[2]*p[2]+c[0], R[3]*p[0]+R[4]*p[1]+R[5]*p[2]+c[1], R[6]*p[0]+R[7]*p[1]+R[8]*p[2]+c[2]).applyMatrix4(three.rig.matrixWorld);
+    b.y=Math.min(b.y,_pl.y); b.x0=Math.min(b.x0,_pl.x); b.x1=Math.max(b.x1,_pl.x); b.z0=Math.min(b.z0,_pl.z); b.z1=Math.max(b.z1,_pl.z);
+  }
+  return lieBox=b;
+}
+function plateOnTable(){
+  const level=horizontalBeam(), low=Math.min(...plateUnderside().map((p)=>p[1])), body=level ? patientLies() : null, vm=S.voxelModel;
+  return { subject:S.subject, half:vm ? vm.extentMM[2]/20 : 0, level, sid:level ? 0 : S.sid, top:Math.min(low, body ? body.y : Infinity) };
+}
+function layFoam(room){
+  const r=three.room, on=room==='detector', b=on && horizontalBeam() ? patientLies() : null, w=b ? 0.08*(b.x1-b.x0) : 0;
+  r.foam(on ? plateUnderside() : null);
+  r.pad(b ? [[b.x0+w,b.y,b.z0+2],[b.x0+w,b.y,-2],[b.x1-w,b.y,-2],[b.x1-w,b.y,b.z0+2]] : null);
+}
+/* THE ROOM ROUND IT (xrayBay.js): the walls, the control window, the doors, the ceiling and the light.
+   Fetched when the x-ray room is opened. It dims while the collimator lamp is on, as the bay's lamps do. */
+let bay=null, bayAsked=null;
+function needBay(){
+  if(bayAsked || !three.renderer) return;
+  bayAsked=Loading.during('Loading the x-ray room', import('./xrayBay.js').then((m)=>{
+    bay=m.buildXrayBay(three.renderer, { over:three.room.over }); three.room.group.add(bay.group); syncScene();
+  })).catch((e)=>{ console.warn('x-ray room unavailable', e); bayAsked=null; });
+}
+function lightBay(on){
+  if(!bay) return; bay.group.visible=on;
+  if(!on) return;
+  three.amb.intensity=0.12; three.key.intensity=0; three.rim.intensity=0; bay.light(S.lfOn ? 0.74 : 1);
+}
 const ROOM_SID={ table:100, wall:180, detector:100, seated:100 };
 // how far the tube can be from the receptor in each set-up: the ceiling column over the table
 // stops at 130 cm; at the wall stand and over a free plate it reaches 210
@@ -2382,8 +2441,11 @@ const SID_MIN=80, ROOM_SID_MAX={ table:130, wall:210, detector:210, seated:150 }
 function clampSid(v){ return Math.max(SID_MIN, Math.min(ROOM_SID_MAX[S.room]||210, v)); }
 const GRID_FOCI=[115, 180];
 function gridFocusFor(sid){ return GRID_FOCI.reduce((a,b)=>Math.abs(b-sid)<Math.abs(a-sid)?b:a); }
-const ROOM_ORBIT={ table:190, wall:230, detector:115, seated:140 };
-function setRoom(room){
+const ROOM_ORBIT={ table:235, wall:300, detector:115, seated:140 };
+const ROOM_NEAR={ table:180, wall:225 }, LONG=new Set(['chestabdopelvis','wholebody','pediatric','lowerextremity']);   // nearer for a head, a chest or an arm
+const roomRad=(room, sub=S.subject)=>(!LONG.has(sub) && ROOM_NEAR[room]) || ROOM_ORBIT[room];
+const ROOM_VIEW={ table:[0.66, 0.6], wall:[2.3, 0.42], detector:[0.9, 0.85], seated:[0.9, 0.85] };   // the view a set-up opens on: round, and up
+function setRoom(room, sub=S.subject){
   if(!ROOM_SID[room]) return;
   if((room==='detector' || room==='seated') && pastingActive()) return;   // pasting needs the tracking bucky (src/pasting.js)
   // The anatomy under the central ray stays under it: lying down the patient is moved to the
@@ -2401,7 +2463,7 @@ function setRoom(room){
   const sr=$('sidRo'); if(sr) sr.innerHTML=S.sid+'<small>cm</small>';
   giStandFromRoom();                    // standing at the wall is erect for the barium's gravity
   syncOidUI();
-  three.setOrbitRad?.(ROOM_ORBIT[room]); three.resetOrbitTarget?.();
+  three.resetOrbitTarget?.(); if(three.setOrbit) three.setOrbit({ az:ROOM_VIEW[room][0], el:ROOM_VIEW[room][1], rad:roomRad(room, sub), t:three.getOrbit().t });
   pastingRoomChanged();                 // a pasting study is planned for one room's distance
   syncScene();
 }
@@ -2541,12 +2603,13 @@ function syncDetTilt(){
   _detQ.setFromRotationMatrix(_detM);
   three.detTilt.quaternion.copy(_detQ); three.detTilt.position.set(0,-F.drop,0);
   if(!r) return;
-  // at the wall the bucky is modelled upright in the room: the same turn, carried into its frame,
-  // about the receptor's centre (the rig has stepped forward by the drop: roomFrame)
+  // the wall stand's bucky turns with it, about the receptor's centre (at the wall the rig has stepped
+  // forward by the drop: roomFrame)
   const B=BK();
-  if(r.wallBucky) r.wallBucky.position.set(0,B.z,0);
-  if(r.wallTilt) r.wallTilt.quaternion.copy(WALL_Q).multiply(_detQ).multiply(WALL_Q.clone().invert());
-  if(r.seatedBucky){ r.seatedBucky.quaternion.copy(_detQ); r.seatedBucky.position.set(0,-F.drop,0); }
+  const n=_pl.set(...F.N);
+  if(S.mode==='xray' && S.room==='wall') r.poseStand([0,B.z,0], n.applyQuaternion(WALL_Q).toArray());
+  else if(S.mode==='xray' && S.room==='seated') r.poseStand([0,-F.drop,0], n.toArray());
+  else r.poseStand(null);
 }
 
 /* Light field / beam footprint on the detector: intersect the 4 collimator
@@ -2630,7 +2693,7 @@ function setContent(c){
   const slices=(c==='slices');   // CT cross-sectional viewer (reconstructed transverse slices)
   document.body.classList.toggle('bay-flat', c!=='3d');   // (the room's 3D-only overlays step aside)
   const recons=(c==='recons');   // CT reconstruction planning / multiplanar viewer
-  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='fluoro'?430:S.mode==='xray'?ROOM_ORBIT[S.room]:115);   // frame the large CT rig, the x-ray room's set-up, the hand
+  if(c==='3d' && three.setOrbitRad) three.setOrbitRad(S.mode==='ct'?260:S.mode==='dxa'?270:S.mode==='fluoro'?430:S.mode==='xray'?roomRad(S.room):115);   // frame the large CT rig, the x-ray room's set-up, the hand
   // switching the bay to 3D in CT defaults to Orbit (whole-scene view), not a fixed PoV
   if(!img && !slices && !recons && S.mode==='ct') setCTPov('orbit');
   // In CT with scouts acquired, the Image (Scout) view IS the scout window (AP+LAT
@@ -2908,6 +2971,7 @@ function toggleRotor(){ if(S.exposing) return; setRotor(!S.prepped); }
 
 function setWarn(mode){
   const w=$('warn'),t=$('warnT');
+  bay?.xray(mode==='live');                       // (the X-RAY ON lamps over the window and the doors)
   w.classList.remove('ready','live');
   if(mode==='ready'){w.classList.add('ready');t.textContent='READY — ROTOR ENGAGED';}
   else if(mode==='live'){w.classList.add('live');t.textContent='◉ RADIATION ON';}
@@ -3764,7 +3828,8 @@ function fitMa(){
 function applyProtocol(p,part,after){
   // the set-up the projection is taken in (the AP clavicle standing at the wall stand, the hand
   // seated at the flat bucky): first, as it decides the distances the SID is held to
-  if(p.room && S.mode==='xray' && S.room!==p.room) setRoom(p.room);
+  if(!p.paste) pastingSelect(null);     // (before the set-up: a pasting study keeps the free detector and the seat out of use)
+  if(p.room && S.mode==='xray' && S.room!==p.room) setRoom(p.room, p.subject);
   S.protocol={proj:p.proj, part};
   S.kv=Math.max(40,Math.min(120,p.kv)); S.mas=p.mas; fitMa();
   applyAecPreset(p.aec);
@@ -4459,10 +4524,7 @@ window.addEventListener('load',()=>{
            contrastProgram: (p)=>injector.program(p), contrastNow: ()=>injector.now(), contrastBottles: ()=>injector.bottles(),
            injectorOpen: (on)=>injector.open(on),
            resetStudy: ()=>resetStudyState(),
-           ensureSubject: ()=>ensureSubject(),
-           // opened from the home screen with nothing chosen yet: the PA hand (the seated bucky),
-           // as the room is first walked into; a protocol already chosen this session is kept
-           onXrayOpen: ()=>{ if(!S.protocol) applyProtocol(findProtocol('Upper extremity','PA hand'), 'Upper extremity'); },
+           ensureSubject, onXrayOpen: openXray,
            contrastRunning: ()=>injector.running(), contrastLUT: (t, plain)=>injector.lut(t, plain),
            contrastReady: ()=>injector.ready(),
            editorMode: (on) => editorApplyMode(on),

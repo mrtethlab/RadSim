@@ -5,7 +5,8 @@
    stood up in space where it was made, as the app draws it. */
 import * as THREE from 'three';
 import { buildRoom, TABLE_FLOOR } from '../../../room.js';
-import { std, mesh, canvasPlane } from '../../kit/stage.js';
+import { dress } from '../../../studio.js';
+import { std, mesh, canvasPlane, subdue } from '../../kit/stage.js';
 import { buildProbe, R0 } from './probe.js';
 import { fanMap, paintFan } from './bmode.js';
 import { capMeshFrame, wearShorts } from '../capFrame.js';
@@ -16,7 +17,7 @@ export async function buildScanRoom(api, V, seat) {
   const { scene } = api;
   const room = new THREE.Group(); scene.add(room);
   const r = buildRoom(room, { aecCells: { l: { x: 7.5, z: 4.5 }, c: { x: 0, z: -4.5 }, r: { x: -7.5, z: 4.5 } } });
-  r.table.visible = true; r.floor.visible = true; r.floor.position.y = TABLE_FLOOR;   // (as app.js puts it)
+  r.table.visible = true; r.floor.visible = true; dress(api.renderer, r.group); subdue(0.66, r.group);
 
   // ---- the patient: anatomy space (cm, origin at the volume's corner) laid on the table
   const body = new THREE.Group(); room.add(body);

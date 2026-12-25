@@ -18,7 +18,8 @@ import { ACTS } from './click_tutorials_acts.mjs';
 const arg = process.argv.slice(2), opt = (k, d) => { const i = arg.indexOf('--' + k); if (i < 0) return d; return arg.splice(i, 2)[1]; };
 const [W, H] = opt('size', '1440x860').split('x').map(Number), START = +opt('at', 0), TO = +opt('to', 999), JOBS = +opt('jobs', 3), SHOTS = opt('shots', ''), URL_ = opt('url', 'http://localhost:5173/'), PHONE = W < 700;
 const ALL = { xray: 'XRAY', ct: 'CT', console: 'CONSOLE', console2: 'CONSOLE2', ecg: 'ECG', contrast: 'CONTRAST', editor: 'EDITOR', barium: 'BARIUM', fluoro: 'FLUORO', iv: 'IV', mammo: 'MAMMO', us: 'US', dxa: 'DXA', mri: 'MRI' };
-const which = arg.filter((a) => ALL[a]), todo = which.length ? which : Object.keys(ALL);
+const odd = arg.filter((a) => !ALL[a]), todo = arg.length ? arg : Object.keys(ALL);
+if (odd.length) { console.error(`no such tutorial: ${odd.join(', ')} (there are ${Object.keys(ALL).join(', ')})`); process.exit(2); }
 const LIST = !!process.env.LIST;                      // say what else was lit where a goal was not met
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -142,7 +143,7 @@ async function walk(name) {
   try {
     await P.cdp('Page.navigate', { url: URL_ }); await P.until(() => document.readyState === 'complete' && !document.getElementById('veil')?.classList.contains('boot'), 40000); await sleep(400);
     const vendor = { console: 'Electrons', console2: 'Cannon' }[name], b = `#homeScreen .hc-tut[data-tut="${vendor ? 'vendor' : name}"]`; await P.read((b) => document.querySelector(b)?.scrollIntoView({ block: 'center' }), b); await sleep(200);
-    if (!(await P.read((b) => !!document.querySelector(b), b))) { say('–', 'no such tutorial yet'); return { name, log, bad: 0, n: 0 }; }
+    if (!(await P.read((b) => !!document.querySelector(b), b))) { say('✖', `no such tutorial at ${URL_}`); return { name, log, bad: 1, n: 0 }; }
     await P.click(b); if (vendor) { await sleep(300); await P.click('.tut-ask [data-go]', { has: vendor }); }
     if (!await P.until(() => /1 \//.test(document.querySelector('#tutCard .tut-n')?.textContent || '') && document.body.classList.contains('tut-on'), 60000)) throw new Error('the tutorial did not open');
     let c = await card(P), n = 0;
@@ -174,9 +175,10 @@ async function walk(name) {
   } catch (e) { say('✖', e.message); await P.shot(`${name}-stop`).catch(() => 0); return { name, log, n: 0, bad: log.filter((l) => l[0] === '✖').length, s: (Date.now() - t0) / 1000 }; } finally { await P.close().catch(() => 0); }
 }
 
-let bad = 0; const queue = [...todo];
+let bad = 0, done = 0; const queue = [...todo];
 const gone = () => new Promise((r) => { if (browser.exitCode != null) r(); else { browser.once('exit', r); setTimeout(r, 4000); } });
-await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () => { while (queue.length) { const r = await walk(queue.shift()); bad += r.bad; console.log(`== ${r.name}: ${r.n} steps, ${r.bad} at fault, ${r.s?.toFixed(0) ?? 0} s`); } }));
+await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () => { while (queue.length) { const r = await walk(queue.shift()); bad += r.bad; done += r.n; console.log(`== ${r.name}: ${r.n} steps, ${r.bad} at fault, ${r.s?.toFixed(0) ?? 0} s`); } }));
 await send('Browser.close').catch(() => 0); await gone();
 try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* (still held for a moment on Windows) */ }
-console.log(`\n${bad ? bad + ' steps at fault' : 'every step can be done'}`); process.exit(bad ? 1 : 0);
+// (a run that opened nothing has shown nothing: it fails too)
+console.log(`\n${bad ? bad + ' steps at fault' : done ? `every step can be done (${done})` : 'NOTHING WAS CHECKED'}`); process.exit(bad || !done ? 1 : 0);
