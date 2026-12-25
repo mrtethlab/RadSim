@@ -8,7 +8,7 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
-### CT, the Cannon console: orders, a box that leaves the scout, the mA on the picture, and its own sound
+### CT, the Cannon console: orders, a box that leaves the scout, the mA on the picture, and its own sound — [#118](https://github.com/mrtethlab/RadSim/pull/118)
 - **Accession numbers.** The appointment list has a second order for the first patient, and several orders of one patient can be ticked. Scan Details has an Accession No. list for each scan, and its images, raw data and queues are filed under that order. When the exam ends, only the orders that were scanned are marked completed.
 - **SureStart put in by hand works.** A helical added after a SureStart started with P, so the monitor said nothing followed it. The scan after a monitor is now always an A (`triggered`, `chain` in `core/ctConsole2.js`). Two more faults in the same flow: the injector never started, because only scans marked CE started it, and New Scan put the helical above the shoulders instead of over the protocol's own range.
 - **Planning.** The front scout is on the left and the side one on the right. The box can go past the scout, as far as the couch can travel. The green lines are the Calib-FOV of the scan being planned; past them, dragged or typed, the next size up is used when the button is let go. 500 mm is the end, and the view always has room for it.
