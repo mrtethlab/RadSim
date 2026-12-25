@@ -8,6 +8,18 @@ handoff document and is not committed.)
 
 ## 2026-12-24
 
+### CT, the Cannon console: orders, a box that leaves the scout, the mA on the picture, and its own sound — [#118](https://github.com/mrtethlab/RadSim/pull/118)
+- **Accession numbers.** The appointment list has a second order for the first patient, and several orders of one patient can be ticked. Scan Details has an Accession No. list for each scan, and its images, raw data and queues are filed under that order. When the exam ends, only the orders that were scanned are marked completed.
+- **SureStart put in by hand works.** A helical added after a SureStart started with P, so the monitor said nothing followed it. The scan after a monitor is now always an A (`triggered`, `chain` in `core/ctConsole2.js`). Two more faults in the same flow: the injector never started, because only scans marked CE started it, and New Scan put the helical above the shoulders instead of over the protocol's own range.
+- **Planning.** The front scout is on the left and the side one on the right. The box can go past the scout, as far as the couch can travel. The green lines are the Calib-FOV of the scan being planned; past them, dragged or typed, the next size up is used when the button is let go. 500 mm is the end, and the view always has room for it.
+- **The mA curve** is drawn on the side scout, over dashed mA lines, instead of in a window.
+- **Protocol comments** say what each scan is and where it goes, for every scan of every protocol. The waveform on that tab is gone.
+- **The Cannon's scan sound** (`warble` in `audio/ctSounds.js`) is made in the browser, from measurements of a recording: a tone near 2.24 kHz in pulses 102 ms apart, softer and without the hiss. Each CT system has its own default sound, and keeps the one picked for it.
+- **The room.** Both systems use the same four couch keys. The Cannon has two more, for table left and right as seen from the feet. CT system and Interface are right under the scan buttons.
+- **The tutorial's patient step** says what to press, in order. OK in the list looks off until a line is picked.
+- **Found on the way:** the exam's start date was tomorrow's in the evening (it was in UTC).
+- **Checked:** the whole home-made SureStart exam in the running app, triggered at 180 HU, with the helical 71 mm past the scout and filed under the second order; green lines read from the picture before, during and after a drag at each size; the Cannon tutorial start to finish on the production build; a phone. `npm test`: 654 passing, nine new, proved on ten faults put back.
+
 ### IV: a tutorial, a catheter like the real one, and a faster start; every tutorial clicked through; HOME top left
 - **Every tutorial can be finished by hand.** On the scanner consoles the list the first step asks for lay under the tutorial's blur, so no patient could be picked: the whole page is lit there now, and in every tutorial the blur lifts once a step's goal is met, so whatever that brought up can be used. A robot (`tools/click_tutorials.mjs`) then did all 14 tutorials with a real mouse, wheel, keyboard and touch, and never by script. `node tools/click_tutorials.mjs [names] --size 390x844 --url <address>`.
 - **What the robot found, now fixed:** controls hidden under a column's sticky header (ultrasound's PW button among them). A bone density scan still running when Next was pressed held the later steps back, and Scan did nothing while the arm was loading (it is greyed until the arm is there). With Live lock on, the cine recorder recorded nothing. Three fluoroscopy steps needed a patient that a skipped step should have chosen. In fluoroscopy, going to the Image view and back put the camera in the base of the C-arm. An IV needle pushed in by small strokes went 9 mm deep without entering the vein, because the vein sprang back between strokes.
@@ -23,6 +35,7 @@ handoff document and is not committed.)
 - **Checked:** all 14 tutorials on the production build at 1440 x 860, and the 11 a phone offers at 390 x 844; IV also at 1280 x 720. The 40 scenes of the IV animation run without an error; the first look found the catheter missing from most of them, because the reset still turned the door that had been removed. `npm test`: 647 passing; the small-stroke and distance-grid tests proved by putting the faults back.
 
 ### IV placement: a room, new models, hands that touch, and blood that flows; a loading screen everywhere — [#116](https://github.com/mrtethlab/RadSim/pull/116)
+
 - **A loading screen** (`loading.js`) blurs the app while a room, a patient, a console or an animation loads. The page opens on the menu: it used to show X-ray mode for a moment, because start-up lays that mode out first and only went to the menu at the end.
 - **The room** (`ivRoom.js`): the patient on a stretcher in a procedure room, the arm on a board and a pillow, the supplies on a prep table beside it.
 - **Every model but the arm is new** (`ivKit.js`, `ivStuff.js`): the catheter and its line, the packs, the swab, the dressing, the tourniquet, the sharps bin. The flush lies in a loose plastic sleeve that was simulated as a film (`core/ivFilm.js`, `tools/bake_iv_film.mjs`), so it creases, tears along its top and falls open.

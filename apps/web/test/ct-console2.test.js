@@ -88,3 +88,30 @@ test('the head and neck model has a place on the borrowed timeline for every ves
   for (const id in span) { assert.ok(t.vessels[id], `no timeline for ${id}`); }
   for (const [id, up] of [[38, 1], [39, 1], [40, -1], [41, -1]]) { const L = span[id].sort((a, b) => a[0] - b[0]), m = (q) => q.reduce((a, [, v]) => a + v, 0) / q.length, n = L.length >> 3; assert.ok(up * (m(L.slice(-n)) - m(L.slice(0, n))) > 0.4, `vessel ${id} fills from the wrong end`); }
 });
+
+test('a scan put in after a contrast monitor is the one the monitor starts', () => {
+  const list = () => [C.mkElement({ mode: 'S&V', s: -95, e: -95 }), C.mkElement({ mode: 'SureStart', s: -95, e: -95 }), hel({ e: -270 }), hel({ e: -270 })];
+  assert.deepEqual(C.runOf(list(), 1), [1, 2], 'the monitor has its scan even while it still says P');
+  const L = C.chain(list()); assert.deepEqual(L.map((e) => e.start), ['P', 'P', 'A', 'P']); assert.deepEqual(L.map((e) => e.flags.ce), [false, false, true, false], 'and that scan is one with contrast');
+  const M = list(); M[2].done = true; C.chain(M); assert.equal(M[2].start, 'P', 'what has been scanned is left as it was');
+  const P = [hel({ e: -270 }), hel({ e: -270 })]; assert.deepEqual(C.chain(P).map((e) => e.start), ['P', 'P']); assert.deepEqual(C.runOf(P, 0), [0]);
+});
+
+test('a D-FOV wider than its Calib-FOV takes the next one up that holds it, and none is wider than the largest', () => {
+  const at = (cfov, dfov) => { const e = C.settle(C.raiseCFOV(hel({ cfov, dfov }))); return [e.cfov, e.dfov]; };
+  assert.deepEqual(at('M', 300), ['M', 300]); assert.deepEqual(at('M', 320), ['M', 320]); assert.deepEqual(at('M', 321), ['L', 321]); assert.deepEqual(at('S', 410), ['LL', 410]);
+  assert.deepEqual(at('LL', 640), ['LL', 500]); assert.deepEqual(at('LL', 200), ['LL', 200], 'it does not come back down by itself');
+  const e = hel({ cfov: 'M', dfov: null }); e.recons.a2.on = true; e.recons.a2.dfov = 380; C.raiseCFOV(e); assert.deepEqual([e.cfov, e.dfov], ['L', 320], 'a wider set of images raises it, and the scan keeps the D-FOV it had');
+});
+
+test('several orders for one patient, and each scan filed under one of them', () => {
+  assert.deepEqual(C.accessions('A-1, A-2 ,,A-1'), ['A-1', 'A-2']); assert.deepEqual(C.accessions(''), []);
+  assert.equal(C.accOf({ acc: 'A-2' }, ['A-1', 'A-2']), 'A-2'); assert.equal(C.accOf({}, ['A-1', 'A-2']), 'A-1'); assert.equal(C.accOf({ acc: 'A-9' }, ['A-1']), 'A-1', 'an order that was taken off again'); assert.equal(C.accOf({}, []), '');
+  const L = C.worklist(Con.SCHEDULE), nos = L.map((r) => r.accession); assert.equal(new Set(nos).size, L.length); assert.ok(L.filter((r) => r.id === L[0].id).length >= 2, 'one patient has two orders');
+  for (const r of L) assert.ok(C.LIBRARY.some((p) => p.no === r.proto), `${r.procedure}: no protocol ${r.proto}`);
+});
+
+test('every scan of every protocol says what it is, and from where to where', () => {
+  for (const p of C.LIBRARY) for (const e of p.els) { const n = C.noteFor(p, e); assert.match(n, C.isMain(e) ? /^\S.* - \S.* (to|at) \S/ : /^\S.* - (Lateral|AP|Monitoring|Trigger)/, `${p.no} ${p.name} ${e.mode}: ${n}`); assert.ok(n.length < 90, n); }
+  assert.equal(C.noteFor(C.LIBRARY.find((p) => p.no === 96), { mode: 'Helical' }), 'Chest without - Apices to Below Diaphragm');
+});

@@ -27,6 +27,7 @@ export const ROTS = [0.35, 0.375, 0.4, 0.45, 0.5, 0.6, 0.75, 1, 1.5, 2, 3];
 export const GATED_ROTS = [0.35, 0.375, 0.4];
 export const CFOVS = [['SS', 180], ['S', 240], ['M', 320], ['L', 400], ['LL', 500]];
 export const cfovMM = (k) => CFOVS.find(([n]) => n === k)[1];
+export const DFOV = { min: 50, max: CFOVS.at(-1)[1] };      // (no D-FOV is wider than the largest Calib-FOV)
 // detector collimation: [rows, mm]. The helical pitch is the pitch factor times the rows.
 export const COLL = { hel: [[160, 0.5], [100, 0.5], [80, 0.5], [64, 0.5], [40, 0.5], [32, 0.5], [32, 1]], vol: [[320, 0.5], [280, 0.5], [240, 0.5], [200, 0.5], [160, 0.5], [80, 0.5]], ss: [[4, 0.5], [4, 1], [4, 2], [4, 4], [4, 8]] };
 export const collOf = (e) => (isHel(e) ? COLL.hel : isVol(e) || isDyn(e) ? COLL.vol : COLL.ss);
@@ -89,11 +90,20 @@ export function settle(e) {
     if (isDyn(e)) e.exp.on = false;
   }
   const x = e.exp; x.min = clamp(x.min, MA.min, MA.max); x.max = clamp(x.max, x.min, MA.max); x.sd = clamp(x.sd || 12.5, 2, 40); e.ma = clamp(Math.round(e.ma / 10) * 10 || 10, MA.min, MA.max);
-  e.tilt = clamp(e.tilt || 0, -TILT, TILT); const F = cfovMM(e.cfov); if (e.dfov != null) e.dfov = clamp(e.dfov, 50, F);
-  for (const [k] of RECON_TABS) { const r = e.recons[k]; r.thk = clamp(r.thk, 0.5, 20); r.int = clamp(r.int, 0.1, 50); if (r.dfov != null) r.dfov = clamp(r.dfov, 50, F); }
+  e.tilt = clamp(e.tilt || 0, -TILT, TILT); if (e.dfov != null) e.dfov = clamp(e.dfov, DFOV.min, DFOV.max);
+  for (const [k] of RECON_TABS) { const r = e.recons[k]; r.thk = clamp(r.thk, 0.5, 20); r.int = clamp(r.int, 0.1, 50); if (r.dfov != null) r.dfov = clamp(r.dfov, DFOV.min, DFOV.max); }
   if (isMain(e) && !reconsOf(e).length) e.recons.a1.on = true;
   return e;
 }
+/* The Calib-FOV has to hold the widest D-FOV: one set past it takes the next size up that does (never a
+   smaller one than was chosen). It is not part of `settle`, which runs while a box is still being dragged. */
+export const dfovOf = (e, r) => r?.dfov ?? e.dfov ?? cfovMM(e.cfov);
+export function raiseCFOV(e) {
+  if (!isMain(e)) return e; const F = cfovMM(e.cfov), need = Math.max(dfovOf(e), ...reconsOf(e).map((q) => dfovOf(e, q.r))); if (need <= F + EPS) return e;
+  e.dfov ??= F; e.cfov = (CFOVS.find(([, w]) => w >= need - EPS) || CFOVS.at(-1))[0]; return e;
+}
+// a smaller Calib-FOV chosen by hand: nothing on the scan stays wider than it
+export function setCFOV(e, k) { e.cfov = k; const F = cfovMM(k); if (e.dfov != null) e.dfov = Math.min(e.dfov, F); for (const [n] of RECON_TABS) { const r = e.recons[n]; if (r.dfov != null) r.dfov = Math.min(r.dfov, F); } return e; }
 /* A single volume is as long as its rows: the cone is set to cover the range asked for. A range longer
    than the widest cone is taken as several volumes side by side (W-Volume). */
 export const wide = (e) => isVol(e) && rangeOf(e) > 160 + EPS;
@@ -191,21 +201,56 @@ export const ALERT = 1000;
 /* ---------------------------------------------------------------- the scan start key
    dark: nothing to do. blink: the couch has to move first. lit: a press starts the scan. */
 export const keyState = ({ armed, zeroed, here, busy, waiting }) => (!armed || !zeroed || (busy && !waiting) ? 'dark' : here ? 'lit' : 'blink');
+// the scan after a contrast monitor is the one its trigger starts, so it is always an A, and it is a scan with contrast,
+// however it got onto the list
+export const triggered = (els, i) => els[i - 1]?.mode === 'SureStart' && isMain(els[i]);
+export const chain = (els) => { els.forEach((e, i) => { if (!e.done && e.start !== 'A' && triggered(els, i)) { e.start = 'A'; e.flags.ce = true; } }); return els; };
 // the elements one press of the key runs: the next one, and every A that follows it
-export function runOf(els, from) { const out = [from], kind = isScano(els[from]); for (let i = from + 1; i < els.length && els[i].start === 'A' && isScano(els[i]) === kind; i++) out.push(i); return out; }
+export function runOf(els, from) { const out = [from], kind = isScano(els[from]); for (let i = from + 1; i < els.length && (els[i].start === 'A' || triggered(els, i)) && isScano(els[i]) === kind; i++) out.push(i); return out; }
+
+/* ---------------------------------------------------------------- the accession numbers of one exam
+   Several orders of one patient can be scanned in one exam. They are written on one line, with commas;
+   each scan element says which of them its images go to (the first, until another is chosen). */
+export const accessions = (t) => [...new Set(String(t || '').split(',').map((q) => q.trim()).filter(Boolean))];
+// the day's list: what the hospital sends, and a second order for the first patient
+const ORDERS = [{ accession: 'A-20413', procedure: 'CT Abdomen/Pelvis without contrast', rp: 'RP-313', proto: 121 }];
+export const worklist = (schedule) => [...copy(schedule).map((r) => ({ ...r, proto: 96 })), ...ORDERS.map((o) => ({ ...copy(schedule[0]), ...o }))];
+export const accOf = (e, list) => (list.includes(e?.acc) ? e.acc : list[0] || '');
+
+/* ---------------------------------------------------------------- the protocol comments
+   What each element of a protocol is: the study in plain words, and from where to where it is scanned,
+   in the order it is scanned. `SAYS` is [study, range] by protocol number; an element of its own wording
+   has it in `note`. */
+const VERTEX = 'Skull Base to Vertex', CHEST = 'Apices to Below Diaphragm', ABDO = 'Above Diaphragm to Iliac Crest', ABPEL = 'Above Diaphragm to Symphysis Pubis', CAP = 'Apices to Symphysis Pubis', CSP = 'Skull Base to Below T1', PELV = 'Iliac Crest to Below Symphysis Pubis';
+export const SAYS = {
+  1: ['Head without', VERTEX], 2: ['Head without', VERTEX], 3: ['Head without', VERTEX], 4: ['Orbits without', 'Orbital Floor to Above Orbital Roof'], 5: ['Sinuses without', 'Upper Teeth to Above Frontal Sinuses'],
+  12: ['Stroke Brain without', VERTEX], 13: ['Stroke Brain Perfusion', `${VERTEX}, Start with the Injector`], 14: ['Stroke Carotids', 'Aortic Arch to Vertex'], 15: ['Post MT Brain Spectral', VERTEX],
+  61: ['Neck without', 'Below Sternal Notch to Skull Base'], 62: ['Neck with', 'Below Sternal Notch to Skull Base'], 63: ['Carotid CTA', 'Aortic Arch to Vertex'], 64: ['C-Spine without', CSP],
+  96: ['Chest without', CHEST], 97: ['Chest with', CHEST], 98: ['Chest with', CHEST], 99: ['HRCT Chest without', CHEST], 100: ['CT Bronchoscopy', 'Apices to Lung Bases'], 101: ['CT Fluoroscopy', 'Three Slices at the Needle'], 102: ['Pulmonary CTA', 'Below Diaphragm to Apices'], 103: ['Thoracic Aorta CTA', CHEST],
+  104: ['Calcium Score', 'Carina to Below Heart'], 105: ['Cardiac CTA', 'Carina to Below Heart'], 106: ['Cardiac CTA', 'Carina to Below Heart'], 107: ['Bypass CTA', 'Apices to Below Heart'],
+  120: ['Abdomen without', ABDO], 121: ['Abdomen/Pelvis without', ABPEL], 122: ['Abdomen/Pelvis with', ABPEL], 123: ['Liver', ABDO], 124: ['Abdominal Aorta CTA', ABPEL], 144: ['Pelvis without', PELV], 145: ['Pelvis Bone without', PELV], 146: ['L-Spine without', 'T12 to Sacrum'],
+  168: ['Knee without', 'Distal Femur to Proximal Tibia'], 169: ['Ankle/Foot without', 'Distal Tibia to Below Foot'], 192: ['Wrist/Hand without', 'Fingertips to Distal Forearm'], 193: ['Elbow without', 'Distal Humerus to Proximal Forearm'],
+  216: ['Whole Body without', 'Neck to Below Symphysis Pubis'], 228: ['Chest/Abdomen/Pelvis without', CAP], 229: ['Chest/Abdomen/Pelvis with', CAP],
+  300: ['Child Head without', VERTEX], 320: ['Child Chest without', CHEST], 330: ['Child Abdomen/Pelvis without', ABPEL], 400: ['Trauma Head without', VERTEX], 401: ['Trauma C-Spine without', CSP], 402: ['Trauma Chest/Abdomen/Pelvis with', CAP], 403: ['Trauma Whole Body without', 'Neck to Below Symphysis Pubis'],
+};
+export function noteFor(p, e) {
+  const [name, range] = p.says || SAYS[p.no] || [p.name, ''], at = p.vessel === 'PA' ? 'Pulmonary Artery' : 'Aorta';
+  const what = isScano(e) ? `${e.plane % 180 ? 'Lateral' : 'AP'} Scanogram` : e.mode === 'S&V' ? `Monitoring Level, ${at}` : e.mode === 'SureStart' ? `Trigger at ${e.thr ?? 180} HU, ${at}` : range;
+  return [name, what].filter(Boolean).join(' - ');
+}
 
 /* ---------------------------------------------------------------- the protocols
    Positions in mm from the couch zero on the model each is written for, + towards the head. */
-const scano = (a, b, o = {}) => [{ mode: 'DualScano', start: 'P', s: a, e: b, plane: 90, note: 'Lateral scanogram', ...o }, { mode: 'DualScano', start: 'A', s: b, e: a, plane: 0, note: 'AP scanogram', ...o }];
+const scano = (a, b, o = {}) => [{ mode: 'DualScano', start: 'P', s: a, e: b, plane: 90, ...o }, { mode: 'DualScano', start: 'A', s: b, e: a, plane: 0, ...o }];
 const H = (s, e, o = {}) => ({ mode: 'Helical', start: 'P', s, e, ...o }), V = (s, e, o = {}) => ({ mode: 'Volume', start: 'P', s, e, ...o });
 const R = (name, thk, int = thk, o = {}) => ({ iq: name, thk, int, ...o });
 const aec = (min, max, sd = 12.5) => { const n = SD_LEVELS.find(([, v]) => v === sd); return { on: true, preset: n ? n[0] : 'Other', sd, min, max }; }, fixed = (ma) => ({ ma, exp: { on: false, preset: 'OFF' } });
 // view slice, monitor: at `at` mm, to start the scan at `thr` HU
-const monitor = (at, thr, o = {}, wait = 8) => [{ mode: 'S&V', start: 'P', s: at, e: at, note: 'Level of the monitor', flags: { ce: true }, ...o }, { mode: 'SureStart', start: 'P', wait, s: at, e: at, thr, note: `Trigger at ${thr} HU`, voice: { on: true, pre: 0, post: 0 }, flags: { ce: true }, ...o }];
+const monitor = (at, thr, o = {}, wait = 8) => [{ mode: 'S&V', start: 'P', s: at, e: at, flags: { ce: true }, ...o }, { mode: 'SureStart', start: 'P', wait, s: at, e: at, thr, voice: { on: true, pre: 0, post: 0 }, flags: { ce: true }, ...o }];
 const body = { a1: R('Body Std.', 5), vol: R('Body Std.', 0.5, 0.5), mv: { iq: 'Body Std.', thk: 4, int: 4 } }, chest = { a1: R('Body Std.', 5), a2: R('Lung Std.', 5), vol: R('Body Std.', 0.5, 0.5) }, cta = { a1: R('CTA', 1, 0.8), a3: R('Body Std.', 3), vol: R('CTA', 0.5, 0.5) }, brain = { a1: R('Head Brain', 5), a2: R('Bone Sharp', 5), vol: R('Head Brain', 0.5, 0.5) }, boneR = { a1: R('Bone Sharp', 2), a2: R('Body Std.', 2), mv: { iq: 'Bone Sharp', thk: 2, int: 2 } };
 const headVoice = { voice: { on: true, pre: 3, post: 0 } }, CE = { flags: { ce: true } }, A = (wait = 0) => ({ start: 'A', wait });
 const headAxial = { cfov: 'S', rot: 0.75, dfov: 240, recons: brain, ...fixed(300), ...headVoice }, headHel = { cfov: 'S', rot: 0.75, rows: 32, pfName: 'Detail', dfov: 240, recons: brain, ...fixed(200), ...headVoice };
-const P = (no, name, region, slot, subject, ref, els, o = {}) => ({ no, name, region, slot, subject, ref, els, group: 'A', pop: 'Adult', field: els.at(-1).cfov || 'L', pos: 'SU', ins: 'HF', notify: { ctdi: null, dlp: null }, ce: null, ...o });
+const P = (no, name, region, slot, subject, ref, els, o = {}) => ({ no, name, region, slot, subject, ref, els: els.map((e) => ({ ...e, note: e.note || noteFor({ no, ...o }, e) })), says: SAYS[no], group: 'A', pop: 'Adult', field: els.at(-1).cfov || 'L', pos: 'SU', ins: 'HF', notify: { ctdi: null, dlp: null }, ce: null, ...o });
 const contrast = (vol, rate, saline = 40) => ({ ce: { vol, rate, saline, conc: 350, sync: true } });
 const carotid = { cfov: 'M', dfov: 240, exp: aec(100, 440, 10), recons: { a1: R('CTA', 1, 0.8), a2: R('Head Brain', 1, 0.8), a3: R('Body Std.', 3), a4: R('Bone', 1, 0.8, { on: false }), vol: R('CTA', 0.5, 0.5) }, flags: { ce: true, orbital: true } };
 const gated = { rot: 0.35, cfov: 'M', dfov: 220, exp: aec(100, 600, 10), flags: { ce: true, ecg: true }, recons: { a1: R('Cardiac', 0.5, 0.5), a2: R('Body Std.', 3), vol: R('Cardiac', 0.5, 0.5) } };
@@ -217,8 +262,8 @@ export const LIBRARY = [
   P(4, 'Orbits', 'Head', 4, 'skull', 'Orbitomeatal line', [...scano(...S1, headVoice), H(-25, 35, { ...headHel, dfov: 180, recons: { a1: R('Body Std.', 2), a2: R('Bone Sharp', 1), mv: { iq: 'Bone Sharp', thk: 2, int: 2 } }, ...fixed(150) })]),
   P(5, 'Sinuses', 'Head', 5, 'skull', 'Orbitomeatal line', [...scano(...S1, headVoice), H(-55, 45, { ...headHel, dfov: 180, recons: { a1: R('Bone Sharp', 1), mv: { iq: 'Bone Sharp', thk: 2, int: 2 } }, ...fixed(80) })]),
   P(12, '1. Stroke Workup Pre Brain', 'Head', 1, 'headneck', 'Sternal notch', [...scano(...N1, headVoice), V(180, 340, headAxial)], { group: 'B', notify: { ctdi: 80, dlp: null } }),
-  P(13, '2. Stroke Brain Perfusion NI', 'Head', 2, 'headneck', 'Sternal notch', [...scano(...N1, headVoice), { mode: 'Dy-Volume', start: 'P', wait: 7, s: 195, e: 335, rows: 280, kv: 80, cfov: 'S', rot: 1, dur: 8, dfov: 240, recons: { a1: R('Head Brain', 5) }, note: 'Start with the injector', ...fixed(100), ...headVoice, ...CE }], { group: 'B', notify: { ctdi: 600, dlp: null }, ...contrast(40, 6, 40) }),
-  P(14, '3. Stroke Workup Carotids', 'Head', 3, 'headneck', 'Sternal notch', [...scano(...N1), ...monitor(-15, 180), H(-20, 340, { ...carotid, mode: 'GG-Hel', note: 'Aortic arch to vertex, arterial phase', ...A() }), H(-20, 340, { ...carotid, mode: 'GG-Hel', note: 'Aortic arch to vertex, venous phase', ...A(10.5) })], { group: 'B', notify: { ctdi: 50, dlp: null }, ...contrast(75, 4) }),
+  P(13, '2. Stroke Brain Perfusion NI', 'Head', 2, 'headneck', 'Sternal notch', [...scano(...N1, headVoice), { mode: 'Dy-Volume', start: 'P', wait: 7, s: 195, e: 335, rows: 280, kv: 80, cfov: 'S', rot: 1, dur: 8, dfov: 240, recons: { a1: R('Head Brain', 5) }, ...fixed(100), ...headVoice, ...CE }], { group: 'B', notify: { ctdi: 600, dlp: null }, ...contrast(40, 6, 40) }),
+  P(14, '3. Stroke Workup Carotids', 'Head', 3, 'headneck', 'Sternal notch', [...scano(...N1), ...monitor(-15, 180), H(-20, 340, { ...carotid, mode: 'GG-Hel', note: 'Stroke Carotids arterial - Aortic Arch to Vertex', ...A() }), H(-20, 340, { ...carotid, mode: 'GG-Hel', note: 'Stroke Carotids venous - Aortic Arch to Vertex', ...A(10.5) })], { group: 'B', notify: { ctdi: 50, dlp: null }, ...contrast(75, 4) }),
   P(15, '4. Stroke Post MT Brain Spectral', 'Head', 4, 'headneck', 'Sternal notch', [...scano(...N1, headVoice), { ...headAxial, mode: 'DE-Vol', start: 'P', s: 195, e: 335 }], { group: 'B', notify: { ctdi: 80, dlp: null } }),
   P(61, 'Neck Soft Tissue', 'Neck', 1, 'headneck', 'Sternal notch', [...scano(...N1), H(-20, 200, { cfov: 'M', dfov: 220, exp: aec(80, 400), recons: { a1: R('Body Std.', 3), a2: R('Bone', 2), vol: R('Body Std.', 0.5) } })]),
   P(62, 'Neck C+', 'Neck', 2, 'headneck', 'Sternal notch', [...scano(...N1), H(-20, 200, { cfov: 'M', dfov: 220, wait: 60, exp: aec(80, 400), ...CE, recons: { a1: R('Body Std.', 3), vol: R('Body Std.', 0.5) } })], contrast(80, 2)),
@@ -229,7 +274,7 @@ export const LIBRARY = [
   P(98, 'Chest +C SureStart', 'Chest', 3, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-95, 180, {}, 1), H(20, -270, { pfName: 'Fast', exp: aec(80, 500), recons: chest, ...CE, ...A() })], { ...contrast(80, 3), vessel: 'PA' }),
   P(99, 'HRCT', 'Chest', 4, 'chest', 'Sternal notch', [...scano(...C1), H(20, -270, { exp: aec(80, 500, 15), recons: { a1: R('Lung Sharp', 1), a2: R('Body Std.', 5), vol: R('Lung Sharp', 0.5) } })]),
   P(100, 'CT Bronchoscopy', 'Chest', 5, 'chest', 'Sternal notch', [...scano(...C1), H(20, -230, { exp: aec(40, 250, 15), recons: { a1: R('Lung Std.', 1, 0.8), mv: { iq: 'Lung Std.', thk: 2, int: 2 }, vol: R('Lung Std.', 0.5) } })]),
-  P(101, 'CT Fluoroscopy', 'Chest', 6, 'chest', 'Sternal notch', [...scano(...C1), { mode: 'S&S', start: 'P', s: -90, e: -106, rows: 4, rowMM: 4, rot: 0.5, recons: { a1: R('Body Std.', 4) }, note: 'Three slices at the needle', ...fixed(30) }]),
+  P(101, 'CT Fluoroscopy', 'Chest', 6, 'chest', 'Sternal notch', [...scano(...C1), { mode: 'S&S', start: 'P', s: -90, e: -106, rows: 4, rowMM: 4, rot: 0.5, recons: { a1: R('Body Std.', 4) }, ...fixed(30) }]),
   P(102, 'Pulmonary CTA', 'Chest', 7, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-95, 150, {}, 1), H(-265, 15, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], { ...contrast(70, 4), vessel: 'PA' }),
   P(103, 'T-Aorta CTA', 'Chest', 8, 'chest', 'Sternal notch', [...scano(...C1), ...monitor(-95, 180), H(20, -270, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], contrast(90, 4)),
   P(104, 'Ca Score', 'Chest', 9, 'chest', 'Sternal notch', [...scano(...C1), V(-80, -220, { ...gated, cfov: 'M', flags: { ecg: true }, exp: { on: false, preset: 'OFF' }, ma: 150, recons: { a1: R('Ca Score', 3) } })]),
@@ -239,7 +284,7 @@ export const LIBRARY = [
   P(120, 'Abdomen C-', 'Abdomen', 1, 'chestabdopelvis', 'Xiphoid', [...scano(...AB), H(30, -250, { exp: aec(80, 500), recons: body })]),
   P(121, 'Abdomen/Pelvis C-', 'Abdomen', 2, 'chestabdopelvis', 'Xiphoid', [...scano(...AP), H(30, -450, { exp: aec(80, 500), recons: body })]),
   P(122, 'Abdomen/Pelvis C+ Portal', 'Abdomen', 3, 'chestabdopelvis', 'Xiphoid', [...scano(...AP), H(30, -450, { wait: 65, exp: aec(80, 500), recons: body, ...CE })], contrast(100, 3)),
-  P(123, 'Liver 3 Phase', 'Abdomen', 4, 'chestabdopelvis', 'Xiphoid', [...scano(...AB), H(30, -250, { exp: aec(80, 500), recons: body }), ...monitor(-30, 150), H(30, -250, { exp: aec(80, 500), recons: body, note: 'Arterial phase', ...CE, ...A(10) }), H(30, -250, { exp: aec(80, 500), recons: body, note: 'Portal phase', ...CE, ...A(25) })], contrast(110, 4)),
+  P(123, 'Liver 3 Phase', 'Abdomen', 4, 'chestabdopelvis', 'Xiphoid', [...scano(...AB), H(30, -250, { exp: aec(80, 500), recons: body, note: `Liver without - ${ABDO}` }), ...monitor(-30, 150), H(30, -250, { exp: aec(80, 500), recons: body, note: `Liver arterial - ${ABDO}`, ...CE, ...A(10) }), H(30, -250, { exp: aec(80, 500), recons: body, note: `Liver portal venous - ${ABDO}`, ...CE, ...A(25) })], contrast(110, 4)),
   P(124, 'A-Aorta CTA', 'Abdomen', 5, 'chestabdopelvis', 'Xiphoid', [...scano(...AP), ...monitor(-30, 180), H(30, -450, { exp: aec(100, 500), recons: cta, ...CE, ...A() })], contrast(90, 4)),
   P(144, 'Pelvis C-', 'Pelvis', 1, 'chestabdopelvis', 'Iliac crest', [...scano(40, -260), H(10, -235, { exp: aec(80, 500), recons: body })]),
   P(145, 'Pelvis Bone', 'Pelvis', 2, 'chestabdopelvis', 'Iliac crest', [...scano(40, -260), H(10, -235, { exp: aec(100, 500, 10), recons: boneR })]),

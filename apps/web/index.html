@@ -817,6 +817,7 @@
               <button data-snd="buzz">Classic</button>
               <button data-snd="ctExposureS1">Scanner S1</button>
               <button data-snd="ctScan" class="on">Scanner S2</button>
+              <button data-snd="ctCannon">Cannon</button>
             </div>
             <button class="sndprev" id="scanSoundPrev" type="button">▶ Preview</button>
           </div>
@@ -999,16 +1000,7 @@
               <div class="ctposctl"><button id="ctIsocentre" class="ctisobtn" title="Set isocentre (zero table)"></button></div>
               <div class="ctposlab">Zero Table</div>
             </div>
-            <div class="ctposcol ctonly4">
-              <div class="ctposctl"><div class="dpad" id="ctDpad">
-                <button class="dp up" data-dir="up" title="Table in">▲</button>
-                <button class="dp left" data-dir="left" title="Move left">◀</button>
-                <button class="dp right" data-dir="right" title="Move right">▶</button>
-                <button class="dp down" data-dir="down" title="Table out">▼</button>
-              </div></div>
-              <div class="ctposlab">Move</div>
-            </div>
-            <div class="ctposcol ctonly2">
+            <div class="ctposcol">
               <div class="ctposctl"><button class="ctinout" id="ctTableIn" data-dir="up" title="Table in"></button></div>
               <div class="ctposlab">Table in</div>
             </div>
@@ -1019,9 +1011,13 @@
               </div></div>
               <div class="ctposlab">Height</div>
             </div>
-            <div class="ctposcol ctonly2">
+            <div class="ctposcol">
               <div class="ctposctl"><button class="ctinout" id="ctTableOut" data-dir="down" title="Table out"></button></div>
               <div class="ctposlab">Table out</div>
+            </div>
+            <div class="ctslide">
+              <div class="ctposcol"><button class="ctoval" id="ctTableLeft" data-dir="left" title="Table left"></button><div class="ctposlab">Table left</div></div>
+              <div class="ctposcol"><button class="ctoval" id="ctTableRight" data-dir="right" title="Table right"></button><div class="ctposlab">Table right</div></div>
             </div>
           </div>
         </div>
@@ -1204,22 +1200,6 @@
             <span>Show display histogram</span></label>
           <label class="cttoggle" style="margin-top:8px"><input type="checkbox" id="curveToggle" checked>
             <span>Show LUT / response curve</span></label>
-        </div>
-      </div>
-
-      <div class="grp ct-only" id="ctIfaceGrp">
-        <div class="lab">Interface</div>
-        <div class="bod">
-          <div class="row"><div class="rl">CT system</div></div>
-          <div class="seg" id="ctVendorSeg">
-            <button data-vendor="electrons" class="on">General Electrons</button>
-            <button data-vendor="cannon">Cannon / Toshibuzz</button>
-          </div>
-          <div class="row" style="margin-top:12px"><div class="rl">Interface</div></div>
-          <div class="seg" id="ctIfaceSeg">
-            <button data-iface="radsim" class="on">RadSim</button>
-            <button data-iface="vendor">Vendor</button>
-          </div>
         </div>
       </div>
 
@@ -2041,6 +2021,22 @@
         <div class="ctbtns-lab ctmove-lab"><span></span><span></span><span>Move to Scan</span></div>
         <div class="note" style="margin-top:8px; text-align:center" id="ctHint">Set the isocentre, then acquire scouts to plan the scan</div>
         <div class="ctprog" id="ctProg" style="display:none"><div class="ctprog-bar" id="ctProgBar"></div></div>
+      </div>
+
+      <div class="grp ct-only" id="ctIfaceGrp">
+        <div class="lab">Interface</div>
+        <div class="bod">
+          <div class="row"><div class="rl">CT system</div></div>
+          <div class="seg" id="ctVendorSeg">
+            <button data-vendor="electrons" class="on">General Electrons</button>
+            <button data-vendor="cannon">Cannon / Toshibuzz</button>
+          </div>
+          <div class="row" style="margin-top:12px"><div class="rl">Interface</div></div>
+          <div class="seg" id="ctIfaceSeg">
+            <button data-iface="radsim" class="on">RadSim</button>
+            <button data-iface="vendor">Vendor</button>
+          </div>
+        </div>
       </div>
     </div>
 

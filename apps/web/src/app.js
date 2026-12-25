@@ -9,6 +9,7 @@ import { Phantom } from './core/phantom.js';
 import { AttenuationEngine } from './core/engine.js';
 import { Detector, EI_K, AEC_CHAMBER_CAL } from './core/detector.js';
 import { Sound } from './audio/sound.js';
+import { SCAN_SOUND } from './audio/ctSounds.js';
 import { loadModelUrl } from './model/loader.js';
 import * as Loading from './loading.js';
 import { loadVoxelModel } from './model/voxelLoader.js';
@@ -1352,7 +1353,8 @@ const S = {
   // ---- CT mode ----
   mode:'xray',                 // 'xray' | 'ct'
   ct:{
-    scanSound:'ctScan',        // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1) | 'ctScan' (scanner S2, made in audio/ctSounds.js, default)
+    scanSound:'ctScan',        // CT scan-exposure sound: 'buzz' (classic) | 'ctExposureS1' (scanner S1) | 'ctScan' (scanner S2) | 'ctCannon' (the last two made in audio/ctSounds.js)
+    ownSound:{},               // the scan sound picked for each CT system; until one is, SCAN_SOUND's
     sliceThk:5,                // mm (station selector over discrete values)
     imgPerRotation:1,          // images reconstructed per gantry rotation
     pitch:1.0,                 // table travel per rotation / total collimation
@@ -2813,8 +2815,7 @@ function bind(){
   }
   // CT scan-sound picker (Sound Options): select the scan-exposure sound + preview it
   $('scanSoundSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b)return;
-    S.ct.scanSound=b.dataset.snd;
-    [...$('scanSoundSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.snd===S.ct.scanSound)); });
+    S.ct.ownSound[S.ct.vendor]=b.dataset.snd; fitScanSound(); });
   $('scanSoundPrev')?.addEventListener('click',e=>{ e.stopPropagation(); Sound.resume(); Sound.preview(S.ct.scanSound); });
   // bay content: 3D positioning  <->  large saved image
   $('contentSeg').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b || b.disabled)return; setContent(b.dataset.c);});
@@ -4310,8 +4311,13 @@ function wireBackendToggles(){
   $('ctConsoleOpen')?.addEventListener('click',()=>ctOpenConsole());
   $('ctVendorSeg')?.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) setCtVendor(b.dataset.vendor); });
 }
+// each CT system scans with its own sound, or the one that was picked for it
+function fitScanSound(){
+  S.ct.scanSound=S.ct.ownSound[S.ct.vendor]||SCAN_SOUND[S.ct.vendor];
+  [...$('scanSoundSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.snd===S.ct.scanSound));
+}
 function setCtVendor(v){
-  S.ct.vendor=v;
+  S.ct.vendor=v; fitScanSound();
   [...$('ctVendorSeg').children].forEach(x=>x.classList.toggle('on',x.dataset.vendor===v));
   return ctApplyVendor();
 }

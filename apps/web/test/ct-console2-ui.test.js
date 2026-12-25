@@ -60,3 +60,20 @@ test('the end of an exam: no window, but Stop Rotate and then Next Patient', asy
   assert.ok(!/dlg\.finished|D\.finished|Exam finished/.test(main + f('ctConsole2Dialogs.js')));
   assert.ok(main.includes('if (st.exam) quitExam(); st.pt')); assert.ok(scr.includes("!!st.exam && (!A.complete() || st.spin))"), 'Next Patient waits for the gantry');
 });
+
+test('the planning page: the front view on the left, the side view on the right, and the mA drawn on it, not in a window', () => {
+  const plan = [...screens.matchAll(/img\('(ap|lat)', (\d+)/g)].map((m) => [m[1], +m[2]]), ap = plan.filter(([c]) => c === 'ap'), right = plan.filter(([c, x]) => c === 'lat' && x > 600);
+  assert.ok(ap.length && right.length, JSON.stringify(plan)); assert.ok(ap.every(([, x]) => x < right[0][1]));
+  assert.match(acts, /mawave: \(\) => \{ st\.wave = !st\.wave/); assert.ok(!/title: 'mA modulation'/.test(dialogs)); assert.match(views, /if \(st\.wave && T\.lat/);
+});
+
+test('a contrast monitor starts the injector itself, whether or not its scan was marked for contrast', () => {
+  assert.match(shell, /E\[i\]\.flags\.ce \|\| E\[i\]\.mode === 'SureStart'/); assert.match(dialogs, /mode === 'SureStart' \? \{[^}]*flags: \{ \.\.\.e\.flags, ce: true \}/);
+});
+
+test('the room: both systems share the four couch keys, the Cannon has two more, and the interface is under the scan buttons', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = (id) => { const i = page.indexOf(`id="${id}"`); assert.ok(i > 0, id); return i; };
+  for (const id of ['ctIsocentre', 'ctTableIn', 'ctTableOut', 'ctTableUp', 'ctTableDown', 'ctTableLeft', 'ctTableRight']) at(id); assert.ok(!page.includes('ctDpad'));
+  assert.match(page, /id="ctTableLeft" data-dir="left"/); assert.match(page, /id="ctTableRight" data-dir="right"/); assert.match(src('styles.css'), /\.ctpos\.electrons \.ctslide\{display:none/);
+  assert.ok(at('ctConsole') < at('ctHint') && at('ctHint') < at('ctIfaceGrp')); assert.ok(!/class="grp/.test(page.slice(at('ctHint'), page.lastIndexOf('<div', at('ctIfaceGrp')))), 'nothing comes between them');
+});

@@ -24,13 +24,13 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?
 const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch { /* storage may be refused */ } };
 const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return +d; };
 export const newPatient = () => ({ id: '', last: '', first: '', middle: '', dob: '', age: '', sex: '', kg: '', lang: 'en', comment: ['', ''], contrast: ['None', ''], cm: '', other: '', ward: '', infection: 'None', preg: '', note: '', alert: '', temp: false });
-const newStudy = () => ({ tab: 'SPS', pos: 'SU', ins: 'HF', radiologist: '', tech: '', acc: '', date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), from: '', to: '', minute: '30', sid: '', ref: '', dept: '', proto: '', desc: '' });
+const newStudy = () => ({ tab: 'SPS', pos: 'SU', ins: 'HF', radiologist: '', tech: '', acc: '', date: new Date().toLocaleDateString('sv-SE').replace(/-/g, '.'), from: '', to: '', minute: '30', sid: '', ref: '', dept: '', proto: '', desc: '' });
 
 export function initConsole(b) {
   const st = {
-    screen: 'reg', view: 'gantry', dialogs: [], pt: newPatient(), study: newStudy(), pop: 'Adult', region: 'Chest', group: 'A', lib: 'User', badId: false, schedule: copy(SCHEDULE).map((r) => ({ ...r, proto: 96 })),
+    screen: 'reg', view: 'gantry', dialogs: [], pt: newPatient(), study: newStudy(), pop: 'Adult', region: 'Chest', group: 'A', lib: 'User', badId: false, schedule: C.worklist(SCHEDULE),
     exam: null, exams: [], nextStudy: C.FIRST_STUDY, edit: null, user: load('user', {}), sel: 0, tab: 'Protocol', rtab: 'a1', seq: 'scan', move: 'free', all: false, scannedPos: false, tilt: 0,
-    armed: false, run: null, busy: '', hint: '', xray: false, notice: '', going: false, sure: null, mon: null, roi: null, sv: null, hr: 62, spin: false,
+    armed: false, run: null, busy: '', hint: '', xray: false, notice: '', going: false, sure: null, mon: null, roi: null, sv: null, hr: 62, spin: false, wave: false,
     env: { dest: 'PACS', autoTransfer: true, max: 40, thr: 180, name: true, ...load('env', {}) }, main: { film: false, mpr: null, protect: false, live: true, summary: true },
     disk: { vol: 127600, img: 196163 }, queue: [], xfer: [], film: [], heat: 8, sys: { warm: at(7, 36), cal: at(7, 44), slices: 1284310, turns: 402118, run: null }, voice: { lang: 'en', custom: [], delay: {} }, open: false, log: load('alerts', []),
   };
@@ -54,9 +54,12 @@ export function initConsole(b) {
   }
   // after any change: the values made consistent, the scanner told, and the plan to be confirmed again
   function edited(e = cur()) {
-    if (e) C.settle(e); if (st.exam && !st.edit) { if (!st.run) st.armed = false; const s = st.exam.els.find((q) => C.isScano(q) && !q.done); if (s && !b.scoutReady) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); reload(); } dirty();
+    for (const q of els()) if (!q.done) C.raiseCFOV(q); C.chain(els()); if (e) C.settle(e); if (st.exam && !st.edit) { if (!st.run) st.armed = false; const s = st.exam.els.find((q) => C.isScano(q) && !q.done); if (s && !b.scoutReady) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); reload(); } dirty();
   }
   const select = (i) => { st.sel = i; if (!st.edit && slotOf(cur()) >= 0 && b.scoutReady && !st.run) b.setActive(slotOf(cur())); dirty(); };
+
+  // the order an element's images belong to: its accession number, and what was ordered under it
+  const accs = (x = st.exam) => C.accessions(x?.study.acc), accOf = (e, x = st.exam) => C.accOf(e, accs(x)), caseOf = (x, acc) => x?.study.cases?.find((q) => q.acc === acc)?.desc || x?.study.desc || '';
 
   /* ---------------------------------------------------------------- dose: what is planned, what has been given */
   function doseOf(e) {
@@ -119,7 +122,7 @@ export function initConsole(b) {
     if (C.isScano(e)) { st.sel = i; b.setScout(C.mm(Math.max(e.s, e.e)), C.mm(Math.min(e.s, e.e))); st.armed = true; dirty(); return; }
     if (!scanosDone()) { await A.ask('Confirm', 'The scanograms have not been scanned.', ['Close']); return; }
     if (st.view === 'gantry') { A.toPlan(); return; }
-    if (e.mode === 'SureStart' && st.sv && st.view !== 'sure') { st.view = 'sure'; st.sel = i; dirty(); return; }
+    if (e.mode === 'SureStart' && st.sv && st.view !== 'sure') { if (!st.sure || !st.roi) watch(e); st.view = 'sure'; st.sel = i; dirty(); return; }
     if (e.mode === 'SureStart' && !st.sv) { await A.ask(C.FN.sure, 'Scan the monitoring level (S&V) first.', ['Close']); return; }
     if (e.mode !== 'SureStart' && !(await A.dlg.beforeScan())) return;
     st.sel = i; const target = targetOf(e);
@@ -130,7 +133,7 @@ export function initConsole(b) {
   /* ---------------------------------------------------------------- running it */
   async function start(i) {
     const E = st.exam.els, idx = C.runOf(E, i), run = { idx, el: E[i], t0: null, s: 1 }; st.run = run; st.notice = ''; st.hint = ''; st.sel = i; if (!C.isScano(E[i])) { st.spin = true; b.keepTurning(true); } const hhmm = new Date().toTimeString().slice(0, 8); E[i].startTime = hhmm; dirty();
-    const ce = E[i].flags.ce, inject = () => { const x = b.ctx(); if (st.exam.ce?.sync && b.contrast.on && !x.contrastRunning?.()) x.contrastStart?.(); };
+    const ce = E[i].flags.ce || E[i].mode === 'SureStart', inject = () => { const x = b.ctx(); if (st.exam.ce?.sync && b.contrast.on && !x.contrastRunning?.()) x.contrastStart?.(); };
     let good = false;
     try {
       if (C.isScano(E[i])) good = await scanos(run); else if (E[i].mode === 'S&V') good = await viewSlice(run); else { if (ce) inject(); good = await scans(run); }
@@ -155,9 +158,11 @@ export function initConsole(b) {
     const e = run.el, m = st.exam.els.find((q) => C.isMain(q) && !q.done), F = m || e, mono = b.monitor(C.mm(e.s), { sfovMM: C.cfovMM(F.cfov), dfovMM: F.dfov ?? C.cfovMM(F.cfov), rl: F.cx, ap: F.cy });
     st.hint = 'Scanning'; expose(true); await wait(Math.max(400, e.rot * 1000)); expose(false); if (st.run !== run) return false;
     st.sv = { mono, img: mono.sample(), pos: e.s, el: e, fov: F.dfov ?? C.cfovMM(F.cfov), ce: false }; heat(e, e.ma, e.rot); e.done = true; e.dose = doseOf({ ...e, dose: null }); st.disk.img--;
-    const s = st.exam.els.find((q) => q.mode === 'SureStart' && !q.done); if (s) { s.s = s.e = e.s; s.known = true; st.sure = C.mkSure({ thr: [s.thr ?? st.env.thr, s.thr ?? st.env.thr], max: st.env.max, ...st.sure, pos: undefined }); st.roi = A.views.startROIs(); }
+    const s = st.exam.els.find((q) => q.mode === 'SureStart' && !q.done); if (s) watch(s);
     st.view = s ? 'sure' : 'sv'; return true;
   }
+  // the monitor set up on the slice that was taken for it
+  function watch(s) { s.s = s.e = st.sv.pos; s.known = true; st.sure = C.mkSure({ thr: [s.thr ?? st.env.thr, s.thr ?? st.env.thr], max: st.env.max, ...st.sure, pos: undefined }); st.roi = A.views.startROIs(); }
   const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
   function expose(on) { st.xray = on; if (on) b.Sound.startScan?.(b.ct.scanSound); else b.Sound.stopScan(); dirty(); }
   // the main scans, with the monitor before them if there is one
@@ -223,14 +228,14 @@ export function initConsole(b) {
   function stored({ entry, g }) {
     const r = st.run, e = r?.elOf?.(g); if (!e) return; const x = st.exam, no = x.els.indexOf(e) + 1, ma = g.ma;
     e.done = true; e.dose = { ...r.plans.get(e) }; heat(e, ma, C.scanTime(e, st.hr)); r.t0 = null;
-    Object.assign(entry, { exam: x.no, el: no, v: copy(g.v), e: copy(e), label: `${x.no} · ${no} ${e.mode}`, reserved: st.main.protect, sentMA: ma }); entry.recons.forEach((q, i) => { Object.assign(q, { iqName: g.recons[i].iqName, aidr: g.recons[i].aidr, tab: g.recons[i].name, viewing: g.recons[i].viewing }); });
+    Object.assign(entry, { exam: x.no, el: no, acc: accOf(e, x), v: copy(g.v), e: copy(e), label: `${x.no} · ${no} ${e.mode}`, reserved: st.main.protect, sentMA: ma }); entry.recons.forEach((q, i) => { Object.assign(q, { iqName: g.recons[i].iqName, aidr: g.recons[i].aidr, tab: g.recons[i].name, viewing: g.recons[i].viewing }); });
     (x.scans ||= []).push(entry.id); st.disk.vol -= Math.ceil(C.scanTime(e, st.hr) * 12); enqueue(entry, entry.recons, x); b.renderStorage(); dirty();
   }
 
   /* ---------------------------------------------------------------- reconstruction, transfer and filming, each a queue */
   let jobId = 0;
-  function enqueue(entry, recons, x, retro = false) { return recons.map((r) => { const total = b.reconSpan(entry, r).count, j = { id: ++jobId, exam: x.no, name: x.name, scan: entry.id, recon: r, t: `${entry.el} ${entry.e.mode}  ${r.tab || r.name}`, total, done: 0, state: 'wait', retro }; st.queue.push(j); return j; }); }
-  const send = (j) => { st.xfer.push({ id: ++jobId, t: j.t, exam: j.exam, name: j.name, total: j.total, done: 0, dest: st.env.dest, state: 'wait' }); };
+  function enqueue(entry, recons, x, retro = false) { return recons.map((r) => { const total = b.reconSpan(entry, r).count, j = { id: ++jobId, exam: x.no, acc: entry.acc, name: x.name, scan: entry.id, recon: r, t: `${entry.el} ${entry.e.mode}  ${r.tab || r.name}`, total, done: 0, state: 'wait', retro }; st.queue.push(j); return j; }); }
+  const send = (j) => { st.xfer.push({ id: ++jobId, t: j.t, exam: j.exam, acc: j.acc, name: j.name, total: j.total, done: 0, dest: st.env.dest, state: 'wait' }); };
   const film = (o) => { st.film.push({ id: ++jobId, done: 0, state: 'wait', ...o }); };
   let last = Date.now(), beat = 0;
   setInterval(() => {
@@ -249,7 +254,7 @@ export function initConsole(b) {
     st.busy = 'Loading the exam plan.'; mute = true; dirty();
     try { await b.prepare(!fits(p.subject, b.S.subject) && p.subject, p.ref); } finally { mute = false; st.busy = ''; }
     const pt = st.pt, name = [pt.last, pt.first].filter(Boolean).join(', ') || pt.id; Object.assign(st.voice, { lang: pt.lang }); st.hr = b.ecg.signal()?.rate ?? p.hr ?? 62;
-    st.exam = { no: st.nextStudy++, date: Date.now(), name, pt, study: { ...st.study, pos: st.study.pos, ins: st.study.ins, desc: st.study.desc || p.name }, protocol: p, els: p.els.map((e) => C.mkElement(e)), ce: p.ce && { sync: true, conc: 350, ...p.ce }, from: 0, shots: [], scans: [] };
+    st.exam = { no: st.nextStudy++, date: Date.now(), name, pt, study: { ...st.study, pos: st.study.pos, ins: st.study.ins, desc: st.study.desc || p.name }, protocol: p, els: C.chain(p.els.map((e) => C.mkElement({ ...e, note: e.note || C.noteFor(p, e) }))), ce: p.ce && { sync: true, conc: 350, ...p.ce }, from: 0, shots: [], scans: [] };
     Object.assign(st, { screen: 'scan', view: 'gantry', sel: 0, tab: 'Protocol', rtab: 'a1', armed: false, run: null, mon: null, sv: null, roi: null, sure: null, notice: '', edit: null }); st.main.mpr = null; A.views.reset();
     const s = st.exam.els.find(C.isScano); if (s) b.setScout(C.mm(Math.max(s.s, s.e)), C.mm(Math.min(s.s, s.e))); b.gantryName(st.env.name ? name.replace(/ \(GENERATED NAME\)/, '').slice(0, 24) : '', { name: p.name, ref: p.ref });
     inject(!!st.exam.ce); program(); dirty();
@@ -260,7 +265,7 @@ export function initConsole(b) {
   function program() { const c = st.exam?.ce; if (c && b.contrast.on) c.fixed = b.ctx().contrastProgram?.({ volume_ml: c.vol, rate_ml_s: c.rate, saline_ml: c.saline, saline_rate_ml_s: c.rate, volume2_ml: 0 }) === false; }
   function quitExam() {
     if (st.run) stopAll(); const x = st.exam; x.els = x.els.filter((e) => e.done); x.ended = Date.now(); x.total = x.els.reduce((a, e) => ({ ctdi: a.ctdi + e.dose.ctdi, dlp: a.dlp + e.dose.dlp }), { ctdi: 0, dlp: 0 });
-    const r = st.schedule.find((q) => q.id === x.pt.id); if (r && x.els.length) r.status = 'C'; if (x.els.length) st.exams.unshift(x); if (st.exams.length > 20) st.exams.pop();
+    const got = new Set(x.els.filter((e) => !C.isScano(e)).map((e) => accOf(e, x))); for (const r of st.schedule) if (r.id === x.pt.id && got.has(r.accession || '')) r.status = 'C'; if (x.els.length) st.exams.unshift(x); if (st.exams.length > 20) st.exams.pop();
     if (x.els.length && st.main.summary && st.env.autoTransfer) st.xfer.push({ id: ++jobId, t: 'Exposure summary', exam: x.no, name: x.name, total: 1, done: 0, dest: st.env.dest, state: 'wait' });
     st.last = x; st.exam = null; st.armed = false; st.sv = null; st.mon = null; stopSpin(); b.ctx().contrastReset?.(); inject(false); mute = true; b.newExam(); mute = false; b.ecg.clear(); b.gantryName(''); st.dialogs = []; st.screen = 'reg'; st.quit = true; dirty();
   }
@@ -307,7 +312,7 @@ export function initConsole(b) {
   const input = (e) => { const el = e.target.closest('[data-i]'); if (!el) return; if (el.tagName === 'SELECT') { draw.sel = null; if (e.type === 'input') return; } const [name, ...rest] = el.dataset.i.split(':'); A.inputs[name]?.(rest.join(':'), el.type === 'checkbox' ? el.checked : el.value, el, e.type); if (e.type === 'change') { if (el.tagName === 'SELECT') el.blur(); dirty(); } };
   root.addEventListener('change', input); root.addEventListener('input', input);
 
-  Object.assign(A, { els, cur, rows, book, next, mains, slotOf, edited, select, reload, doseOf, maOf, totals, targetOf, armedEl, keyNow, message, key, glideTo, stopAll, stopSpin, complete, confirm, start, protocols, openExam, quitExam, nextPatient, newStudy, inject, program, canEnhance, scanosDone, enqueue, send, film, dirty, push, drop, ask, open, vOf, age: (iso) => ageYears(iso, new Date()), LANGUAGES,
+  Object.assign(A, { els, cur, rows, accs, accOf, caseOf, book, next, mains, slotOf, edited, select, reload, doseOf, maOf, totals, targetOf, armedEl, keyNow, message, key, glideTo, stopAll, stopSpin, complete, confirm, start, protocols, openExam, quitExam, nextPatient, newStudy, inject, program, canEnhance, scanosDone, enqueue, send, film, dirty, push, drop, ask, open, vOf, age: (iso) => ageYears(iso, new Date()), LANGUAGES,
     close: () => { close(); b.ctx().setContent('3d'); }, toPlan: () => { if (!scanosDone()) return; st.view = 'plan'; const f = els().findIndex((e) => !C.isScano(e)); st.exam.from = f < 0 ? 0 : f; const n = els().findIndex((e) => !e.done && C.isMain(e)); st.sel = n < 0 ? f : n; st.notice = ''; reload(); dirty(); },
     bringTo: (mm = landDepth(b.S.subject, st.exam?.protocol.ref) ?? 0) => b.layAt(mm), clearTable: () => { if (!st.exam) { mute = true; b.newExam(); mute = false; dirty(); } }, actions: {}, inputs: {} });
   import('./ctConsole2Figure.js').then((m) => m.poses()).then((p) => { A.poses = p; dirty(); }).catch((e) => console.warn(e));      // the pictures of the patient on the couch
